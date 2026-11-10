@@ -1,0 +1,154 @@
+import type {
+  AttemptOutcome,
+  LanguageCode,
+  LanguageDisplayMode,
+  LocalizedText,
+  PublicBrandingConfig,
+  PublicTeamBadge,
+  QuestionLifecyclePhase,
+  QuestionTypeId,
+  TimerStatus,
+} from './models';
+import type { BackupSyncState } from './commands';
+import type { QuizDomainEventEnvelope } from './events';
+
+export type AudienceScreenMode =
+  | 'WELCOME'
+  | 'TEAM_DRAW'
+  | 'ROUND_SEATING_ORDER'
+  | 'ROUND_INTRO'
+  | 'WAGER_COLLECTION'
+  | 'QUESTION_STAGE'
+  | 'LEADERBOARD_INTERSTITIAL'
+  | 'ROUND_SUMMARY'
+  | 'ELIMINATION_ANNOUNCEMENT'
+  | 'FINAL_PODIUM'
+  | 'HOLD_BLANK'
+  | 'PAUSED'
+  | 'RECOVERY_WAIT'
+  | 'SPOILER_GUARD_HOLD';
+
+export interface LeaderboardEntryProjection {
+  rank: number;
+  teamId: string;
+  team: PublicTeamBadge;
+  totalScoreHalf: number;
+  totalScorePts: number;
+  lastDeltaPts?: number;
+  roundScoresPts?: Record<string, number>;
+  status: 'ACTIVE' | 'ELIMINATED' | 'WITHDRAWN' | 'DISQUALIFIED';
+}
+
+export interface PublicAudienceProjection {
+  quizId: string;
+  seq: number;
+  screenMode: AudienceScreenMode;
+  isPracticeMode: boolean;
+  theme: 'DARK' | 'LIGHT';
+  branding: PublicBrandingConfig;
+  footer: {
+    visible: boolean;
+    eventTitle: LocalizedText;
+    roundLabel: LocalizedText;
+    questionProgressLabel?: string;
+  };
+  seatingOrderTeams?: PublicTeamBadge[];
+  activeQuestionStage?: {
+    quizQuestionId: string;
+    typeId: QuestionTypeId;
+    phase: QuestionLifecyclePhase;
+    languageDisplayMode: LanguageDisplayMode;
+    languages: LanguageCode[];
+    promptText?: LocalizedText;
+    wagerPrompt?: {
+      categoryHint: LocalizedText;
+      minStakePts: number;
+      maxStakePts: number;
+      lockedStakePts?: number;
+    };
+    activeTeamTile?: PublicTeamBadge;
+    attemptedTeamIds: string[];
+    lockedOutTeamIds: string[];
+    timer: {
+      visible: boolean;
+      status: TimerStatus;
+      totalMs: number;
+      remainingMs: number;
+    };
+    stagePayload: unknown;
+    revealResult?: {
+      outcome: AttemptOutcome;
+      correctAnswerDisplay: unknown;
+      scoreDeltaPts: number;
+    };
+    explanationText?: LocalizedText;
+  };
+  leaderboard?: {
+    visible: boolean;
+    entries: LeaderboardEntryProjection[];
+  };
+  eliminationAnnouncement?: {
+    roundId: string;
+    advancingTeams: PublicTeamBadge[];
+    eliminatedTeams: PublicTeamBadge[];
+    style: 'ALL_AT_ONCE' | 'BOTTOM_UP';
+  };
+  finalPodium?: {
+    podiumPlaces: Array<{
+      rank: number;
+      team: PublicTeamBadge;
+      totalScorePts: number;
+    }>;
+    specialMentions: Array<{
+      title: LocalizedText;
+      team: PublicTeamBadge;
+    }>;
+  };
+}
+
+export interface ScorerProjection {
+  quizId: string;
+  seq: number;
+  leaderboard: LeaderboardEntryProjection[];
+  roundWiseScoresHalf: Record<string, Record<string, number>>;
+  recentAuditEvents: QuizDomainEventEnvelope[];
+  canAdjustScores: boolean;
+  canSeeAnswersBeforeReveal: boolean;
+  currentQuestionCorrectAnswerHint?: unknown;
+}
+
+export interface PrivateConductorProjection {
+  quizId: string;
+  seq: number;
+  activeConductorDeviceId: string;
+  backupSyncState: BackupSyncState;
+  publicMirror: PublicAudienceProjection;
+  currentQuestionPrivateInfo?: {
+    quizQuestionId: string;
+    typeId: QuestionTypeId;
+    category: string;
+    difficulty: string;
+    tags: string[];
+    internalNotes?: string;
+    source?: string;
+    correctAnswerData: unknown;
+    acceptedAnswersHint?: string[];
+    explanation?: LocalizedText;
+    scorePreviewText: string;
+  };
+  undoPreviewText?: string;
+  redoPreviewText?: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  reserveQuestionIds: string[];
+  skippedQuestionIds: string[];
+  eliminationReview?: {
+    roundId: string;
+    proposedAdvancingTeamIds: string[];
+    proposedEliminatedTeamIds: string[];
+    cutOffScorePts: number;
+    cutOffTieTeamIds: string[];
+    requiresTieBreaker: boolean;
+  };
+  auditStream: QuizDomainEventEnvelope[];
+}

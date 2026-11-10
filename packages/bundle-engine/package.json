@@ -1,0 +1,13 @@
+{
+  "name": "@quiz/bundle-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@quiz/contracts": "*",
+    "@quiz/domain": "*",
+    "@quiz/storage": "*"
+  }
+}

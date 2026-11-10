@@ -1,0 +1,2852 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=claude:viewport-fit-sides content=cover><style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}</style><style>.md-table{overflow-x:auto}@media print{.md-table{overflow-x:visible}}</style><style>:root{color-scheme:light dark;--md-bg:#fff;--md-text:rgba(0,0,0,.8);--md-muted:rgba(0,0,0,.6);--md-fill:rgba(0,0,0,.04);--md-fill-strong:rgba(0,0,0,.06);--md-rule:rgba(0,0,0,.1);--md-rule-strong:rgba(0,0,0,.16);--md-link:hsl(210 100% 45%)}@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){--md-bg:#0d0d0d;--md-text:rgba(255,255,255,.85);--md-muted:rgba(255,255,255,.6);--md-fill:rgba(255,255,255,.06);--md-fill-strong:rgba(255,255,255,.09);--md-rule:rgba(255,255,255,.14);--md-rule-strong:rgba(255,255,255,.22);--md-link:hsl(210 100% 72%)}}:root[data-theme="dark"]{color-scheme:dark;--md-bg:#0d0d0d;--md-text:rgba(255,255,255,.85);--md-muted:rgba(255,255,255,.6);--md-fill:rgba(255,255,255,.06);--md-fill-strong:rgba(255,255,255,.09);--md-rule:rgba(255,255,255,.14);--md-rule-strong:rgba(255,255,255,.22);--md-link:hsl(210 100% 72%)}:root[data-theme="light"]{color-scheme:light}@media print{:root,:root[data-theme="dark"]{color-scheme:light;--md-bg:#fff;--md-text:rgba(0,0,0,.8);--md-muted:rgba(0,0,0,.6);--md-fill:rgba(0,0,0,.04);--md-fill-strong:rgba(0,0,0,.06);--md-rule:rgba(0,0,0,.1);--md-rule-strong:rgba(0,0,0,.16);--md-link:hsl(210 100% 45%)}}body{background:var(--md-bg);color:var(--md-text);max-width:720px;margin:0 auto;padding:32px;display:flex;flex-direction:column;gap:10px;font:14px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro','Segoe UI',sans-serif;overflow-wrap:break-word}body>:first-child{margin-top:0}h1,h2,h3,h4,h5,h6{margin:6px 0 0;line-height:1.25;font-weight:600;text-wrap:balance}h1{font-size:1.35em}h2{font-size:1.15em;color:var(--md-muted)}h3,h4,h5,h6{font-size:1em}p,ul,ol,blockquote,table,pre,hr{margin:0}strong{font-weight:600}a{color:var(--md-link);text-decoration:none}a:hover{text-decoration:underline}ul,ol{display:flex;flex-direction:column;gap:6px;padding-left:22px}ul{list-style:disc}ol{list-style:decimal}:is(li,td,th)>*+:is(p,ul,ol,blockquote){margin-top:6px}blockquote{display:flex;flex-direction:column;gap:10px;border-left:2px solid var(--md-rule);padding-left:10px;color:var(--md-muted)}:not(pre)>code{background:var(--md-fill);padding:1px 3px;border-radius:4px;font:.92em 'SF Mono',ui-monospace,Menlo,Consolas,monospace}a>code{background:none;color:inherit}pre{background:var(--md-fill);padding:10px 12px;border-radius:6px;overflow-x:auto;font:12px/1.5 'SF Mono',ui-monospace,Menlo,Consolas,monospace;margin-block:4px}pre code{background:none;padding:0;font:inherit}table{width:100%;border-collapse:separate;border-spacing:2px;font:inherit}th,td{padding:6px 8px;border-radius:3px;text-align:left;vertical-align:top}th{background:var(--md-fill-strong);font-weight:600}td{background:var(--md-fill)}:is(th,td) :not(pre)>code{background:transparent}hr{border:0;border-top:1px solid var(--md-rule-strong);margin-block:10px}img{max-width:100%;height:auto;border-radius:4px}</style>
+</head><body>
+<h1>Quiz Presentation &amp; Management System</h1>
+<h2>Product Requirements Document (PRD)</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Version</strong></td>
+<td>1.3 – Draft for sign-off (v1.3: event date, registration, Google Drive backup, certificates, roles; see the change log)</td>
+</tr>
+<tr>
+<td><strong>Date</strong></td>
+<td>17 October 2026</td>
+</tr>
+<tr>
+<td><strong>Owner</strong></td>
+<td>Rajan</td>
+</tr>
+<tr>
+<td><strong>Product type</strong></td>
+<td>Offline-first, installable quiz management and presentation application</td>
+</tr>
+<tr>
+<td><strong>Next document</strong></td>
+<td>Architecture Design Document (ADD)</td>
+</tr>
+<tr>
+<td><strong>Delivery constraint</strong></td>
+<td>Full scope in about 59 days (event on or about 15 December 2026; exact day to be fixed)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>How to read this document</h3>
+<ul>
+<li><strong>MUST / SHOULD / MAY</strong> follow RFC 2119. MUST means mandatory. SHOULD means expected unless there is a documented reason. MAY means optional.</li>
+<li>Every requirement has an ID (for example <code>FR-F-012</code>). Tests, tickets, and code comments SHOULD reference these IDs.</li>
+<li><strong>Configurable</strong> means the Admin can change it in the app without a code change.</li>
+<li><strong>Proposed default</strong> means the value was proposed during requirements gathering and must be confirmed at sign-off. It is never silently final.</li>
+<li>⚠️ marks an open decision (collected in section 25).</li>
+<li><strong>No feature in this document is optional for delivery.</strong> The &quot;Build order&quot; in section 23 only sequences work by dependency. It does not rank features for removal.</li>
+</ul>
+<hr>
+<h2>1. Executive summary</h2>
+<p>A school holds a general knowledge (GK) quiz competition once a year. Teams from schools across the district and state compete in elimination-based rounds, in one hall, in front of a projector. Today the event relies on physical buzzers, human referees, and paper scoring.</p>
+<p>This product digitises the <strong>management</strong> and <strong>live presentation</strong> of that event for teachers. It lets them build question banks and quizzes, register teams, run rounds on a projector in a &quot;Who Wants to Be a Millionaire&quot;-inspired but minimalist, bento-style presentation, track scores and eliminations automatically, and produce certificates, result sheets, and multi-year analytics.</p>
+<p>Its defining qualities are:</p>
+<ol>
+<li><strong>Zero disruption.</strong> It works completely offline, recovers exactly from crashes or power cuts, and can fall back to paper.</li>
+<li><strong>Zero data loss.</strong> Every action is persisted before it is acknowledged, and nothing is ever destructively edited.</li>
+<li><strong>Low learning curve.</strong> Teachers who are not technical can set up and conduct a quiz alone.</li>
+<li><strong>Readable from the back of the hall,</strong> even on a weak, low-contrast projector.</li>
+</ol>
+<h2>2. Problem statement and context</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Today</th>
+<th>Pain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Questions live in documents or on paper</td>
+<td>Hard to reuse across years, no record of where a question was used</td>
+</tr>
+<tr>
+<td>Physical buzzers light a bulb on a common board; human referees judge who was first</td>
+<td>Works well, but results are written by hand</td>
+</tr>
+<tr>
+<td>Scores tracked physically by scorers</td>
+<td>Slow, error-prone, hard to display live</td>
+</tr>
+<tr>
+<td>Elimination calculated manually</td>
+<td>Disputes, delays, mistakes</td>
+</tr>
+<tr>
+<td>Certificates and result sheets made by hand</td>
+<td>Time-consuming, inconsistent</td>
+</tr>
+<tr>
+<td>No historical data</td>
+<td>No analytics, no multi-year view of teams or schools</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Things that stay the same:</strong> physical buzzers, referees, and scorers keeping their own paper scores remain part of the event. The app MUST NOT require replacing any of them. It MUST work alongside them.</p>
+<h2>3. Goals, non-goals, and success criteria</h2>
+<h3>3.1 Goals</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Goal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>Let teachers create, store, and reuse questions of many types in three languages</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>Let teachers assemble quizzes from rounds with per-round rules</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>Run a live quiz on a projector with a private conductor panel and a public audience screen</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>Track scores, eliminations, and the leaderboard automatically and accurately</td>
+</tr>
+<tr>
+<td>G5</td>
+<td>Make every action reversible and auditable</td>
+</tr>
+<tr>
+<td>G6</td>
+<td>Guarantee zero data loss and fast recovery with no internet</td>
+</tr>
+<tr>
+<td>G7</td>
+<td>Produce professional printable artifacts (certificates, sheets, papers)</td>
+</tr>
+<tr>
+<td>G8</td>
+<td>Provide rich multi-year analytics, exportable, with a public-facing view</td>
+</tr>
+<tr>
+<td>G9</td>
+<td>Support paper fallback with later manual data sync</td>
+</tr>
+<tr>
+<td>G10</td>
+<td>Export an entire quiz as one self-contained file that can be imported on any other device with the app and played there seamlessly, offline</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>3.2 Non-goals (v1)</h3>
+<ul>
+<li>On-screen or hardware buzzers for teams. The referee's call is entered by the conductor (a future version may add on-screen buzzers).</li>
+<li>Lifelines (50:50, phone-a-friend, audience poll).</li>
+<li>Per-team answer devices or participant logins.</li>
+<li>Online or remote quiz participation.</li>
+<li>Cloud accounts, multi-tenant hosting, or payments.</li>
+<li>Native mobile apps. (Responsive support on phones is a <em>nice-to-have</em> for the conductor, scorer, and viewer pages.)</li>
+</ul>
+<h3>3.3 Success criteria</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Measure</th>
+<th>Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>S1</td>
+<td>A teacher with no training can create a 3-round quiz from imported questions</td>
+<td>Within 30 minutes, after a 20-minute walkthrough</td>
+</tr>
+<tr>
+<td>S2</td>
+<td>Setup on event day (install already done): launch, connect devices, pre-flight check</td>
+<td>15 minutes or less</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>Data lost after a forced crash or power cut during a live quiz</td>
+<td>0 confirmed actions lost</td>
+</tr>
+<tr>
+<td>S4</td>
+<td>Time from crash to resumed quiz on the same machine</td>
+<td>60 seconds or less</td>
+</tr>
+<tr>
+<td>S5</td>
+<td>Live-quiz disruption caused by the software during a full event rehearsal</td>
+<td>0 incidents</td>
+</tr>
+<tr>
+<td>S6</td>
+<td>Participants unable to read the audience screen from the farthest seat (tested with a low-quality projector)</td>
+<td>0 reports</td>
+</tr>
+<tr>
+<td>S7</td>
+<td>Leaderboard and elimination results disagree with an independent manual recount</td>
+<td>0 differences</td>
+</tr>
+<tr>
+<td>S8</td>
+<td>A quiz exported on one device and imported on another (different operating system, no internet)</td>
+<td>Plays identically, passes pre-flight, and needs no manual re-setup</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2>4. Users, roles, and permissions</h2>
+<p>One person MAY hold several roles at once. A device is logged into one role at a time (a person with multiple roles switches roles with a PIN).</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Who</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Admin</strong></td>
+<td>Lead teacher</td>
+<td>Creates and configures everything, manages questions, teams, branding, backups, and exports</td>
+</tr>
+<tr>
+<td><strong>Conductor</strong></td>
+<td>Quiz master</td>
+<td>Runs the live quiz, controls the audience screen, records answers, adjusts scores</td>
+</tr>
+<tr>
+<td><strong>Scorer</strong></td>
+<td>Teacher(s) scoring</td>
+<td>Views live scorecards and the audit; optionally records score adjustments if the Admin allows</td>
+</tr>
+<tr>
+<td><strong>Audience</strong></td>
+<td>Hall, participants</td>
+<td>Watches the projector only. Has no login and no input</td>
+</tr>
+<tr>
+<td><strong>Viewer (optional)</strong></td>
+<td>Anyone on the local network</td>
+<td>Read-only leaderboard page (off by default; Admin can enable)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>4.1 Permission matrix</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Capability</th>
+<th style="text-align:center">Admin</th>
+<th style="text-align:center">Conductor</th>
+<th style="text-align:center">Scorer</th>
+<th style="text-align:center">Audience/Viewer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Create and edit questions</strong> in the bank</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>Manage quizzes, rounds, teams, branding, templates</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>Configure settings, PINs, backups, restore</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>Run a live quiz (reveal, timer, select, confirm)</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>Undo / redo</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>Manual score adjustment (reason required)</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">Configurable (off by default)</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>View scorecards and leaderboard on private screens</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>View audit log</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>Export audit log, analytics, artifacts</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔ (live-event outputs)</td>
+<td style="text-align:center">✔ (scorecards, audit)</td>
+<td style="text-align:center">–</td>
+</tr>
+<tr>
+<td>See correct answers before reveal</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔</td>
+<td style="text-align:center">✔ (configurable)</td>
+<td style="text-align:center"><strong>Never</strong></td>
+</tr>
+<tr>
+<td>Public leaderboard page</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">–</td>
+<td style="text-align:center">If enabled</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-R-001</strong> The system MUST require a PIN or password for the Admin role. Conductor and Scorer MUST be protected by lighter PINs set by the Admin.</li>
+<li><strong>FR-R-002</strong> Passwords and PINs MUST be stored hashed with a salted, slow hash. Five wrong attempts MUST trigger a one-minute lockout for that role.</li>
+<li><strong>FR-R-003</strong> Only <strong>one</strong> device at a time MUST hold the Conductor control. Other Conductor-role devices are view-only until control is explicitly taken over with the PIN. Takeover MUST be audited.</li>
+<li><strong>FR-R-004</strong> The audience screen and public pages MUST NEVER receive correct-answer data before the conductor reveals it (see FR-F-050).</li>
+</ul>
+<h2>5. Glossary</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Event</strong></td>
+<td>One yearly competition instance (for example &quot;Annual GK Quiz 2026&quot;)</td>
+</tr>
+<tr>
+<td><strong>Quiz</strong></td>
+<td>The set of rounds run at an Event. Usually one Quiz per Event; practice and demo quizzes are separate</td>
+</tr>
+<tr>
+<td><strong>Round</strong></td>
+<td>A group of questions with one rule set (scoring, timing, turn mode, elimination)</td>
+</tr>
+<tr>
+<td><strong>Question</strong></td>
+<td>A reusable item in the question bank</td>
+</tr>
+<tr>
+<td><strong>Quiz question (placement)</strong></td>
+<td>A question placed in a specific round of a specific quiz, with optional overrides</td>
+</tr>
+<tr>
+<td><strong>Team</strong></td>
+<td>A participating team (typically 3 members) from a school</td>
+</tr>
+<tr>
+<td><strong>Turn-based round</strong></td>
+<td>Each question is assigned to one team in rotation</td>
+</tr>
+<tr>
+<td><strong>Buzzer round</strong></td>
+<td>All teams compete; the referee names which team buzzed first and the conductor taps that team</td>
+</tr>
+<tr>
+<td><strong>Bounce / pass</strong></td>
+<td>If the assigned team fails, the same question passes to the next team</td>
+</tr>
+<tr>
+<td><strong>Attempt</strong></td>
+<td>One team's response to one question (a bounce creates a further attempt)</td>
+</tr>
+<tr>
+<td><strong>Confirm</strong></td>
+<td>The conductor action that locks an attempt before correctness is shown</td>
+</tr>
+<tr>
+<td><strong>Reveal</strong></td>
+<td>The action that shows the correct answer and awards points</td>
+</tr>
+<tr>
+<td><strong>Audit log</strong></td>
+<td>The immutable, append-only record of every action</td>
+</tr>
+<tr>
+<td><strong>Host</strong></td>
+<td>The one laptop that stores all data and serves the other devices</td>
+</tr>
+<tr>
+<td><strong>Quiz Bundle</strong></td>
+<td>One self-contained file (<code>.quizbundle</code>) holding one or more complete quizzes with everything needed to play them. It can be imported on another device (section 18.4)</td>
+</tr>
+<tr>
+<td><strong>Quiz Pack</strong></td>
+<td>A full backup of all the app’s data (every event, the whole bank, assets, settings), used for backup and disaster recovery (section 14.4)</td>
+</tr>
+<tr>
+<td><strong>Paper Pack</strong></td>
+<td>The printable PDFs used for the paper fallback (section 17.2)</td>
+</tr>
+<tr>
+<td><strong>Pre-flight check</strong></td>
+<td>The automated checklist run before a live quiz starts</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2>6. Operating environment and topology</h2>
+<h3>6.1 Physical setup</h3>
+<pre><code>                ┌──────────────── Hall ────────────────┐
+                │  Projector (extended display)        │
+                │   └─ Audience screen (public)        │
+                └──────────────▲───────────────────────┘
+                               │ HDMI / wireless display
+ ┌─────────────────────────────┴───────────────┐       ┌───────────────┐
+ │ HOST LAPTOP (plugged in)                    │ Wi-Fi │ Conductor     │
+ │  • stores ALL data on disk                  │◄─────►│ device (laptop│
+ │  • audience window on projector             │ (no   │ or phone)     │
+ │  • conductor panel on laptop screen         │ inter-├───────────────┤
+ │  • serves other devices over local network  │ net)  │ Scorer devices│
+ └─────────────────────────────────────────────┘       └───────────────┘
+</code></pre>
+<ul>
+<li><strong>FR-E-001</strong> The application MUST run fully offline with no internet connection at any point, including installation (the installer is a self-contained file) and first run.</li>
+<li><strong>FR-E-002</strong> The application MUST be installable on Windows, macOS, and Linux with a single installer per platform, and MUST not require a technical setup (no command line, no manual database installation).</li>
+<li><strong>FR-E-003</strong> The Host MUST be the single source of truth. Other devices MUST NOT keep authoritative data.</li>
+<li><strong>FR-E-004</strong> The Host MUST open two windows on launch: a <strong>Conductor panel</strong> and an <strong>Audience screen</strong> that can be dragged to the projector (extended display) and set to full screen with one click. The Audience screen MUST remember which display it was on.</li>
+<li><strong>FR-E-005</strong> If the Conductor and Scorers use other devices, they MUST connect through a browser to an address and QR code shown on the Host. They connect over a local Wi-Fi network or router with no internet. No software installation is needed on those devices.</li>
+<li><strong>FR-E-006</strong> Mirrored displays MUST also work (the Audience screen can be shown as a browser tab or full window on the same display).</li>
+<li><strong>FR-E-007</strong> The application MUST detect when the Host has no network adapter on and still work in single-device mode.</li>
+<li><strong>FR-E-008</strong> Optional online backup (section 14.5) is the <strong>only</strong> feature allowed to use the internet. It MUST be off by default, MUST only run when the Admin asks, and MUST show clearly when it is communicating.</li>
+<li><strong>FR-E-009</strong> Default screen assumption: 16:9 at 1920×1080. The layout MUST adapt to 4:3, 16:10, and resolutions from 1024×768 up to 4K without cut-off content, using relative sizing.</li>
+</ul>
+<h3>6.2 Connection behaviour</h3>
+<ul>
+<li><strong>FR-E-010</strong> If a Scorer or secondary device loses its connection, the quiz MUST continue unaffected on the Host. The device MUST reconnect automatically and re-sync to the current state.</li>
+<li><strong>FR-E-011</strong> If the connection of the device holding Conductor control drops, the Host's own Conductor panel MUST be able to take over immediately, and the quiz state MUST not change by itself.</li>
+<li><strong>FR-E-012</strong> The Host MUST show a connection panel listing connected devices, their roles, and their last activity.</li>
+<li><strong>FR-E-013</strong> Devices MUST authenticate with a role PIN. Devices on the same network that do not have a PIN MUST see only a &quot;Connect&quot; page.</li>
+</ul>
+<hr>
+<h2>7. Event and quiz management (FR-A)</h2>
+<h3>7.1 Events and quizzes</h3>
+<ul>
+<li><strong>FR-A-001</strong> The system MUST support multiple <strong>Events</strong> (one per year or occasion). Each Event has: name, year, date, venue, organiser name, default language, notes, and an Archived flag.</li>
+<li><strong>FR-A-002</strong> An Event MUST contain one or more <strong>Quizzes</strong>. Each Quiz has a type: <strong>Live</strong>, <strong>Practice</strong>, or <strong>Demo</strong> (see section 17.1). Usually an Event has one Live quiz.</li>
+<li><strong>FR-A-003</strong> A Quiz MUST have a status: <code>Draft → Ready → Live → Completed → Archived</code>. <code>Live</code> has the sub-states <code>Running</code> and <code>Paused</code>.</li>
+<li><strong>FR-A-004</strong> A Quiz MAY only move to <code>Ready</code> after validation passes (FR-A-010). The validation report MUST list every blocking error and every warning.</li>
+<li><strong>FR-A-005</strong> <code>Completed</code> and <code>Archived</code> quizzes MUST be read-only. The Admin MAY reopen a Completed quiz only with a typed reason, which MUST be audited.</li>
+<li><strong>FR-A-006</strong> The Admin MUST be able to clone a Quiz (with or without teams and results), to reuse a year’s structure.</li>
+<li><strong>FR-A-007</strong> The Admin MUST be able to save a <strong>Round template</strong> (a round’s rules without questions) and apply it when building any quiz.</li>
+<li><strong>FR-A-008</strong> Rounds MUST be reorderable by drag and drop until the quiz is Live. Reordering after Live is allowed only for rounds that have not started.</li>
+<li><strong>FR-A-009</strong> Every quiz-level setting (branding, language, sounds, leaderboard visibility, safety lock, and so on) MUST have a global default that a quiz can override.</li>
+</ul>
+<h3>7.2 Validation rules before a quiz becomes Ready</h3>
+<ul>
+<li><strong>FR-A-010</strong> A quiz MUST fail validation if any of these are true: no rounds; a round with no questions; fewer than 2 checked-in or registered teams; a question that fails its own type validation (section 9); a referenced media file is missing or unreadable; the same bank question appears twice in the same quiz; a round has no scoring rule set; a question lacks text in the quiz’s default language; a round has an elimination rule that references a round that does not exist or comes later.</li>
+<li><strong>FR-A-011</strong> It MUST warn (not block) if: a question was used in a previous quiz in the <strong>same event</strong>; question text is longer than the Audience screen’s comfortable limit (FR-P-006); an audio or video file is larger than the recommended size; a round has fewer questions than teams (in turn-based mode, where not every team can get a turn); estimated duration is above a configurable maximum.</li>
+<li><strong>FR-A-012</strong> The system SHOULD estimate quiz duration from question count, timers, and typical pacing, and show it in the quiz overview.</li>
+</ul>
+<h3>7.3 Quiz snapshot (bug-prevention rule)</h3>
+<ul>
+<li><strong>FR-A-020</strong> When a quiz becomes <strong>Live</strong>, the system MUST take an immutable <strong>snapshot</strong> of every question, option, answer, media reference, and round rule used by the quiz. Later edits to the question bank MUST NEVER change a Live or Completed quiz.</li>
+<li><strong>FR-A-021</strong> Admin edits to a Live quiz’s <em>future</em> questions are allowed only through an explicit “Edit this quiz question” action that changes the snapshot copy, warns that the bank is unaffected, and is audited. Past attempts MUST never change.</li>
+<li><strong>FR-A-022</strong> Options MAY be shuffled (setting per question or round, default <strong>off</strong>). If shuffling is on, the shuffled order MUST be generated once, stored in the snapshot, and reused for audience, conductor, undo/redo, print, and replay.</li>
+</ul>
+<hr>
+<h2>8. Question bank (FR-B)</h2>
+<h3>8.1 Question record</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Rules</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Id</td>
+<td>System-generated, permanent</td>
+</tr>
+<tr>
+<td>Type</td>
+<td>One of the types in section 9</td>
+</tr>
+<tr>
+<td>Text</td>
+<td>Per language (Marathi, Hindi, English). At least one language is required</td>
+</tr>
+<tr>
+<td>Options</td>
+<td>For option-based types: 2 to 10 options (default 4), each with per-language text and an optional image</td>
+</tr>
+<tr>
+<td>Correct answer(s)</td>
+<td>Required per the type’s rules</td>
+</tr>
+<tr>
+<td>Explanation</td>
+<td>Optional, per language; shown to the audience only if enabled</td>
+</tr>
+<tr>
+<td>Media</td>
+<td>Image, audio, or video attachments (question-level; option-level images allowed)</td>
+</tr>
+<tr>
+<td>Category</td>
+<td>Internal only. Admin-managed list (for example Science, History, Sports)</td>
+</tr>
+<tr>
+<td>Difficulty</td>
+<td>Internal only. Admin-managed levels (default Easy, Medium, Hard)</td>
+</tr>
+<tr>
+<td>Tags</td>
+<td>Internal only. Free-form, multiple</td>
+</tr>
+<tr>
+<td>Default time</td>
+<td>Optional seconds. Overridable per round or per quiz question</td>
+</tr>
+<tr>
+<td>Internal notes and source</td>
+<td>Optional. For example “from textbook Class 8”</td>
+</tr>
+<tr>
+<td>Status</td>
+<td><code>Draft</code>, <code>Active</code>, <code>Retired</code></td>
+</tr>
+<tr>
+<td>Version</td>
+<td>Increases on each edit of a used question</td>
+</tr>
+<tr>
+<td>Created / updated</td>
+<td>Timestamp and author role</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-B-001</strong> Category, difficulty, tags, notes, and source are <strong>internal-only</strong>. They MUST NEVER appear on the Audience screen or on participant-facing printouts (team papers, certificates). They MAY appear on conductor and admin screens, and in the judges’ paper and answer key.</li>
+<li><strong>FR-B-002</strong> The question bank MUST support at least 5,000 questions without noticeable slowness (searching and filtering within 300 ms).</li>
+<li><strong>FR-B-003</strong> Search MUST cover text in every language, tags, category, type, difficulty, status, and “used / never used”. Filters MUST be combinable and saveable as named views.</li>
+<li><strong>FR-B-004</strong> The system MUST warn about probable duplicates (same normalised text in any language, or the same media plus the same answer) when saving or importing, and let the Admin keep, merge, or skip.</li>
+<li><strong>FR-B-005</strong> Editing a question that has been used in any quiz MUST create a new <strong>version</strong>. Old versions MUST stay linked to the quizzes that used them.</li>
+<li><strong>FR-B-006</strong> Hard deletion is allowed only for questions that were <strong>never</strong> used in any quiz, with a confirmation. Used questions MUST be <strong>retired</strong> instead (hidden from pickers, kept in history and analytics).</li>
+<li><strong>FR-B-007</strong> Every question MUST show a <strong>Used in</strong> list: event, quiz, round, date, and how teams performed on it (for example “3 of 5 teams answered correctly”).</li>
+<li><strong>FR-B-008</strong> The question picker MUST visibly flag questions already used in the same year and any earlier year, and SHOULD let the Admin hide used questions with one toggle.</li>
+<li><strong>FR-B-009</strong> Bulk actions MUST include: set category, difficulty, or tags; retire; export; add to quiz round.</li>
+<li><strong>FR-B-010</strong> The question editor MUST include a live <strong>preview</strong> exactly as the Audience screen will show it (including long text and media), switchable between languages and between light and dark themes.</li>
+<li><strong>FR-B-011</strong> The editor MUST autosave drafts locally so a closed window never loses typed text.</li>
+<li><strong>FR-B-012</strong> The question bank MUST support both an Easy mode (one question at a time form) and a Spreadsheet mode (grid editing for fast entry).</li>
+<li><strong>FR-B-013</strong> Both <strong>Admin and Conductor</strong> MUST be able to create questions in the bank, and to edit or retire questions. Every question records who created it (role and name) and when. Conductor-created questions are usable in quizzes immediately (Proposed default: no approval step). Rules that apply to everyone: editing a used question creates a new version (FR-B-005); hard deletion is only for never-used questions (FR-B-006); a Conductor MUST NOT change a Live quiz’s snapshot (FR-A-021 stays Admin-only). ⚠️ Decision D25.</li>
+</ul>
+<hr>
+<h2>9. Question types (FR-C)</h2>
+<h3>9.1 Answer capture modes</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Used by</th>
+<th>How the conductor records it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Option select</strong></td>
+<td>Single MCQ, Multi MCQ, True/False, Odd-one-out</td>
+<td>Tap the option(s) the team chose, then Confirm</td>
+</tr>
+<tr>
+<td><strong>Judged response</strong></td>
+<td>Fill-in-the-blank, Open-ended, Identify, Clue-based, Word reveal, Rapid fire</td>
+<td>Optionally type or paste the team’s spoken answer, then mark <strong>Correct / Partial / Wrong</strong></td>
+</tr>
+<tr>
+<td><strong>Structured response</strong></td>
+<td>Match-the-following, Sequence</td>
+<td>Enter the team’s pairs or order, then Confirm</td>
+</tr>
+<tr>
+<td><strong>Numeric response</strong></td>
+<td>Closest-number, Wager (the stake)</td>
+<td>Enter the number, then Confirm</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-C-001</strong> For <strong>every</strong> type, the system MUST store the team’s response (the selected option ids, the typed text, the pairs, the order, or the number) with the attempt, not just correct or wrong.</li>
+<li><strong>FR-C-002</strong> For judged responses, the conductor MUST see the accepted answers (if any were entered) as a private hint and MUST remain free to override them (spelling, synonyms, partially right answers).</li>
+<li><strong>FR-C-003</strong> Partial marks MUST use a per-round <strong>partial credit fraction</strong> (Proposed default: 50%) unless the type defines its own rule.</li>
+</ul>
+<h3>9.2 Type specifications</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Type</th>
+<th>Authoring</th>
+<th>Audience presentation</th>
+<th>Scoring (all rules configurable per round)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Single-correct MCQ</strong></td>
+<td>2–10 options, exactly 1 correct</td>
+<td>Question, options revealed one by one (A, B, C, D…)</td>
+<td>Correct = full points; wrong = negative marking if enabled</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Multi-correct MCQ</strong></td>
+<td>2–10 options, 1 or more correct, the author can mark “select all that apply”</td>
+<td>Same as MCQ, with a “choose all that apply” hint</td>
+<td><code>ALL_OR_NOTHING</code> (Proposed default) or <code>PROPORTIONAL</code> (credit = max(0, (right picks − wrong picks) ÷ total correct) × points)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>True / False</strong></td>
+<td>Statement + correct value</td>
+<td>Two large options</td>
+<td>As single MCQ</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Fill-in-the-blank</strong></td>
+<td>Sentence with a blank; accepted answers list (optional)</td>
+<td>Sentence with a blank, then the filled sentence on reveal</td>
+<td>Judged: Correct / Partial / Wrong</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Picture-based</strong></td>
+<td>Image(s) plus any answer mode (option select or judged)</td>
+<td>Image full or half-screen (bento tile), options beside or below</td>
+<td>By answer mode</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Audio / Video</strong></td>
+<td>Clip plus any answer mode; optional start/end time and “play count”</td>
+<td>Player controlled by the conductor (play, pause, replay); for audio, a clear visual (waveform or album tile)</td>
+<td>By answer mode</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Match-the-following</strong></td>
+<td>2–10 pairs (left items and right items with distractors allowed)</td>
+<td>Two columns; on reveal, lines connect correct pairs</td>
+<td><code>ALL_OR_NOTHING</code> or <code>PER_PAIR</code> (points × correct pairs ÷ total pairs). Configurable per round</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Rapid fire</strong></td>
+<td>A <em>set</em> of short questions in one block (text, picture, or audio) with short accepted answers</td>
+<td>A fast sequence, one at a time with a countdown for the whole burst or each item</td>
+<td>Per item: correct = points; pass = 0; wrong = negative if enabled. A summary at the end</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>Open-ended</strong></td>
+<td>Question and a model answer; no options</td>
+<td>Question only; the model answer is shown on reveal</td>
+<td>Judged: Correct / Partial / Wrong</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>Sequence / ordering</strong></td>
+<td>3–8 items with the correct order</td>
+<td>Items shown shuffled; on reveal, they animate into order</td>
+<td><code>ALL_OR_NOTHING</code> or <code>PER_POSITION</code></td>
+</tr>
+<tr>
+<td>11</td>
+<td><strong>Picture reveal</strong></td>
+<td>An image plus a reveal style (blur → sharp, tiles uncovering, zoom out) and 3–8 steps</td>
+<td>Image gets clearer step by step as the conductor advances</td>
+<td>Points drop with each step used (base − step × decrement, never below the floor)</td>
+</tr>
+<tr>
+<td>12</td>
+<td><strong>Clue-based / Connect-the-clues</strong></td>
+<td>2–6 clues in order and one answer</td>
+<td>Clues shown one at a time</td>
+<td>Points drop per clue used (same formula as 11)</td>
+</tr>
+<tr>
+<td>13</td>
+<td><strong>Word reveal (guess-the-word)</strong></td>
+<td>A word or phrase; reveal style is letter by letter</td>
+<td>Blanks with letters appearing</td>
+<td>Points drop per letter revealed</td>
+</tr>
+<tr>
+<td>14</td>
+<td><strong>Closest-number</strong></td>
+<td>A numeric answer, unit, and optional tolerance</td>
+<td>A number prompt; all teams’ answers are shown at reveal with differences</td>
+<td>The closest team wins the points. Ties: split or both full (configurable)</td>
+</tr>
+<tr>
+<td>15</td>
+<td><strong>Wager</strong></td>
+<td>Any other type, flagged “wager” in the round</td>
+<td>Team stake shown before the question</td>
+<td>Stake chosen within min/max and not above the team’s score; correct = + stake, wrong = − stake × loss factor (default 1.0)</td>
+</tr>
+<tr>
+<td>16</td>
+<td><strong>Odd-one-out</strong></td>
+<td>3–6 items (text or picture), one is the odd one</td>
+<td>Items in a grid</td>
+<td>As single MCQ</td>
+</tr>
+<tr>
+<td>17</td>
+<td><strong>Identify</strong> (person / place / logo / sound)</td>
+<td>Picture or audio + one expected answer</td>
+<td>Media prominently shown</td>
+<td>Judged</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-C-004</strong> Each type MUST have its own validation. Examples: MCQ needs at least 2 non-empty options and the right number of correct answers; Match needs equal numbers of left and right items unless distractors are marked; Sequence needs a unique correct order; Closest-number needs a numeric answer; Picture reveal needs an image and step count.</li>
+<li><strong>FR-C-005</strong> The Admin MUST be able to add <strong>new question types</strong> later without redoing existing data (this requirement guides the architecture: types are definitions of fields, presentation, response capture, and scoring).</li>
+<li><strong>FR-C-006</strong> The number of options MUST be variable per question (2–10). The Audience layout MUST adapt (a 2×2 grid for 4, a single column or 2×3 for 5–6, and so on) without shrinking text below the minimum size (FR-P-004).</li>
+<li><strong>FR-C-007</strong> Any option MAY contain an image. When it does, the layout MUST use a picture grid.</li>
+<li><strong>FR-C-008</strong> Rapid-fire parameters MUST all be configurable: items per team, burst duration, per-item timer, pass allowed, auto-advance on judged result, and next team rotation after a burst.</li>
+<li><strong>FR-C-009</strong> For Audio/Video, the conductor MUST have play, pause, replay, seek, and volume controls on the panel that drive the Audience screen’s player. Media MUST be <strong>pre-loaded</strong> before the question appears so playback starts instantly.</li>
+</ul>
+<hr>
+<h2>10. Teams and registration (FR-D)</h2>
+<h3>10.1 Team record</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Team name</td>
+<td>Required, unique within a quiz</td>
+</tr>
+<tr>
+<td>School name</td>
+<td>Required by default (configurable)</td>
+</tr>
+<tr>
+<td>District, State</td>
+<td>Configurable required or optional</td>
+</tr>
+<tr>
+<td>Members</td>
+<td>Typically 3 (1–6 allowed); name and optional class</td>
+</tr>
+<tr>
+<td>Contact teacher and phone</td>
+<td>Optional, internal-only</td>
+</tr>
+<tr>
+<td>Registration number</td>
+<td>Auto-generated, unique, never reused</td>
+</tr>
+<tr>
+<td><strong>Buzzer number</strong></td>
+<td>The number that matches the bulb on the physical board. Unique within a quiz. Editable</td>
+</tr>
+<tr>
+<td>Team colour and shape</td>
+<td>Auto-assigned from a colour-blind-safe palette, editable</td>
+</tr>
+<tr>
+<td>Logo</td>
+<td>Optional</td>
+</tr>
+<tr>
+<td>Status</td>
+<td><code>Registered → Checked-in → Active → Eliminated</code>, plus <code>Withdrawn</code>, <code>Disqualified</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-D-001</strong> The Admin MUST configure <strong>which team fields are collected</strong> and <strong>which fields are shown on the Audience screen</strong> (for example team name only, or team name with school). Fields hidden from the audience MUST never be rendered on that screen.</li>
+<li><strong>FR-D-002</strong> Teachers MUST be able to register teams in two ways: (a) a <strong>registration form</strong> page served by the Host on the local network (or filled by the Admin in the app), with an Admin <strong>approval queue</strong>, and (b) <strong>Excel/CSV import</strong> with a template, a validation report, and a dry run.</li>
+<li><strong>FR-D-003</strong> The system MUST detect probable duplicates (same team name and school) and ask before creating them.</li>
+<li><strong>FR-D-004</strong> On event day, an Admin MUST be able to <strong>check in</strong> teams. Only checked-in teams enter the quiz; the quiz MUST show the count and a list of absent teams.</li>
+<li><strong>FR-D-005</strong> Turn order MUST be set by a <strong>draw</strong>: random by default, with the random seed stored so the draw can be reproduced and audited. The Admin MUST be able to reorder manually, and re-draw with a reason. The draw MAY be shown on the Audience screen with a simple animation.</li>
+<li><strong>FR-D-006</strong> The conductor MUST be able to select a team by tapping its tile or pressing its <strong>buzzer number key</strong> (1–9, with 10 and above using a two-digit entry or a numeric pad).</li>
+<li><strong>FR-D-007</strong> A <strong>withdrawn</strong> team MUST be skipped in turn rotation, keep its score, and stay on score sheets and analytics. A <strong>disqualified</strong> team MUST be handled the same way, with a mandatory reason, and MAY be hidden from the leaderboard by an Admin setting.</li>
+<li><strong>FR-D-008</strong> Team member names MAY be edited at any time (typos, substitutions) with an audited entry. Edits MUST NOT affect scores.</li>
+<li><strong>FR-D-009</strong> The same school MAY have more than one team. Schools are stored as their own records so analytics can aggregate by school and district (spelling variants MUST be merged through an Admin “school directory”).</li>
+<li><strong>FR-D-010</strong> <strong>Bulk import with column mapping.</strong> The team import MUST let the Admin map <strong>any</strong> column headers (for example the headers of a Google Form’s exported responses) to team fields, preview the mapped rows, and save the mapping for next time. It MUST accept CSV and Excel files, including files downloaded from Google Forms or Google Sheets. The importer MUST trim spaces, normalise phone numbers and class values, split a “members” cell into separate names when the Admin asks, and report row-level problems before anything is saved (FR-IE-002).</li>
+<li><strong>FR-D-011</strong> <strong>In-app registration</strong> MUST be possible in addition to import: (a) a <strong>Quick-add</strong> dialog designed for taking a registration over the phone (keyboard-only flow, Tab between fields, Enter to save and open the next, live duplicate warning, school-name autocomplete from the school directory, and a read-back summary the caller can confirm), and (b) a <strong>spreadsheet-style grid</strong> for typing many teams quickly.</li>
+<li><strong>FR-D-012</strong> Registration status MUST be tracked: <code>Registered</code> (taken), <code>Confirmed</code> (confirmed back with the school), then <code>Checked-in</code>. Each team records the <strong>source</strong> (Phone, Google Form, Walk-in, Other), the date, and internal notes. The Admin MUST be able to print or export a <strong>confirmation list</strong> to send back to schools.</li>
+<li><strong>FR-D-013</strong> Registration data entered by hand MUST be validated as it is typed (required fields, duplicate team names, duplicate buzzer numbers, member count limits), and the Admin MUST be able to review a <strong>registration summary</strong> (teams per school and district, incomplete rows) before the draw.</li>
+<li><strong>FR-D-014</strong> (MAY) The Host MAY serve an optional <strong>registration form</strong> page on the local network (see FR-D-002), but it is not the main path. The main paths are Excel/CSV import and in-app entry.</li>
+</ul>
+<hr>
+<h2>11. Rounds and their configuration (FR-RD)</h2>
+<p>Every round has its own complete rule set. Nothing about scoring, timing, turn mode, bounce, elimination, or visibility is global except defaults.</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Options</th>
+<th>Proposed default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name, order, description, intro text</td>
+<td>Per language</td>
+<td>–</td>
+</tr>
+<tr>
+<td><strong>Turn mode</strong></td>
+<td><code>TURN_BASED</code> or <code>BUZZER</code></td>
+<td><code>TURN_BASED</code></td>
+</tr>
+<tr>
+<td>Participating teams</td>
+<td>All active teams, or only teams that advanced from earlier rounds</td>
+<td>Advanced teams</td>
+</tr>
+<tr>
+<td>Questions</td>
+<td>Number per team (turn-based) or total (buzzer)</td>
+<td>–</td>
+</tr>
+<tr>
+<td>Allowed question types</td>
+<td>Any combination</td>
+<td>All</td>
+</tr>
+<tr>
+<td><strong>Scoring rule set</strong></td>
+<td>Points per question: fixed, per difficulty, or per question; negative marking; speed bonus; partial credit; floor</td>
+<td>10 points, no negatives</td>
+</tr>
+<tr>
+<td><strong>Timer</strong></td>
+<td>None, one value for the round, or per question</td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>Bounce / pass</strong></td>
+<td>On or off; maximum bounces; bounce order; points multiplier</td>
+<td>Off; multiplier 1.0</td>
+</tr>
+<tr>
+<td><strong>Buzzer lockout</strong></td>
+<td>A team that answered wrong is locked out of that question</td>
+<td>On</td>
+</tr>
+<tr>
+<td><strong>Elimination rule</strong></td>
+<td>None, top N advance, bottom N out, score threshold, or percentage; score basis (this round or cumulative of chosen rounds)</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Tie action at the cut-off</td>
+<td>Run tie-breaker, include all tied teams, or Admin decides</td>
+<td>Run tie-breaker</td>
+</tr>
+<tr>
+<td>Leaderboard visibility</td>
+<td>Hidden, visible between questions, always visible, visible only after round</td>
+<td>Visible to all</td>
+</tr>
+<tr>
+<td>Answer reveal</td>
+<td>Automatic on confirm or manual</td>
+<td>Automatic, 1.5 s delay</td>
+</tr>
+<tr>
+<td>Explanation</td>
+<td>Show or hide</td>
+<td>Per question setting</td>
+</tr>
+<tr>
+<td>Language display</td>
+<td>Single, stacked, or side by side; which languages</td>
+<td>Single, quiz default</td>
+</tr>
+<tr>
+<td>Sounds</td>
+<td>Per sound toggles and volume</td>
+<td>On</td>
+</tr>
+<tr>
+<td>Option shuffle</td>
+<td>On or off</td>
+<td>Off</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-RD-001</strong> In a <strong>turn-based</strong> round, new questions are assigned to teams in round-robin order following the draw order. The rotation pointer MUST advance by exactly one team per <strong>new</strong> question, regardless of bounces. Withdrawn or eliminated teams are skipped.</li>
+<li><strong>FR-RD-002</strong> In a <strong>buzzer</strong> round, the conductor taps the team the referee named. The first tap opens that team’s attempt. See FR-F-030 to FR-F-036.</li>
+<li><strong>FR-RD-003</strong> <strong>Bounce:</strong> when the assigned team’s attempt is wrong or times out, and bounce is on, the same question passes to the next active team in rotation order (skipping teams that already attempted it) until a team is correct, the maximum number of bounces is reached, or no team remains.</li>
+<li><strong>FR-RD-004</strong> Round start MUST show a configurable <strong>intro screen</strong> (round name, rules text, number of questions, teams taking part). Round end MUST show a <strong>summary screen</strong> (round scores, ranks, standout facts).</li>
+<li><strong>FR-RD-005</strong> Round-level settings MUST be copyable from another round or template.</li>
+<li><strong>FR-RD-006</strong> A question placement MAY override: points, time, option shuffle, language display, and reveal mode for that single question.</li>
+<li><strong>FR-RD-007</strong> The system MUST allow a <strong>reserve question pool</strong> per quiz (questions marked reserve). The conductor MAY swap a question for a reserve one at any time before it is shown (audited). Reserve questions are counted as “used” only once displayed.</li>
+</ul>
+<hr>
+<h2>12. Live quiz engine (FR-F)</h2>
+<h3>12.1 State machines</h3>
+<p><strong>Quiz level:</strong> <code>Not started → Pre-flight → Live (Running ⇄ Paused) → Completed</code></p>
+<p><strong>Round level:</strong> <code>Pending → Intro → In progress → Summary → Elimination review → Closed</code></p>
+<p><strong>Question level (one question):</strong></p>
+<pre><code>QUEUED → SHOWN → OPTIONS_REVEALING (k of n) → AWAITING_ANSWER
+       → ANSWER_SELECTED (provisional, changeable)
+       → CONFIRMED (locked) → REVEALED (correct/wrong + points awarded)
+       → [if bounce: next team → AWAITING_ANSWER] → EXPLANATION (optional) → CLOSED
+</code></pre>
+<p>Timer sub-states: <code>Idle → Running ⇄ Paused → Expired</code>.</p>
+<ul>
+<li><strong>FR-F-001</strong> The Host MUST be the only place state changes. Every state change MUST be written to the event log (section 14) <strong>before</strong> the screens update. If the write fails, the action MUST NOT be applied and the conductor MUST see a clear error.</li>
+<li><strong>FR-F-002</strong> Illegal transitions MUST be impossible, not merely discouraged (for example, Confirm is disabled until an answer is selected; Reveal is impossible before Confirm).</li>
+<li><strong>FR-F-003</strong> Each conductor action MUST be idempotent. A double-click or a repeated network message MUST NOT apply the action twice.</li>
+<li><strong>FR-F-004</strong> The Conductor panel and all Audience screens MUST render from the same Host state. An Audience screen that reconnects MUST immediately show the current state without any manual action.</li>
+</ul>
+<h3>12.2 The standard question flow (option-select types)</h3>
+<ol>
+<li><strong>Show.</strong> The conductor shows the question. The Audience sees the question text and media only.</li>
+<li><strong>Reveal options one by one.</strong> Each press reveals the next option (A, then B, then C, then D). The conductor MAY also “reveal all”. The conductor panel shows progress (for example 2 of 4). Setting: auto-reveal with a configurable interval instead of manual presses.</li>
+<li><strong>Start timer</strong> (if the round or question has one). Start mode: manual (default) or automatic after the last option is shown.</li>
+<li><strong>Select the team</strong> (turn-based rounds have the team pre-selected from rotation; the conductor MAY override with audit).</li>
+<li><strong>Select the team’s answer.</strong> The Audience sees the selected option highlighted in a neutral colour (no correctness shown). The conductor MAY change the selection any number of times before Confirm.</li>
+<li><strong>Confirm.</strong> The answer locks. Points are not yet shown. The Audience screen shows “Locked”.</li>
+<li><strong>Reveal.</strong> After a configurable delay (Proposed default: 1.5 s, range 0–5 s, or manual), the Audience sees the result: the correct option(s) in green with a ✔ icon, and a wrong selected option in red with a ✖ icon. Colour MUST NEVER be the only signal (FR-P-013).</li>
+<li><strong>Award.</strong> Points are applied, with the team’s score animated on the leaderboard tile.</li>
+<li><strong>Bounce</strong> (if on and the answer was wrong or timed out): go to step 4 with the next team, keeping the question and revealed options on screen. Teams that already attempted are marked.</li>
+<li><strong>Explanation</strong> (optional). The conductor shows the explanation if the question has one and the round allows it.</li>
+<li><strong>Close.</strong> The conductor moves on. The system records the question as <code>Closed</code>.</li>
+</ol>
+<ul>
+<li><strong>FR-F-005</strong> The system MUST NOT reveal whether an answer is correct until the conductor presses <strong>Confirm</strong>. A mere selection MUST show no correctness signal anywhere the audience can see.</li>
+<li><strong>FR-F-006</strong> Between selection and Confirm, the conductor MAY <strong>clear</strong> the selection. After Confirm, a change is possible only by <strong>Undo</strong> (section 15), never by silent editing.</li>
+<li><strong>FR-F-007</strong> For multi-correct questions, any number of options MAY be selected before Confirm.</li>
+<li><strong>FR-F-008</strong> For judged response types, the conductor’s <strong>Correct / Partial / Wrong</strong> mark acts as the Confirm. A second step is not required, but the mark MUST be undoable.</li>
+<li><strong>FR-F-009</strong> If the round’s reveal mode is <strong>manual</strong>, Confirm locks the answer and a separate <strong>Reveal</strong> button shows the result.</li>
+</ul>
+<h3>12.3 Timers</h3>
+<ul>
+<li><strong>FR-F-010</strong> A timer is optional per question. It MUST be shown on the Audience screen as a large countdown ring with seconds, readable from far away.</li>
+<li><strong>FR-F-011</strong> Timer controls: start, pause, resume, reset, add or subtract 5/10/30 seconds. Each action MUST be audited. The timer MUST use a monotonic clock so system clock changes do not affect it.</li>
+<li><strong>FR-F-012</strong> At expiry, the system MUST play the time-up sound (if enabled), show “Time up” on the Audience screen, and present the conductor with two clear choices: <strong>Accept selected answer</strong> (only if one is selected) or <strong>Mark timed out</strong>. (Proposed default: no automatic acceptance. A setting MAY enable auto-accept.)</li>
+<li><strong>FR-F-013</strong> A timed-out attempt scores zero and gets no negative marking unless the round setting says otherwise.</li>
+<li><strong>FR-F-014</strong> The timer MUST be paused automatically if the quiz is paused, and MUST resume exactly from the paused value.</li>
+<li><strong>FR-F-015</strong> A crash during a running timer MUST restore the timer as <strong>paused</strong> at the last persisted value.</li>
+</ul>
+<h3>12.4 Navigation and control</h3>
+<ul>
+<li><strong>FR-F-020</strong> The conductor MUST be able to <strong>skip</strong> a question (optional reason), <strong>return</strong> to a skipped question, <strong>swap</strong> a question for a reserve one, and <strong>jump</strong> to any not-yet-closed question. Every such action is audited, and jumping MUST ask for confirmation to prevent accidents.</li>
+<li><strong>FR-F-021</strong> A <strong>Hold / Blank</strong> button MUST instantly replace the Audience screen with a neutral screen (school logo) without changing quiz state. A second press restores it. This is the “panic button” for mistakes, interruptions, or technical pauses.</li>
+<li><strong>FR-F-022</strong> <strong>Pause</strong> MUST freeze the timer and show a neutral “Quiz paused” screen. Resume MUST restore the previous screen.</li>
+<li><strong>FR-F-023</strong> A <strong>Safety lock</strong> on the Conductor panel MUST disable all controls until unlocked by a press-and-hold, protecting against stray clicks.</li>
+<li><strong>FR-F-024</strong> The Conductor panel MUST support keyboard shortcuts for the main actions (Next step, Confirm, Undo, Redo, Hold, team selection by buzzer number). Shortcuts MUST be shown on screen, configurable, and the destructive ones (Confirm, Undo) MUST NOT share a key with the “Next step” action.</li>
+<li><strong>FR-F-025</strong> The conductor MUST be able to attach a <strong>private note</strong> to any question or attempt (for example “Dispute raised by Team 4”). Notes are stored and exported with the audit.</li>
+</ul>
+<h3>12.5 Buzzer rounds</h3>
+<ul>
+<li><strong>FR-F-030</strong> In a buzzer round, the question is shown and options are revealed as in 12.2. The physical buzzers and referees decide who was first; the conductor taps that <strong>team tile</strong> (or presses its buzzer number).</li>
+<li><strong>FR-F-031</strong> Tapping a team MUST immediately <strong>freeze</strong> option reveal and the timer (the conductor MAY resume if the team’s turn should continue) and open that team’s attempt.</li>
+<li><strong>FR-F-032</strong> A team that answers wrong MUST be <strong>locked out</strong> of that question when buzzer lockout is on (default). The conductor MAY press <strong>Reopen buzzers</strong> to take the next buzz from remaining teams.</li>
+<li><strong>FR-F-033</strong> If no team buzzes, the conductor MAY press <strong>No buzz</strong> to close the question. It scores zero for all teams.</li>
+<li><strong>FR-F-034</strong> The conductor MUST be able to correct a wrong team tap with one Undo before Confirm, without any score effect.</li>
+<li><strong>FR-F-035</strong> The system SHOULD record the <strong>order of buzz taps</strong> for each question as an attempt sequence, shown in the audit and analytics.</li>
+<li><strong>FR-F-036</strong> A buzzer round MAY also allow “passing”: the team called on declines, and the question is re-opened for the other teams.</li>
+</ul>
+<h3>12.6 Audience secrecy</h3>
+<ul>
+<li><strong>FR-F-050</strong> The correct answer, the explanation, internal tags, and unrevealed options MUST NOT be transmitted to any Audience screen or public viewer page before they are revealed. This holds even if someone inspects the page. (Architecture requirement: the Host sends only what the screen may display at that moment.)</li>
+<li><strong>FR-F-051</strong> The Conductor panel MUST show the correct answer(s), clearly separated from the Audience preview, so there is no confusion about what the audience sees. A “mirror” thumbnail of the Audience screen MUST be visible on the panel.</li>
+</ul>
+<h3>12.7 Pre-flight check</h3>
+<ul>
+<li><strong>FR-F-060</strong> Before going Live, the system MUST run a <strong>Pre-flight check</strong> that shows pass, warning, or fail for: data folder writable and free space above a minimum; backup folder available; all media present and playable (a test of each audio and video file); fonts for all three languages loaded; Audience screen display detected and on the projector; sound output test (play a test tone); connected devices and roles; team list and draw confirmed; quiz validation; last backup time; a forced test of crash-recovery files (write and read a check record).</li>
+<li><strong>FR-F-061</strong> A failed check MUST block going Live. A warning MUST require an explicit acknowledgement. The Admin MAY override a failed check with a typed reason (audited).</li>
+<li><strong>FR-F-062</strong> The Pre-flight check MUST run in under 60 seconds for a quiz with up to 300 media files.</li>
+</ul>
+<hr>
+<h2>13. Scoring, leaderboard, elimination, tie-breakers (FR-S)</h2>
+<h3>13.1 Scoring rules</h3>
+<ul>
+<li><strong>FR-S-001</strong> Scores MUST be <strong>derived</strong> from the event log by a deterministic function. They are never edited as plain numbers. The same log MUST always produce the same scores.</li>
+<li><strong>FR-S-002</strong> Points per question source (per round): a fixed value, a value by difficulty (for example Easy 5, Medium 10, Hard 15), or a value per question.</li>
+<li><strong>FR-S-003</strong> Negative marking (value, applied on wrong only or also on timeout). Speed bonus (maximum bonus and a linear decay across the timer: bonus = floor(max_bonus × remaining_time ÷ total_time)). A <strong>floor</strong> setting (“score cannot go below zero”, default <strong>off</strong>).</li>
+<li><strong>FR-S-004</strong> Bounce multiplier (default 1.0, so a bounced correct answer earns the same points). Wager, partial, per-pair, per-position, and clue-step rules follow section 9.2.</li>
+<li><strong>FR-S-005</strong> Scores MUST support whole numbers by default, and half-point steps if the Admin enables them. Stored values MUST be exact (no floating-point rounding errors).</li>
+<li><strong>FR-S-006</strong> The conductor MUST see a <strong>score preview</strong> (for example “+10 to Team 5, total 40”) before confirming, so there are no surprises.</li>
+</ul>
+<h3>13.2 Leaderboard and ranking</h3>
+<ul>
+<li><strong>FR-S-010</strong> Ranking is by total score, highest first, using <strong>competition ranking</strong> for ties (1, 2, 2, 4). Tied teams display in draw order.</li>
+<li><strong>FR-S-011</strong> The leaderboard MUST show rank, team (with the audience-allowed fields), total score, and the last change (for example +10). Eliminated teams are shown <strong>greyed out</strong>; the Admin MAY hide them (setting, default show greyed).</li>
+<li><strong>FR-S-012</strong> Visibility MUST be configurable per round (section 11) and overridable live by the conductor or scorer with one control. The default is visible to all.</li>
+<li><strong>FR-S-013</strong> The leaderboard MUST update live on every connected screen within 1 second of the event being persisted.</li>
+<li><strong>FR-S-014</strong> The leaderboard MUST offer a <strong>round-wise score table</strong> (each team’s score per round and cumulative).</li>
+</ul>
+<h3>13.3 Manual adjustments and corrections</h3>
+<ul>
+<li><strong>FR-S-020</strong> Admin and Conductor (and Scorer, only if enabled) MUST be able to <strong>adjust</strong> a team’s score by a positive or negative amount, with a required reason (preset reasons plus free text), scoped to a specific attempt, a question, or a round.</li>
+<li><strong>FR-S-021</strong> Adjustments MUST appear as separate lines on score sheets, the audit, and analytics. They MUST NOT overwrite the original attempt result.</li>
+<li><strong>FR-S-022</strong> The conductor MUST be able to <strong>correct an attempt’s result</strong> after reveal (for example a referee’s ruling that a Wrong was actually Correct). This is stored as a correction event that supersedes the old result, with a reason, and the leaderboard recalculates.</li>
+<li><strong>FR-S-023</strong> If a correction or adjustment changes a ranking or elimination that has already been announced, the system MUST show a prominent warning listing the affected teams and require the Admin or Conductor to decide how to proceed (audited).</li>
+</ul>
+<h3>13.4 Elimination</h3>
+<ul>
+<li><strong>FR-S-030</strong> Elimination rules (per round): <code>TOP_N_ADVANCE</code>, <code>BOTTOM_N_OUT</code>, <code>THRESHOLD</code> (score at or above X), <code>PERCENT_ADVANCE</code>. The score basis is either <strong>this round only</strong> or <strong>cumulative</strong> over a chosen set of rounds (for example “total after Rounds 1 to 3”).</li>
+<li><strong>FR-S-031</strong> At round end, the system MUST open an <strong>Elimination review</strong> screen for the conductor: the proposed advancing and eliminated teams, the cut-off score, and any ties at the cut-off.</li>
+<li><strong>FR-S-032</strong> The conductor MAY override any outcome, with a reason (audited). Nothing is announced until the conductor presses <strong>Announce</strong>.</li>
+<li><strong>FR-S-033</strong> <strong>Announce</strong> shows eliminations on the Audience screen with a configurable style: all at once, or one by one from the bottom rank upward, with sound.</li>
+<li><strong>FR-S-034</strong> Advancing teams keep cumulative scores by default. A round MAY instead <strong>reset</strong> the visible round score to zero (the full history stays stored for analytics).</li>
+<li><strong>FR-S-035</strong> A team that was eliminated MAY be <strong>reinstated</strong> (for example after a correction) by an Admin or Conductor with a reason. This is audited.</li>
+</ul>
+<h3>13.5 Tie-breakers</h3>
+<ul>
+<li><strong>FR-S-040</strong> A tie MUST trigger a tie-breaker <strong>only when it affects</strong> an elimination cut-off or a podium position (default: positions 1 to 3). Other ties stay shared.</li>
+<li><strong>FR-S-041</strong> The Admin MUST configure an <strong>ordered list</strong> of tie-break methods per quiz. Available methods: highest score in a chosen round; most correct answers; fewest wrong answers; fastest average answer time (if timing is recorded); <strong>sudden death</strong>; <strong>closest-number</strong>; <strong>conductor decision</strong> (with reason).</li>
+<li><strong>FR-S-042</strong> Proposed default order: <strong>1) sudden death, 2) closest-number question, 3) conductor decision</strong>.</li>
+<li><strong>FR-S-043</strong> <strong>Sudden death:</strong> the system creates a temporary round with only the tied teams, using questions from the reserve pool. All tied teams face the same question in turn; after each question, teams that were wrong while at least one team was right drop out of the tie. This continues until the positions are resolved or the pool is empty (then the next method applies).</li>
+<li><strong>FR-S-044</strong> Tie-breaker rounds MUST be clearly labelled on the Audience screen, and their points MUST NOT change the main scores (they only break ties) unless the Admin chooses otherwise.</li>
+</ul>
+<h3>13.6 Final results</h3>
+<ul>
+<li><strong>FR-S-050</strong> At the end of the quiz, the system MUST compute final standings and show a <strong>results sequence</strong> on the Audience screen (for example a podium from 3rd to 1st), with a configurable number of podium places (default 3) and optional special mentions.</li>
+<li><strong>FR-S-051</strong> The Admin MUST be able to confirm final results before certificates are generated. After confirmation, changes require an audited reopen (FR-A-005).</li>
+</ul>
+<hr>
+<h2>14. Data safety, backup, and recovery (FR-X)</h2>
+<p>The promise: <strong>no confirmed action is ever lost, and the quiz can continue after any single failure.</strong></p>
+<h3>14.1 Persistence</h3>
+<ul>
+<li><strong>FR-X-001</strong> Data MUST be stored on the Host’s disk in a durable local store. No data lives only in memory or only in a browser.</li>
+<li><strong>FR-X-002</strong> The store MUST be <strong>append-only for quiz events</strong> (event sourcing). Each action is written as an event with a sequence number and flushed to disk (durable write) before it is acknowledged.</li>
+<li><strong>FR-X-003</strong> Media files MUST be stored in an application media folder with checksums, and referenced by id, not by their original path (so moving the source folder never breaks a quiz).</li>
+<li><strong>FR-X-004</strong> The recovery point objective for <strong>confirmed actions is zero</strong>. The recovery time objective after a crash on the same machine is <strong>60 seconds or less</strong>.</li>
+</ul>
+<h3>14.2 Automatic backups</h3>
+<ul>
+<li><strong>FR-X-010</strong> After <strong>every action</strong> that changes data, the event is written to the main store <strong>and</strong> a second copy in a separate <strong>backup location</strong> (a different folder, preferably a different drive). The Admin MUST choose the backup folder (a USB drive is supported).</li>
+<li><strong>FR-X-011</strong> The system MUST also create a full <strong>snapshot</strong> every 50 actions or 2 minutes (whichever is first) during a live quiz, and keep at least the last 20.</li>
+<li><strong>FR-X-012</strong> A backup failure (for example a removed USB drive) MUST show a visible, non-blocking alert on the Conductor panel and on the Host, and MUST keep trying. It MUST NOT stop the quiz.</li>
+<li><strong>FR-X-013</strong> Before and after each live quiz, the system MUST create a labelled snapshot.</li>
+</ul>
+<h3>14.3 Crash and power-failure recovery</h3>
+<ul>
+<li><strong>FR-X-020</strong> On startup, the system MUST detect an unclean shutdown and open a <strong>Recovery screen</strong> showing the last persisted state (quiz, round, question, scores, last 5 actions) and a single <strong>Resume</strong> button.</li>
+<li><strong>FR-X-021</strong> After Resume, the quiz MUST be in the exact state after the last persisted action. A question that was mid-way MUST be restored in its last confirmed state (a timer restores as paused).</li>
+<li><strong>FR-X-022</strong> During recovery, all Audience screens MUST show a neutral screen (“Please wait”) with the school logo.</li>
+<li><strong>FR-X-023</strong> Window or app close during a live quiz MUST show a confirmation dialog requiring a deliberate choice (“Keep quiz running” is the default). Closing MUST first persist everything and mark a <strong>clean</strong> shutdown.</li>
+<li><strong>FR-X-024</strong> The OS shutdown or sleep MUST be handled as a pause. (The installer SHOULD offer to disable sleep while a quiz is live, and the Host SHOULD warn if running on battery below 30%.)</li>
+</ul>
+<h3>14.4 Manual export, restore, and disaster recovery</h3>
+<ul>
+<li><strong>FR-X-030</strong> The Admin MUST be able to export a complete <strong>Quiz Pack</strong> (one file with data, media, settings, and checksums) at any time, for backup, transfer, or archiving, to a pen drive or any folder.</li>
+<li><strong>FR-X-031</strong> A Quiz Pack MUST be restorable on <strong>another laptop</strong> with a fresh installation, so that a Host hardware failure is recoverable within minutes.</li>
+<li><strong>FR-X-032</strong> Restoring MUST never silently overwrite existing data. It MUST import as a new copy or merge by explicit choice, with a preview.</li>
+<li><strong>FR-X-033</strong> Integrity: Quiz Packs and backups MUST carry checksums and the application MUST verify them on restore and report corruption clearly.</li>
+</ul>
+<h3>14.5 Optional online backup</h3>
+<ul>
+<li><strong>FR-X-040</strong> Online backup is <strong>optional</strong>, <strong>off by default</strong>, and runs <strong>only when the Admin starts it</strong> (a “Back up now” button). The Admin MAY also enable an automatic upload <strong>after a quiz is completed</strong> (off by default). It uploads a <strong>Quiz Pack</strong> (the entire export as one file) to the chosen destination. A Quiz Bundle MAY be uploaded instead.</li>
+<li><strong>FR-X-041</strong> Files MUST be <strong>encrypted with an Admin passphrase before upload</strong> (Proposed default: on, because the file holds student names and answers; the Admin MAY switch it off). Online backup MUST show progress and success or failure, MUST NOT run during a live quiz unless the Admin asks, and MUST never affect the live quiz if it fails.</li>
+<li><strong>FR-X-042</strong> <strong>Google Drive (first destination).</strong> The Admin connects an account through Google’s own sign-in page in the system browser (OAuth 2.0 with PKCE and a local redirect). The app MUST never see or store the Google password. It MUST request only the narrowest access needed (files the app itself creates, not the whole Drive) and upload into an app-created folder.</li>
+<li><strong>FR-X-043</strong> <strong>Uploads</strong> MUST be resumable for large files, retry automatically with back-off, show progress, allow cancel, and be <strong>verified</strong> after upload (size and checksum compared with what Drive reports). If there is no internet, the backup MUST wait in a <strong>Pending upload</strong> state with a visible indicator, and run when the Admin retries. The Admin MUST be able to list, download, and restore backups from Drive (restore follows FR-X-032), and to set how many backups to keep (Proposed default: the latest 10; older ones are removed only with the Admin’s setting enabled).</li>
+<li><strong>FR-X-044</strong> <strong>Credential storage.</strong> The long-lived Google sign-in token MUST be stored <strong>encrypted at rest</strong> using the operating system’s secure storage where available, and otherwise encrypted with an Admin passphrase. It MUST never appear in logs, exports, Quiz Packs, Quiz Bundles, diagnostics bundles, or screenshots. A <strong>Disconnect</strong> button MUST revoke the token with Google and delete the local copy. Only the Admin role can connect, view status, or disconnect. The app’s Google client ID MUST be replaceable in advanced settings, so the school can use its own Google Cloud project.</li>
+<li><strong>FR-X-045</strong> <strong>Destinations are plug-ins</strong> with one shared set of operations (connect, disconnect, upload, list, download, delete, status). Google Drive and a local folder or USB drive are the first two. A later destination (for example Supabase or another store for <strong>structured</strong> data) MUST be addable without changing the quiz engine. Structured cloud sync is <strong>not</strong> part of this release, but the design MUST NOT block it: every event has a permanent id, a sequence number, and a schema version.</li>
+<li>⚠️ <strong>Google account setup (D24):</strong> the first Drive connection needs a Google Cloud project with the Drive API and a consent screen. As far as I know, an app that stays in Google’s “testing” status can force the Admin to sign in again after about a week, while an app inside a school’s Google Workspace domain can avoid that. This MUST be checked against Google’s current rules during implementation.</li>
+</ul>
+<hr>
+<h2>15. Audit log, undo, and redo (FR-U)</h2>
+<h3>15.1 Audit log</h3>
+<ul>
+<li><strong>FR-U-001</strong> Every action MUST be recorded: who (role and device), what, when (timestamp from the Host with timezone and a monotonic sequence number), on which object, previous and new values, and a reason when required.</li>
+<li><strong>FR-U-002</strong> The audit log MUST be <strong>immutable</strong>. Entries cannot be edited or deleted by any role, including the Admin. Corrections are new entries.</li>
+<li><strong>FR-U-003</strong> The log MUST be <strong>tamper-evident</strong>: each entry carries a hash that includes the previous entry’s hash, and the application MUST be able to verify the chain and report any break.</li>
+<li><strong>FR-U-004</strong> The audit log MUST be <strong>visible to Admin, Conductor, and Scorer</strong>, with filters (round, question, team, action type, role, time) and a search.</li>
+<li><strong>FR-U-005</strong> The audit log MUST be <strong>exportable</strong> (CSV, Excel, PDF, TXT) per quiz, per round, per question, per team, or in full.</li>
+<li><strong>FR-U-006</strong> Audit entries MUST be written in plain language in the active UI language (for example “Conductor confirmed Team 4’s answer B on Question 7, Round 2”), alongside machine-readable data.</li>
+</ul>
+<h3>15.2 Undo and redo</h3>
+<ul>
+<li><strong>FR-U-010</strong> The conductor MUST be able to <strong>undo</strong> and <strong>redo</strong> actions with one press (button and shortcut). The undo stack MUST include at least the last 100 actions of the live quiz.</li>
+<li><strong>FR-U-011</strong> Undo MUST work on: team tap, answer selection, Confirm, Reveal, point awards, bounce, skip, swap, timer actions, manual adjustments, and elimination announcements.</li>
+<li><strong>FR-U-012</strong> Undo MUST <strong>never delete history</strong>. It adds a compensating entry to the audit and event log (“Conductor undid: Confirm of Team 4’s answer B”). Scores recalculate from the log.</li>
+<li><strong>FR-U-013</strong> Undo MUST restore the <strong>Audience screen</strong> to the matching earlier view in a safe, understandable way (for example returning from the result to the answer-selected view). If undoing would show information the audience should not yet see, the Audience MUST show a neutral screen until the conductor releases it.</li>
+<li><strong>FR-U-014</strong> Redo MUST be available until a new action is performed after an undo.</li>
+<li><strong>FR-U-015</strong> The Conductor panel MUST always show what Undo would do, in words (for example “Undo: Confirm (Team 4, answer B)”).</li>
+<li><strong>FR-U-016</strong> Actions that cannot be undone safely (for example <strong>Announce</strong> after the audience has seen eliminations) MUST warn before execution and MUST offer a <strong>Correction</strong> path instead (FR-S-023).</li>
+</ul>
+<hr>
+<h2>16. Presentation mode and Audience screen (FR-P)</h2>
+<h3>16.1 Design principles</h3>
+<p>Minimalist. <strong>Bento-box</strong> layout (a calm grid of rounded tiles, each with one job). Readable from the farthest seat on a poor, low-contrast projector. Inspired by the drama of “Who Wants to Be a Millionaire” (reveal tension, locked answers, sound cues) but not a copy of its look. The school’s branding is always the visual identity.</p>
+<h3>16.2 Requirements</h3>
+<ul>
+<li><strong>FR-P-001</strong> The Audience screen MUST be display-only: no controls, no visible mouse pointer, no scroll bars, and no browser or window chrome in full-screen mode.</li>
+<li><strong>FR-P-002</strong> Layout MUST be a bento grid of tiles. The tile set depends on the state, for example: Question tile, Options tiles, Media tile, Timer tile, Team tile (who is answering), Leaderboard tile, Round tile, Branding tile.</li>
+<li><strong>FR-P-003</strong> Both a <strong>dark</strong> and a <strong>light</strong> theme MUST exist. The Admin chooses a default per quiz and the conductor MAY switch live. (Proposed default: dark.)</li>
+<li><strong>FR-P-004</strong> <strong>Minimum text sizes</strong> (as a share of screen height, so they scale with resolution): question text at least 5%; option text at least 4%; timer digits at least 8%; any other text at least 3%. No text MAY be smaller than 3% of the screen height. (At 1080p: 54 px, 43 px, 86 px, 32 px.)</li>
+<li><strong>FR-P-005</strong> <strong>Contrast:</strong> text against its background MUST be at least 7:1. All colour pairs MUST be verified against a simulated low-contrast, washed-out projector view as part of testing. The branding editor MUST warn when an Admin picks colours that fail the ratio.</li>
+<li><strong>FR-P-006</strong> <strong>Long text:</strong> the editor MUST warn when the question exceeds the comfortable length (Proposed default: 220 characters for questions, 80 for each option). The Audience screen MUST switch to a text-focus layout for long text rather than shrinking below FR-P-004. Text MUST NEVER be cut off silently.</li>
+<li><strong>FR-P-007</strong> A <strong>safe margin</strong> of at least 5% MUST be kept on all sides so nothing is lost to projector overscan.</li>
+<li><strong>FR-P-008</strong> <strong>Language display</strong> modes per round and per question: single language (default; usually Marathi), stacked (languages one above the other), or side by side. If text for a chosen language is missing, the screen MUST fall back to the quiz default language and the editor MUST warn.</li>
+<li><strong>FR-P-009</strong> <strong>Fonts</strong> for Latin and Devanagari MUST be bundled with the app (open-licence fonts), so no internet is needed. Conjuncts, matras, and mixed-script text MUST render correctly.</li>
+<li><strong>FR-P-010</strong> Animations MUST be short (150–500 ms), subtle, and purposeful (reveal, lock, correct/wrong, score change). A <strong>Reduce motion</strong> setting MUST turn them off.</li>
+<li><strong>FR-P-011</strong> <strong>Screens</strong> the Audience MUST be able to see: Welcome; Team draw; Round intro; Question; Options revealing; Answer selected; Locked; Revealed correct/wrong; Explanation; Between-question leaderboard; Round summary; Elimination announcement; Final results and podium; Hold/Blank; Paused; Recovery wait; Practice watermark.</li>
+<li><strong>FR-P-012</strong> The <strong>selected-answer</strong> colour MUST be neutral (amber by default) and clearly different from the correct (green) and wrong (red) colours.</li>
+<li><strong>FR-P-013</strong> Correct and wrong MUST be shown by <strong>colour, icon (✔ / ✖), and text/position</strong>, never by colour alone (colour-blind safety).</li>
+<li><strong>FR-P-014</strong> The <strong>option layout</strong> MUST adapt to 2–10 options and to images in options (FR-C-006, FR-C-007). Option labels (A, B, C… or क/ख/ग… configurable by language) MUST be large and consistent.</li>
+<li><strong>FR-P-015</strong> The <strong>team tile</strong> MUST show only the team fields the Admin allowed on the audience (FR-D-001), plus the buzzer number and colour/shape.</li>
+<li><strong>FR-P-016</strong> <strong>Media tile:</strong> images scale to fit without distortion, and open in a zoomed view on conductor command. Video plays with the conductor’s controls, with audio routed to the Host’s audio output. A playing video MUST keep the question and options accessible (Proposed default: picture-in-tile).</li>
+<li><strong>FR-P-017</strong> The Audience screen MUST include a discreet <strong>footer</strong> (event name, round, question number such as “Q 7 of 12”) that the conductor MAY hide.</li>
+<li><strong>FR-P-018</strong> The Audience screen MUST remain correct if the projector resolution changes during the event (rescale without a reload).</li>
+</ul>
+<h3>16.3 Sounds</h3>
+<ul>
+<li><strong>FR-P-020</strong> Sound events: round start, question appear, option reveal, timer tick (last 5 seconds), time up, answer selected, locked, correct, wrong, score change, elimination, advance, tie-breaker, winner fanfare, and applause.</li>
+<li><strong>FR-P-021</strong> The app MUST ship with <strong>original or openly licensed</strong> sounds. It MUST NOT include audio taken from the TV show, because it is copyrighted. The Admin MAY upload replacement sounds.</li>
+<li><strong>FR-P-022</strong> Every sound MUST be toggleable and adjustable per quiz, per round, and per question, with a <strong>master mute</strong> (a shortcut key and a button) available to the conductor at all times.</li>
+<li><strong>FR-P-023</strong> Sounds MUST play from the Host’s audio output (and optionally the Audience screen if it runs on another device) with a sound test in pre-flight.</li>
+</ul>
+<h3>16.4 Branding and assets</h3>
+<ul>
+<li><strong>FR-P-030</strong> A global <strong>asset library</strong> MUST hold logos, images, backgrounds, audio, video, and signature images. Assets are tagged, searchable, reusable across quizzes, and tracked for where they are used. Replacing an asset updates every place that uses it.</li>
+<li><strong>FR-P-031</strong> <strong>Branding</strong> MUST be customisable globally and overridable per quiz: logo(s), sponsor logo strip, primary and accent colours, background, event title and tagline, footer text, and theme.</li>
+<li><strong>FR-P-032</strong> Supported media: images (PNG, JPG/JPEG, SVG, WebP, BMP; HEIC as a nice-to-have, converted on import), audio (MP3, WAV; AAC as a nice-to-have), and video (MP4). Files are a few megabytes each. Hard limit <strong>25 MB</strong> per file (configurable), warning above <strong>5 MB</strong>.</li>
+<li><strong>FR-P-033</strong> Large images MUST be optimised on import (downscaled to a configurable maximum, such as 1920 px on the long side) while the original is kept. Audio and video MUST be checked for playability on import.</li>
+<li><strong>FR-P-034</strong> A <strong>media check</strong> MUST flag corrupt, unsupported, or missing files at import and in pre-flight.</li>
+<li><strong>FR-P-035</strong> <strong>Organisation profile.</strong> The Admin MUST be able to configure the school’s details, used everywhere they appear (Audience screen, certificates, sheets, reports): school name, address, affiliation or board line, contact details, event name and tagline, signatories (name, title, signature image), and the school logo. Text fields have a value per language (Marathi, Hindi, English). The <strong>product name and logo</strong> are not fixed yet and will be defined during implementation, so they MUST be a replaceable asset and setting, not hard-coded.</li>
+</ul>
+<hr>
+<h2>17. Practice and demo mode, and the paper fallback</h2>
+<h3>17.1 Practice and demo (FR-PR)</h3>
+<ul>
+<li><strong>FR-PR-001</strong> A <strong>Practice quiz</strong> MUST run exactly like a Live quiz with generated <strong>fake teams</strong> (or real teams selected for training). It MUST show a visible <strong>PRACTICE</strong> watermark on the Audience screen and Conductor panel.</li>
+<li><strong>FR-PR-002</strong> Practice data MUST be stored separately, excluded from analytics, certificates, and official results by default, and be deletable in one click.</li>
+<li><strong>FR-PR-003</strong> A built-in <strong>Demo quiz</strong> MUST ship with the app: at least one sample of every question type, three rounds, sample teams, and sample media, so a new teacher can explore everything immediately.</li>
+<li><strong>FR-PR-004</strong> A <strong>Guided mode</strong> MUST be available for new conductors: short on-screen hints (coach marks) on the Conductor panel that explain each button in the current state. It is toggleable and off by default for experienced users.</li>
+<li><strong>FR-PR-005</strong> A <strong>Run-through</strong> tool MUST play the quiz in fast-forward on the Audience screen (every question type, every state) to let the Admin check projector, sound, and layout before the event.</li>
+<li><strong>FR-PR-006</strong> The app SHOULD offer a <strong>Rehearsal checklist</strong> that records what was tested (projector, devices, sound, backup, recovery drill, undo, print) and the date, so the team can confirm readiness at least two weeks before the event.</li>
+</ul>
+<h3>17.2 Paper fallback (FR-PF)</h3>
+<p>The conductor MUST be able to continue the event on paper in the worst case and sync data back afterwards.</p>
+<ul>
+<li><strong>FR-PF-001</strong> The system MUST generate a <strong>printable Paper Pack</strong> for any quiz: conductor run sheet (all questions in order with options, correct answers, points, timers, and explanations), per-round <strong>scoring grids</strong> (teams × questions), a <strong>master score sheet</strong>, a <strong>buzzer log</strong>, an <strong>elimination worksheet</strong>, and a <strong>tie-breaker sheet</strong>.</li>
+<li><strong>FR-PF-002</strong> The system MUST export the quiz as a <strong>slide PDF</strong> (a page for each step: question; options revealed progressively; answer page) so the conductor can still project the quiz with any PDF viewer if the app fails.</li>
+<li><strong>FR-PF-003</strong> A <strong>Print current standing</strong> button MUST be available at any time during a live quiz (remaining questions, current scores, and the elimination state).</li>
+<li><strong>FR-PF-004</strong> <strong>Offline entry mode:</strong> after the event, the Admin MUST be able to enter paper results into a keyboard-friendly grid (per question and team: result, optional response, points). The system recalculates all scores, rankings, and eliminations through the normal engine.</li>
+<li><strong>FR-PF-005</strong> Entries made this way MUST be flagged in the audit as <strong>manually entered after the fact</strong>, with the entry timestamp and the entering role, and MUST be distinguishable from live actions.</li>
+<li><strong>FR-PF-006</strong> <strong>Mid-quiz switchover</strong> MUST work in both directions: <em>to paper</em> (print the current standing and the remaining questions) and <em>back to the app</em> (start from a chosen question with team scores entered as audited “carried over from paper” adjustments).</li>
+<li><strong>FR-PF-007</strong> Paper packs and exports MUST respect internal-only data rules (FR-B-001): participant-facing sheets never contain answers or internal tags.</li>
+</ul>
+<hr>
+<h2>18. Analytics, documents, import and export</h2>
+<h3>18.1 Analytics (FR-AN)</h3>
+<p>Analytics are computed offline from the event log, can be recalculated at any time, and keep working when questions are retired or edited (they use the snapshot taken at the time).</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Metrics (minimum set)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Team</strong></td>
+<td>Score by round and cumulative; rank progression across rounds; accuracy by question type, category, and difficulty; average response time; bounce conversions (correct after a bounce); wrong and timed-out counts; strengths and weaknesses; multi-year history by team and by school</td>
+</tr>
+<tr>
+<td><strong>School / district / state</strong></td>
+<td>Participation counts by year; teams and members; average rank; wins and podium places; trends over years</td>
+</tr>
+<tr>
+<td><strong>Question</strong></td>
+<td>Success rate; labelled difficulty versus actual difficulty; average response time; <strong>distribution of options chosen</strong> (which wrong options attracted teams); top-versus-bottom discrimination index; skips; most and least answered; never-used questions</td>
+</tr>
+<tr>
+<td><strong>Category / type / language</strong></td>
+<td>Accuracy by category, by type, by difficulty, and by display language</td>
+</tr>
+<tr>
+<td><strong>Round</strong></td>
+<td>Average score; score distribution; elimination cut-off score; closest margins; lead changes; biggest rank jumps</td>
+</tr>
+<tr>
+<td><strong>Event</strong></td>
+<td>Questions asked; total and per-question duration; pace timeline; counts of undos, corrections, and manual adjustments; buzzer taps per question</td>
+</tr>
+<tr>
+<td><strong>Multi-year</strong></td>
+<td>Participation growth; scoring trends; difficulty trends; all-time top teams and schools; most improved</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-AN-001</strong> The analytics section MUST provide interactive tables and charts (bar, line, heat map, distribution) with filters for event, year, round, team, school, district, category, type, and difficulty.</li>
+<li><strong>FR-AN-002</strong> Every analytics view MUST be <strong>exportable</strong>: PDF (a formatted report with charts), Excel (data sheets), CSV (raw data), and PNG (single chart).</li>
+<li><strong>FR-AN-003</strong> A <strong>public-facing results view</strong> MUST be available for the conductor to show after the quiz (final standings, round-wise table, highlights such as fastest correct answer, toughest question, closest round, and participation by district). The Admin MUST be able to select which sections it shows.</li>
+<li><strong>FR-AN-004</strong> The public-facing view MUST NEVER show internal-only data: contact details, notes, tags, answers that are still to be used in future quizzes, or audit entries. ⚠️ Whether category-wise performance is visible publicly is an open decision (section 25).</li>
+<li><strong>FR-AN-005</strong> Analytics MUST support at least 10 years of data (about 100 teams per year and 5,000 questions) and respond to any view in under 3 seconds.</li>
+<li><strong>FR-AN-006</strong> A view MUST state its data scope clearly (which events and quizzes are included, whether practice data is excluded, and the time of the last recalculation).</li>
+</ul>
+<h3>18.2 Printable and shareable documents (FR-AR)</h3>
+<p>All documents are generated as <strong>PDF</strong> (A4 by default; A5 and Letter optional), are print-ready (safe margins, embedded fonts), and are <strong>professional, aesthetic, and minimal</strong> in style. Each has two or three design variants.</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Document</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Winner, runner-up, and second runner-up certificates</strong></td>
+<td>Per team or per member (Admin choice), with school and rank</td>
+</tr>
+<tr>
+<td><strong>Participation certificate</strong></td>
+<td>For every participating team or member</td>
+</tr>
+<tr>
+<td><strong>Special mention / merit certificate</strong></td>
+<td>For any custom award the Admin defines</td>
+</tr>
+<tr>
+<td><strong>Appreciation certificate</strong></td>
+<td>For staff, scorers, referees, and volunteers</td>
+</tr>
+<tr>
+<td><strong>School participation certificate</strong></td>
+<td>One per school</td>
+</tr>
+<tr>
+<td><strong>Final result sheet</strong></td>
+<td>Final standings with scores</td>
+</tr>
+<tr>
+<td><strong>Round-wise score sheet</strong></td>
+<td>Each team’s score per round, cumulative score, and status</td>
+</tr>
+<tr>
+<td><strong>Team-wise performance report</strong></td>
+<td>One page per team: round scores, accuracy by category, highlights (a handout for teachers)</td>
+</tr>
+<tr>
+<td><strong>Team ID cards</strong></td>
+<td>Name, school, buzzer number, team colour; optional QR for check-in</td>
+</tr>
+<tr>
+<td><strong>Table name cards</strong></td>
+<td>Team name and buzzer number for seating</td>
+</tr>
+<tr>
+<td><strong>Judges’ question paper</strong></td>
+<td>Questions with answers, points, and explanations</td>
+</tr>
+<tr>
+<td><strong>Answer key</strong></td>
+<td>Compact list of answers by question number</td>
+</tr>
+<tr>
+<td><strong>Check-in and attendance sheet</strong></td>
+<td>For registration desk</td>
+</tr>
+<tr>
+<td><strong>Draw sheet</strong></td>
+<td>The draw order with the stored seed and timestamp</td>
+</tr>
+<tr>
+<td><strong>Elimination report</strong></td>
+<td>Per round: cut-offs, ties, decisions, and overrides</td>
+</tr>
+<tr>
+<td><strong>Audit report</strong></td>
+<td>Full or filtered</td>
+</tr>
+<tr>
+<td><strong>Quiz summary report</strong></td>
+<td>A management report covering the event (duration, participation, highlights, analytics)</td>
+</tr>
+<tr>
+<td><strong>Question usage report</strong></td>
+<td>Which questions were used in which quiz and year</td>
+</tr>
+<tr>
+<td><strong>Event run sheet / programme</strong></td>
+<td>Schedule and round list</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-AR-001</strong> <strong>Certificates in many languages:</strong> a separate document set MUST be generated for each of <strong>Marathi, Hindi, and English</strong> (one PDF per language). Text and placeholders (<code>{{team_name}}</code>, <code>{{school}}</code>, <code>{{rank}}</code>, <code>{{event}}</code>, <code>{{date}}</code>, <code>{{members}}</code>) are editable per language in a template editor with live preview.</li>
+<li><strong>FR-AR-002</strong> The template editor MUST allow choosing a design variant, colours and logo (from the branding library), certificate wording, and uploading <strong>signature images</strong> with name and title for each signatory.</li>
+<li><strong>FR-AR-003</strong> Bulk generation MUST create all documents in one PDF or one PDF per team (zip), and individual regeneration MUST be possible.</li>
+<li><strong>FR-AR-004</strong> Winner and runner-up certificates MUST only be generated after the Admin <strong>confirms final results</strong> (FR-S-051). Before that, results documents carry a <strong>DRAFT</strong> watermark.</li>
+<li><strong>FR-AR-005</strong> Each generated document MUST record when it was generated and from which data version, and regenerating after a correction MUST be clearly flagged.</li>
+<li><strong>FR-AR-006</strong> Devanagari and Latin text MUST render correctly in PDFs with embedded fonts and correct line breaking. Long team or school names MUST be fitted without overflow.</li>
+<li><strong>FR-AR-007</strong> A print preview MUST show page breaks and safe areas. Documents MUST also be exportable as images (PNG) for sharing.</li>
+<li><strong>FR-AR-008</strong> <strong>Per-team and per-member certificates.</strong> Both sets MUST be available for every certificate kind (participation, winner, runner-up, second runner-up, special mention). The per-team certificate lists the member names. The per-member certificate carries one member’s name with the team and school. The Admin MAY generate either set or both, in each language, and in one PDF or one file per recipient.</li>
+</ul>
+<h3>18.3 Import and export (FR-IE)</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Formats</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Question(s)</td>
+<td>CSV, Excel (XLSX), PDF, TXT, JSON, plus Quiz Bundle (with media)</td>
+</tr>
+<tr>
+<td>Quiz, round</td>
+<td>CSV, Excel, PDF, TXT, JSON; the <strong>whole quiz</strong> as a Quiz Bundle (section 18.4)</td>
+</tr>
+<tr>
+<td>Teams, registrations</td>
+<td>CSV, Excel, PDF</td>
+</tr>
+<tr>
+<td>Results, scores, leaderboard</td>
+<td>CSV, Excel, PDF</td>
+</tr>
+<tr>
+<td>Audit log</td>
+<td>CSV, Excel, PDF, TXT</td>
+</tr>
+<tr>
+<td>Analytics</td>
+<td>CSV, Excel, PDF, PNG</td>
+</tr>
+<tr>
+<td>Bulk (whole bank, whole event, everything)</td>
+<td>Quiz Pack or a zip of the above</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>FR-IE-001</strong> <strong>Import</strong> supports questions, teams, and offline results (FR-PF-004) from CSV and Excel. Downloadable <strong>templates</strong> with instructions MUST be provided for each (the column layout is in appendix B).</li>
+<li><strong>FR-IE-002</strong> Every import MUST run a <strong>dry run</strong> first: a report listing rows that will be created, updated, or skipped, row-level errors with plain-language messages, probable duplicates, and missing media. The Admin can import only the valid rows or cancel.</li>
+<li><strong>FR-IE-003</strong> Media for imported questions MUST be supplied in a <strong>zip</strong> with files referenced by file name, and matched and validated during import.</li>
+<li><strong>FR-IE-004</strong> CSV exports MUST use UTF-8 with a byte-order mark so Devanagari text opens correctly in Excel. Excel exports MUST use separate sheets and frozen header rows.</li>
+<li><strong>FR-IE-005</strong> <strong>Round trip:</strong> exporting and re-importing the same data MUST produce identical data (no loss in text, options, answers, languages, or metadata).</li>
+<li><strong>FR-IE-006</strong> <strong>Export options</strong> MUST let the Admin include or exclude internal-only fields, answers, explanations, and media.</li>
+<li><strong>FR-IE-007</strong> Importing MUST NEVER overwrite or delete existing data silently. Existing questions are matched by id or by duplicate detection, and updates create a new version (FR-B-005).</li>
+<li><strong>FR-IE-008</strong> PDF and TXT exports are for reading and printing. Machine-readable round trips use CSV, Excel, JSON, Quiz Bundle, or Quiz Pack.</li>
+</ul>
+<h3>18.4 Portable Quiz Bundle (FR-QB)</h3>
+<p><strong>Purpose.</strong> Export one complete quiz from one device and import it on any other device that has the app installed, so it is immediately playable there, fully offline, with no manual re-setup. Typical uses: preparing a quiz at home and loading it on the event laptop; moving the quiz to a backup laptop; sharing a quiz between teachers; archiving a quiz as one self-contained file; handing over a quiz that is in progress.</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Name</th>
+<th>What it is</th>
+<th>Where it is specified</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Quiz Bundle</strong> (<code>.quizbundle</code>)</td>
+<td>One or more complete, self-contained, playable quizzes</td>
+<td>This section</td>
+</tr>
+<tr>
+<td><strong>Quiz Pack</strong></td>
+<td>Full backup of all app data</td>
+<td>Section 14.4</td>
+</tr>
+<tr>
+<td><strong>Paper Pack</strong></td>
+<td>Printable PDFs for the paper fallback</td>
+<td>Section 17.2</td>
+</tr>
+<tr>
+<td><strong>CSV / Excel exports</strong></td>
+<td>Tabular data for editing or reading</td>
+<td>Section 18.3</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h4>Bundle levels</h4>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Includes</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A – Content</strong></td>
+<td>Everything about the quiz except people and results (below)</td>
+<td>Preparing or sharing a quiz</td>
+</tr>
+<tr>
+<td><strong>B – Ready to play</strong> (Proposed default)</td>
+<td>A, plus teams, buzzer numbers, draw order, and draw seed</td>
+<td>Loading the quiz on the event laptop</td>
+</tr>
+<tr>
+<td><strong>C – In progress or completed</strong></td>
+<td>B, plus attempts, scores, adjustments, eliminations, the full audit log, and the timer and screen state</td>
+<td>Handing over a live quiz, archiving a finished quiz</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Always included (every level):</strong> the quiz definition and settings; all rounds with their complete rule sets; every question placement (including reserve pool, wager flags, per-question overrides, and the stored option-shuffle order); all question content in every language (text, options, correct answers, explanations); internal metadata (category, difficulty, tags, notes, source; the Admin can exclude it); every asset the quiz uses (images, audio, video, backgrounds, logos, sponsor logos, signature images, custom sounds, custom fonts); the <strong>resolved</strong> branding, theme, language display, and sound settings; the document templates the quiz uses (certificates, sheets); the tie-break order.</p>
+<p><strong>Never included:</strong> PINs and password hashes; backup folder and drive settings; display, audio-device, and network settings; other quizzes and the question bank outside this quiz; practice data (unless the exported quiz is itself a practice quiz); cached analytics (they are recomputed); teacher contact details (unless the Admin ticks them).</p>
+<h4>Export</h4>
+<ul>
+<li><strong>FR-QB-001</strong> The Admin MUST be able to export a quiz from the quiz page, from the event list (multi-select), and from the Admin menu. During a handover (FR-QB-042) the Conductor MAY export level C with the Admin PIN.</li>
+<li><strong>FR-QB-002</strong> An <strong>export wizard</strong> MUST let the Admin choose the level, whether to include internal metadata (default yes) and teacher contact details (default no), whether to encrypt with a passphrase (default off), and the destination (any folder or drive). It MUST show a preview: counts of rounds, questions, assets, and teams; languages; question types; total size; and estimated time.</li>
+<li><strong>FR-QB-003</strong> A bundle MUST be <strong>self-contained</strong>: every referenced asset is embedded, and nothing refers to a file path or setting on the exporting device. After writing the file, the system MUST re-open it and verify all checksums before reporting success.</li>
+<li><strong>FR-QB-004</strong> Before exporting levels A and B, the system MUST run quiz validation (FR-A-010) and MUST block the export if any asset is missing or unreadable, listing each problem.</li>
+<li><strong>FR-QB-005</strong> The bundle MUST store the <strong>effective</strong> branding, theme, language display, sound mapping, fonts, and templates that the quiz actually uses, so it looks and sounds identical on the destination regardless of the destination’s global defaults.</li>
+<li><strong>FR-QB-006</strong> For a Draft or Ready quiz, the current question versions are exported. For a Live or Completed quiz, the quiz snapshot is exported (FR-A-020). The bundle records a content hash.</li>
+<li><strong>FR-QB-007</strong> Export MUST be <strong>deterministic</strong>: exporting the same unchanged quiz twice yields the same content hash (timestamps in the manifest are excluded from the hash).</li>
+<li><strong>FR-QB-008</strong> Export MUST be allowed while a quiz is Live, MUST NOT slow or interrupt it, and MUST capture a consistent point in time, recorded as an event sequence number.</li>
+<li><strong>FR-QB-009</strong> One file MAY hold several quizzes (for example a whole event). Shared assets MUST be stored once.</li>
+<li><strong>FR-QB-010</strong> Bundles with at least 2 GB of media MUST be supported, with progress, cancel, a free-space check, and a warning if the destination file system cannot hold the file (for example the 4 GB limit on FAT32 drives).</li>
+</ul>
+<h4>Format</h4>
+<ul>
+<li><strong>FR-QB-020</strong> A bundle is a <strong>single file</strong> with the extension <code>.quizbundle</code>, in an open, standard zip-based container (zip64), containing a <code>manifest.json</code>, JSON data files, an <code>assets/</code> folder with the original media, and checksums. It MUST be readable with standard tools, so the data can be rescued without the app.</li>
+<li><strong>FR-QB-021</strong> The manifest MUST hold: bundle id; format version; minimum app version; creating app version; creation time; origin device id; level; quiz ids and names; content hash; counts; languages; question types used; features required; the asset list with sizes and SHA-256 checksums; included fonts; an encryption flag; a “contains answers” flag; and, for level C, the range of event sequence numbers.</li>
+<li><strong>FR-QB-022</strong> The format MUST be versioned and documented with JSON schemas in the project repository. Conformance tests MUST use sample bundles from every released format version.</li>
+<li><strong>FR-QB-023</strong> Optional encryption with a passphrase MUST use strong standard encryption with a proper key-derivation function. Only the minimum needed to show “this file is encrypted” stays readable. A forgotten passphrase cannot be recovered, and the wizard MUST say so before exporting.</li>
+</ul>
+<h4>Import</h4>
+<ul>
+<li><strong>FR-QB-030</strong> Import is an <strong>Admin</strong> wizard: choose file → integrity check → compatibility check → preview → options → import → verification → offer to run pre-flight. Cancelling at any step before the final commit MUST leave no data behind.</li>
+<li><strong>FR-QB-031</strong> The preview MUST show names, level, who created it, when, and on which device; counts of rounds, questions, assets, and teams; languages; question types; size; and any warnings.</li>
+<li><strong>FR-QB-032</strong> The system MUST verify every checksum. Any mismatch (a corrupted or truncated file, for example when a USB drive was removed during copying) MUST refuse the import with a plain message, and nothing is imported.</li>
+<li><strong>FR-QB-033</strong> Import MUST be <strong>atomic</strong>: data is prepared in a staging area and committed in one transaction. After any failure or crash, no partial data remains, and the next start cleans up the staging area.</li>
+<li><strong>FR-QB-034</strong> Import creates a <strong>new independent copy</strong> with new local ids. The original ids are kept as origin ids for traceability. Import MUST NEVER overwrite or delete existing data silently.</li>
+<li><strong>FR-QB-035</strong> <strong>Re-import detection</strong> (by bundle id and content hash): the Admin chooses <em>Open the existing copy</em>, <em>Import as another copy</em>, or <em>Replace the existing copy</em>. Replace is allowed only if that copy is not Live or Completed, or after the Admin confirms with a typed reason, and always after an automatic snapshot.</li>
+<li><strong>FR-QB-036</strong> Assets are deduplicated by SHA-256 against the destination’s asset library. Same name with different content keeps <strong>both</strong>, and the bundle’s references are remapped (no overwrite). Imported assets carry a “from bundle” tag and become reusable.</li>
+<li><strong>FR-QB-037</strong> <strong>Question bank interplay.</strong> Option 1 (Proposed default): <em>Keep the quiz self-contained</em>. The questions live in the quiz snapshot and do not appear in the destination’s bank. Option 2: <em>Also add the questions to my question bank</em>, using duplicate detection (FR-B-004); questions with identical content are linked, not duplicated. In both cases the imported quiz appears in each question’s “Used in” history.</li>
+<li><strong>FR-QB-038</strong> Settings that belong to the device (display assignment, audio output, backup folder, PINs, network) are <strong>not</strong> imported. The first pre-flight on the new device asks for them, and the quiz uses the destination’s role PINs.</li>
+<li><strong>FR-QB-039</strong> A newer app MUST import bundles from older versions (with automatic migration and a report). An older app opening a newer bundle MUST show “Update the app on this device (version X needed)” and import nothing.</li>
+<li><strong>FR-QB-040</strong> <strong>Playability guarantee.</strong> A quiz that was valid at export MUST, after import, reach <code>Ready</code> (levels A and B) or its exported state (level C), pass validation, pass the playability check of every media file, and when played produce identical visuals, rules, and scores to the source (test T-17).</li>
+<li><strong>FR-QB-041</strong> A level C import MUST restore attempts, scores, adjustments, eliminations, the paused timer, and the screen state. The imported history is shown as a separate “Imported history” section of the audit with its own verified hash chain, and the new device’s log continues with an entry “Imported from bundle <id> (source device, time)”.</li>
+<li><strong>FR-QB-042</strong> <strong>Handover protection.</strong> When exporting level C of a Live quiz, the wizard MUST offer <strong>Hand over</strong>. After the export is verified, it locks the source copy as read-only (“Handed over to another device”, audited), so two devices cannot both run the same live quiz. The Admin MAY override with a typed reason.</li>
+<li><strong>FR-QB-043</strong> <strong>Untrusted-file safety.</strong> The importer MUST validate against the schema; reject path traversal, absolute paths, links, unexpected file types, and oversized entries; identify media by content, not extension; enforce limits on sizes and counts; and never execute anything from a bundle.</li>
+<li><strong>FR-QB-044</strong> Every export and import MUST be audited (role, device, time, level, quiz, content hash, result).</li>
+<li><strong>FR-QB-045</strong> The Admin MUST be able to delete an imported quiz in one confirmed action without affecting other data. Assets shared with other quizzes stay.</li>
+<li><strong>FR-QB-046</strong> Exporting or importing a quiz with 300 media files and 1 GB MUST take under 2 minutes on a typical school laptop, with progress and cancel. Verification adds under 1 minute.</li>
+<li><strong>FR-QB-047</strong> (MAY) <strong>Send to device:</strong> the Host offers a one-time local-network download (link and QR) of a bundle to another device on the same network that has the app installed.</li>
+<li><strong>FR-QB-048</strong> The app remains fully offline. Transfer is by USB drive, local file copy, or the optional local-network send. No cloud is required.</li>
+<li><strong>FR-QB-049</strong> <strong>Prerequisite:</strong> the destination device must have the app installed (the installer is available offline) at the same or a newer version than the bundle needs. A device with only a browser cannot import a bundle. ⚠️ See decision D16.</li>
+</ul>
+<hr>
+<h2>19. Non-functional requirements (NFR)</h2>
+<h3>19.1 Performance and capacity</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NFR-001</td>
+<td>Perceived response to any conductor action is under 100 ms. The Audience screen and leaderboard update on the local network within 300 ms of persistence (1 s at worst)</td>
+</tr>
+<tr>
+<td>NFR-002</td>
+<td>Application start is under 15 seconds on a typical school laptop (4 GB RAM, dual-core CPU, no discrete GPU)</td>
+</tr>
+<tr>
+<td>NFR-003</td>
+<td>The app MUST stay stable for at least 8 hours continuous running with no memory growth that affects performance</td>
+</tr>
+<tr>
+<td>NFR-004</td>
+<td>Capacity: 5,000+ questions, 100 teams per quiz, 30 rounds per quiz, 500 media files (2 GB total), 10 years of events</td>
+</tr>
+<tr>
+<td>NFR-005</td>
+<td>Media starts playing within 300 ms of the command (pre-loaded)</td>
+</tr>
+<tr>
+<td>NFR-006</td>
+<td>Pre-flight completes in under 60 seconds (FR-F-062). Recovery completes in under 60 seconds (FR-X-004)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>19.2 Reliability</h3>
+<ul>
+<li><strong>NFR-010</strong> No single failure (app crash, power cut, device disconnect, backup drive removal, projector disconnect) may lose a confirmed action or force a restart of the quiz from scratch.</li>
+<li><strong>NFR-011</strong> The system MUST run <strong>integrity self-checks</strong> at startup and before going Live (event sequence continuous, audit hash chain valid, snapshots valid).</li>
+<li><strong>NFR-012</strong> Scores MUST be reproducible: replaying the event log on a fresh install of the same version MUST give identical scores, ranks, and eliminations (verified by an automated test and a built-in <strong>Verify results</strong> tool for the Admin).</li>
+</ul>
+<h3>19.3 Usability</h3>
+<ul>
+<li><strong>NFR-020</strong> Designed for non-technical teachers: a guided <strong>quiz-creation wizard</strong>; inline help in all three languages; clear empty states; plain-language errors that say what to do next.</li>
+<li><strong>NFR-021</strong> Every destructive or irreversible action MUST ask for confirmation in plain words, and everything possible MUST be undoable.</li>
+<li><strong>NFR-022</strong> A new Admin MUST be able to build a 3-round quiz from an imported question file in 30 minutes after a 20-minute walkthrough (success criterion S1).</li>
+<li><strong>NFR-023</strong> Conductor panel actions MUST be reachable without scrolling on a 1366×768 laptop screen. Main buttons are large enough for touch.</li>
+<li><strong>NFR-024</strong> The UI MUST be available in <strong>English, Hindi, and Marathi</strong> with a language switch, and remember the choice per role.</li>
+</ul>
+<h3>19.4 Accessibility</h3>
+<ul>
+<li><strong>NFR-030</strong> Font-size scaling (100% to 200%) on private screens, a high-contrast mode, colour-blind-safe palettes, reduced motion, and full keyboard navigation of the Admin and Conductor interfaces.</li>
+<li><strong>NFR-031</strong> Information MUST never depend on colour or sound alone.</li>
+</ul>
+<h3>19.5 Localisation</h3>
+<ul>
+<li><strong>NFR-040</strong> Full Unicode support. Search, sorting, and filtering MUST be correct for Marathi and Hindi (locale-aware collation). Names and text copy and paste correctly between Excel, Word, and the app.</li>
+<li><strong>NFR-041</strong> Numerals: Latin (default) or Devanagari, per quiz setting. Dates are shown as day-month-year with a configurable calendar display.</li>
+</ul>
+<h3>19.6 Compatibility</h3>
+<ul>
+<li><strong>NFR-050</strong> Host: Windows 10 and later, macOS 12 and later, and a current Ubuntu LTS. A single installer per platform, self-contained, no internet needed.</li>
+<li><strong>NFR-051</strong> Other devices (Conductor, Scorer, Viewer): current Chrome, Edge, Firefox, and Safari, on laptops, tablets, and phones (responsive; phone support is a nice-to-have, not a quality gate).</li>
+<li><strong>NFR-052</strong> Audience screen on 16:9, 16:10, and 4:3 at 1024×768 and above, including 4K.</li>
+</ul>
+<h3>19.7 Security and privacy</h3>
+<ul>
+<li><strong>NFR-060</strong> All data stays on the Host. The app makes <strong>no outbound network connection</strong> and sends <strong>no telemetry</strong>, except the optional, Admin-started online backup (section 14.5).</li>
+<li><strong>NFR-061</strong> The local network service MUST bind to the local network only, and require a role PIN for any non-public page. Public pages (Audience, optional Viewer) are read-only.</li>
+<li><strong>NFR-062</strong> PINs and passwords MUST be stored as salted slow hashes (FR-R-002). The question bank MAY be locked with an Admin passphrase, with answers encrypted at rest (a nice-to-have, protecting questions before the event).</li>
+<li><strong>NFR-063</strong> Student data (names, schools, contact details) is stored only for event purposes. Consent has already been collected by the school and no automatic retention rule is required. The Admin MUST still be able to <strong>delete or anonymise a team’s personal data</strong> on request, without breaking aggregate analytics.</li>
+<li><strong>NFR-064</strong> The app MUST show an <strong>“answers hidden” guarantee</strong> to the Admin: a test that confirms the Audience pages do not contain unrevealed answers (FR-F-050).</li>
+</ul>
+<h3>19.8 Maintainability, delivery, and licensing</h3>
+<ul>
+<li><strong>NFR-070</strong> Free to build, run, and distribute: only free or openly licensed libraries, fonts, sounds, and icons. A licence list MUST be included in the app’s About screen.</li>
+<li><strong>NFR-071</strong> <strong>Data migrations</strong> between app versions MUST be automatic and always preceded by an automatic backup. An older Quiz Pack MUST be importable by newer versions.</li>
+<li><strong>NFR-072</strong> The app MUST be able to export a <strong>diagnostics bundle</strong> (version, logs, integrity results, no personal data unless chosen) so problems can be diagnosed offline.</li>
+<li><strong>NFR-073</strong> Question types, tie-break methods, scoring rules, and document templates MUST be added through defined extension points, not by rewriting the engine (FR-C-005).</li>
+<li><strong>NFR-074</strong> Automated tests MUST cover the scoring, elimination, tie-breaker, undo/redo, and recovery logic with the scenarios in section 22.</li>
+<li><strong>NFR-075</strong> User documentation (quick-start, conductor’s guide, Admin guide, and a one-page event-day checklist) MUST be delivered in English, Hindi, and Marathi.</li>
+</ul>
+<hr>
+<h2>20. Logical data model</h2>
+<p>This is a <strong>logical</strong> model for shared understanding. The Architecture Design Document will define the physical design.</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Entity</th>
+<th>Key fields and relationships</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Event</strong></td>
+<td>id, name, year, date, venue, organiser, default language, archived</td>
+</tr>
+<tr>
+<td><strong>Quiz</strong></td>
+<td>id, event → Event, name, type (Live/Practice/Demo), status, branding overrides, settings, tie-break order, snapshot id</td>
+</tr>
+<tr>
+<td><strong>Round</strong></td>
+<td>id, quiz → Quiz, order, name, rule set (turn mode, scoring, timer, bounce, elimination, visibility, reveal, language, sounds), intro text</td>
+</tr>
+<tr>
+<td><strong>Question</strong></td>
+<td>id, type, version, status, per-language text/options/explanation, correct answer data, media refs, category, difficulty, tags, notes, source</td>
+</tr>
+<tr>
+<td><strong>QuestionVersion</strong></td>
+<td>question → Question, version number, content, created at</td>
+</tr>
+<tr>
+<td><strong>QuizQuestion</strong> (placement)</td>
+<td>quiz, round, order, question version (snapshot), overrides, reserve flag, wager flag</td>
+</tr>
+<tr>
+<td><strong>School</strong></td>
+<td>id, name, district, state (directory)</td>
+</tr>
+<tr>
+<td><strong>Team</strong></td>
+<td>id, quiz or event, school → School, name, members, contact, registration number, buzzer number, colour/shape, status</td>
+</tr>
+<tr>
+<td><strong>Draw</strong></td>
+<td>quiz, order of teams, seed, timestamp, reason (for redraw)</td>
+</tr>
+<tr>
+<td><strong>Attempt</strong></td>
+<td>id, quiz question, team, sequence (bounce or buzz order), response data, result (Correct/Partial/Wrong/Timed out/Passed/No answer), points awarded, time taken</td>
+</tr>
+<tr>
+<td><strong>ScoreAdjustment</strong></td>
+<td>id, team, scope (attempt/question/round), amount, reason, role</td>
+</tr>
+<tr>
+<td><strong>EliminationDecision</strong></td>
+<td>round, team, outcome (advanced/eliminated), proposed vs final, override reason, announced at</td>
+</tr>
+<tr>
+<td><strong>Event log (audit)</strong></td>
+<td>sequence number, timestamp, role, device, action, object, old/new values, reason, previous hash, hash</td>
+</tr>
+<tr>
+<td><strong>Asset</strong></td>
+<td>id, kind, file, checksum, size, tags, usage links</td>
+</tr>
+<tr>
+<td><strong>Template</strong></td>
+<td>id, kind (certificate/sheet/etc.), language, design variant, fields, signature assets</td>
+</tr>
+<tr>
+<td><strong>Settings</strong></td>
+<td>global defaults (branding, languages, sounds, backup folder, PIN hashes)</td>
+</tr>
+<tr>
+<td><strong>Backup record</strong></td>
+<td>id, time, kind (event copy/snapshot/pack), location, checksum, result</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Key rules:</p>
+<ol>
+<li><strong>Events are the source of truth.</strong> Scores, ranks, eliminations, and analytics are derived from the event log and can be rebuilt.</li>
+<li><strong>Snapshots protect history.</strong> Question content is copied into the quiz snapshot when Live starts.</li>
+<li><strong>Nothing is destructively edited.</strong> Changes create new versions or compensating events.</li>
+</ol>
+<hr>
+<h2>21. Edge cases and required behaviour</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Situation</th>
+<th>Required behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EC-01</td>
+<td>Conductor double-clicks Confirm</td>
+<td>Applied once (idempotent, FR-F-003)</td>
+</tr>
+<tr>
+<td>EC-02</td>
+<td>Two devices both press actions at the same moment</td>
+<td>Only the device holding control is accepted. The other sees “View only”</td>
+</tr>
+<tr>
+<td>EC-03</td>
+<td>Wrong team tapped in a buzzer round</td>
+<td>One Undo before Confirm restores the previous state with no score effect</td>
+</tr>
+<tr>
+<td>EC-04</td>
+<td>Timer expires with an unconfirmed selection</td>
+<td>Two explicit choices: accept the selection or mark timed out (FR-F-012)</td>
+</tr>
+<tr>
+<td>EC-05</td>
+<td>Power cut while Confirm is being saved</td>
+<td>The action is either fully persisted or not at all. After recovery, the screen shows what was persisted</td>
+</tr>
+<tr>
+<td>EC-06</td>
+<td>Backup USB drive removed mid-quiz</td>
+<td>Visible alert, quiz continues, retries, a catch-up copy runs when it returns</td>
+</tr>
+<tr>
+<td>EC-07</td>
+<td>Projector cable unplugged</td>
+<td>Alert on Host. The Audience window MUST NOT be lost: it returns to the projector display when it reappears and can be moved manually</td>
+</tr>
+<tr>
+<td>EC-08</td>
+<td>A scorer or conductor device loses Wi-Fi</td>
+<td>The quiz continues. The device reconnects and re-syncs automatically</td>
+</tr>
+<tr>
+<td>EC-09</td>
+<td>Question text is missing in the display language</td>
+<td>Falls back to the default language and shows a warning in the editor and pre-flight</td>
+</tr>
+<tr>
+<td>EC-10</td>
+<td>A media file is missing at event time</td>
+<td>Pre-flight blocks if found earlier. If found live, the conductor sees an alert with <strong>Skip</strong> and <strong>Show without media</strong> options (audited)</td>
+</tr>
+<tr>
+<td>EC-11</td>
+<td>A team withdraws with a pending turn</td>
+<td>The turn is skipped, the score is kept, and the audit records the reason</td>
+</tr>
+<tr>
+<td>EC-12</td>
+<td>All teams are wrong with bounce on</td>
+<td>The question closes with zero points for all, and the correct answer is revealed</td>
+</tr>
+<tr>
+<td>EC-13</td>
+<td>Tie at the cut-off but the reserve pool is empty</td>
+<td>The next tie-break method applies, ending with conductor decision</td>
+</tr>
+<tr>
+<td>EC-14</td>
+<td>Correction after eliminations were announced</td>
+<td>A warning lists affected teams, and the Admin or Conductor decides (FR-S-023)</td>
+</tr>
+<tr>
+<td>EC-15</td>
+<td>Undo after the audience has seen the correct answer</td>
+<td>The Audience shows a neutral screen. The conductor releases it when ready (FR-U-013)</td>
+</tr>
+<tr>
+<td>EC-16</td>
+<td>Two teams with the same name</td>
+<td>A warning and a confirmation request (a school suffix can be added)</td>
+</tr>
+<tr>
+<td>EC-17</td>
+<td>Two teams with the same buzzer number</td>
+<td>Blocked at save. A fix is requested</td>
+</tr>
+<tr>
+<td>EC-18</td>
+<td>Turn-based round where questions are not a multiple of the team count</td>
+<td>Allowed with a warning. The rotation pointer continues, so some teams get one extra question, and the Admin can balance by reserve questions</td>
+</tr>
+<tr>
+<td>EC-19</td>
+<td>A round has zero active teams</td>
+<td>Blocked from starting, and a message explains why</td>
+</tr>
+<tr>
+<td>EC-20</td>
+<td>Host system clock is changed</td>
+<td>Order is kept by the monotonic sequence. The timestamps are flagged as adjusted. Timers are not affected</td>
+</tr>
+<tr>
+<td>EC-21</td>
+<td>Disk nearly full</td>
+<td>Warning at 1 GB free, and blocking of Live start below 500 MB</td>
+</tr>
+<tr>
+<td>EC-22</td>
+<td>Imported Excel has merged cells, formulas, wrong encoding, or blank rows</td>
+<td>Detected in dry run with plain-language fixes</td>
+</tr>
+<tr>
+<td>EC-23</td>
+<td>Partial credit gives fractions (for example 7.5)</td>
+<td>Rounded to the configured unit, default whole points with half rounded up (FR-S-005)</td>
+</tr>
+<tr>
+<td>EC-24</td>
+<td>Wager larger than the team’s score</td>
+<td>Capped at the allowed maximum automatically</td>
+</tr>
+<tr>
+<td>EC-25</td>
+<td>Closest-number tie</td>
+<td>Split or both full points (configurable)</td>
+</tr>
+<tr>
+<td>EC-26</td>
+<td>Laptop lid is closed or sleeps</td>
+<td>Treated as a pause (FR-X-024). The timer is paused on wake</td>
+</tr>
+<tr>
+<td>EC-27</td>
+<td>Host IP address changes</td>
+<td>The URL and QR code refresh automatically and a stable local name is shown where supported</td>
+</tr>
+<tr>
+<td>EC-28</td>
+<td>Two Admin sessions edit the same question</td>
+<td>Version conflict message and a choice to reload or compare</td>
+</tr>
+<tr>
+<td>EC-29</td>
+<td>Two Audience screens are opened (for example two projectors)</td>
+<td>Both are supported, synchronised, and independently scalable</td>
+</tr>
+<tr>
+<td>EC-30</td>
+<td>A user deletes the data folder by hand</td>
+<td>The app detects missing data on start, offers restore from the backup location, and never silently creates an empty event</td>
+</tr>
+<tr>
+<td>EC-31</td>
+<td>An app upgrade is attempted during a live quiz</td>
+<td>Blocked while a quiz is Live</td>
+</tr>
+<tr>
+<td>EC-32</td>
+<td>Very long team or school name</td>
+<td>Wraps or shrinks within the minimum text rule and never overflows or clips</td>
+</tr>
+<tr>
+<td>EC-33</td>
+<td>A conductor accidentally closes the window</td>
+<td>Confirmation dialog (FR-X-023). If forced closed, recovery (FR-X-020)</td>
+</tr>
+<tr>
+<td>EC-34</td>
+<td>A question is retired while used in a Ready quiz</td>
+<td>Allowed. The quiz keeps its snapshot or flags the placement for the Admin before Live</td>
+</tr>
+<tr>
+<td>EC-35</td>
+<td>An asset is missing when exporting</td>
+<td>Export is blocked, with a list of the missing assets (FR-QB-004)</td>
+</tr>
+<tr>
+<td>EC-36</td>
+<td>A bundle from a newer app version is opened</td>
+<td>“Update the app (version X needed)”, and nothing is imported (FR-QB-039)</td>
+</tr>
+<tr>
+<td>EC-37</td>
+<td>The bundle file is truncated or corrupted (for example a USB drive pulled mid-copy)</td>
+<td>Checksum failure, import refused, nothing added (FR-QB-032)</td>
+</tr>
+<tr>
+<td>EC-38</td>
+<td>The same bundle is imported twice</td>
+<td>Open the existing copy, import another copy, or replace (FR-QB-035)</td>
+</tr>
+<tr>
+<td>EC-39</td>
+<td>An imported asset has the same name as an existing one but different content</td>
+<td>Both kept, references remapped, nothing overwritten (FR-QB-036)</td>
+</tr>
+<tr>
+<td>EC-40</td>
+<td>The destination cannot play a media file</td>
+<td>Playability check at import flags it, and converts it when possible</td>
+</tr>
+<tr>
+<td>EC-41</td>
+<td>The destination disk is too small</td>
+<td>Free-space check before import, requiring about twice the bundle size for staging</td>
+</tr>
+<tr>
+<td>EC-42</td>
+<td>The bundle contains unsafe paths or unexpected files</td>
+<td>Rejected before anything is extracted (FR-QB-043)</td>
+</tr>
+<tr>
+<td>EC-43</td>
+<td>Export during a Live quiz</td>
+<td>Allowed, with no slowdown, and a consistent point in time (FR-QB-008)</td>
+</tr>
+<tr>
+<td>EC-44</td>
+<td>The same live quiz is opened on two devices after a handover</td>
+<td>The source is locked read-only after handover (FR-QB-042)</td>
+</tr>
+<tr>
+<td>EC-45</td>
+<td>The destination drive cannot hold a file this large</td>
+<td>Warning before export (FR-QB-010)</td>
+</tr>
+<tr>
+<td>EC-46</td>
+<td>An encrypted bundle’s passphrase is forgotten</td>
+<td>Cannot be recovered. The wizard warns before export (FR-QB-023)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<hr>
+<h2>22. Acceptance criteria and test plan</h2>
+<h3>22.1 Worked scoring examples (must pass as automated tests)</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Rule</th>
+<th>Input</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T-01</td>
+<td>Fixed points, no negatives</td>
+<td>10 points, correct</td>
+<td>+10</td>
+</tr>
+<tr>
+<td>T-02</td>
+<td>Negative marking</td>
+<td>10 points, −2 for wrong, wrong answer</td>
+<td>−2</td>
+</tr>
+<tr>
+<td>T-03</td>
+<td>Floor on</td>
+<td>Team score 1, wrong answer with −2, floor on</td>
+<td>Score becomes 0</td>
+</tr>
+<tr>
+<td>T-04</td>
+<td>Timeout</td>
+<td>−2 negative on wrong only, team times out</td>
+<td>0</td>
+</tr>
+<tr>
+<td>T-05</td>
+<td>Speed bonus</td>
+<td>Max bonus 5, timer 30 s, 12 s remaining, correct</td>
+<td>floor(5 × 12 ÷ 30) = +2 bonus (total 12 with 10 base)</td>
+</tr>
+<tr>
+<td>T-06</td>
+<td>Multi-correct proportional</td>
+<td>Correct {A, C, D}, team picks {A, C, B}, 10 points</td>
+<td>(2 − 1) ÷ 3 × 10 = 3.33 → <strong>+3</strong></td>
+</tr>
+<tr>
+<td>T-07</td>
+<td>Multi-correct all-or-nothing</td>
+<td>Same picks</td>
+<td>0</td>
+</tr>
+<tr>
+<td>T-08</td>
+<td>Match, per pair</td>
+<td>4 pairs, 3 right, 10 points</td>
+<td>7.5 → <strong>+8</strong> (half rounds up)</td>
+</tr>
+<tr>
+<td>T-09</td>
+<td>Match, all-or-nothing</td>
+<td>4 pairs, 3 right</td>
+<td>0</td>
+</tr>
+<tr>
+<td>T-10</td>
+<td>Clue-based</td>
+<td>Base 10, decrement 2, correct at clue 3, floor 2</td>
+<td>10 − (3 − 1) × 2 = <strong>6</strong></td>
+</tr>
+<tr>
+<td>T-11</td>
+<td>Wager</td>
+<td>Score 40, stake 15, wrong, loss factor 1.0</td>
+<td>Score 25</td>
+</tr>
+<tr>
+<td>T-12</td>
+<td>Bounce multiplier 0.5</td>
+<td>10 points, correct after one bounce</td>
+<td>+5</td>
+</tr>
+<tr>
+<td>T-13</td>
+<td>Ranking with ties</td>
+<td>Scores 50, 40, 40, 30</td>
+<td>Ranks 1, 2, 2, 4</td>
+</tr>
+<tr>
+<td>T-14</td>
+<td>Cumulative elimination</td>
+<td>Top 8 advance after R3 total, 8th and 9th tied</td>
+<td>Tie-break triggered before announcement</td>
+</tr>
+<tr>
+<td>T-15</td>
+<td>Undo of Confirm</td>
+<td>Confirm, then undo</td>
+<td>Score restored, audit shows both entries, hash chain valid</td>
+</tr>
+<tr>
+<td>T-16</td>
+<td>Replay</td>
+<td>Replay the full event log on a fresh install</td>
+<td>Identical scores, ranks, and eliminations</td>
+</tr>
+<tr>
+<td>T-17</td>
+<td>Bundle round trip</td>
+<td>Export a quiz using every question type, then import it on a different operating system and replay the same scripted playthrough on both</td>
+<td>Identical visuals, scores, ranks, and eliminations</td>
+</tr>
+<tr>
+<td>T-18</td>
+<td>Bundle determinism</td>
+<td>Export the same unchanged quiz twice; then change one option and export again</td>
+<td>First two have the same content hash, the third differs</td>
+</tr>
+<tr>
+<td>T-19</td>
+<td>Asset deduplication</td>
+<td>Import bundles with the same file under two names, and two different files under one name</td>
+<td>The first is stored once, and both of the second are kept with remapped references</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>22.2 Core acceptance criteria</h3>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Given / When / Then</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AC-01</td>
+<td><strong>Given</strong> a Live question with options shown <strong>when</strong> the conductor selects an answer <strong>then</strong> the Audience sees only a neutral highlight and no correctness.</td>
+</tr>
+<tr>
+<td>AC-02</td>
+<td><strong>Given</strong> a selected answer <strong>when</strong> the conductor presses Confirm <strong>then</strong> the answer locks, the result shows after the configured delay with colour, icon, and text, and the score updates on every screen within 1 second.</td>
+</tr>
+<tr>
+<td>AC-03</td>
+<td><strong>Given</strong> a Live quiz <strong>when</strong> the Host is powered off and restarted <strong>then</strong> the Recovery screen offers Resume, and the quiz resumes in the last persisted state with no lost confirmed action and a timer paused at its last value.</td>
+</tr>
+<tr>
+<td>AC-04</td>
+<td><strong>Given</strong> a Live quiz <strong>when</strong> the backup drive is removed <strong>then</strong> an alert appears and the quiz continues without interruption.</td>
+</tr>
+<tr>
+<td>AC-05</td>
+<td><strong>Given</strong> a conductor device <strong>when</strong> it loses Wi-Fi for 2 minutes and returns <strong>then</strong> it reconnects and shows the current state, and the quiz was never affected.</td>
+</tr>
+<tr>
+<td>AC-06</td>
+<td><strong>Given</strong> a confirmed answer <strong>when</strong> the conductor presses Undo <strong>then</strong> the state returns to before Confirm, an audit entry records the undo, and the Audience shows a safe screen.</td>
+</tr>
+<tr>
+<td>AC-07</td>
+<td><strong>Given</strong> the audit log <strong>when</strong> any role tries to delete or edit an entry <strong>then</strong> no such option exists, and the hash-chain verification passes.</td>
+</tr>
+<tr>
+<td>AC-08</td>
+<td><strong>Given</strong> a question with category, difficulty, and tags <strong>when</strong> it is displayed <strong>then</strong> none of that appears on the Audience screen or on participant-facing documents.</td>
+</tr>
+<tr>
+<td>AC-09</td>
+<td><strong>Given</strong> a Live question <strong>when</strong> the Audience page source is inspected before reveal <strong>then</strong> it contains no correct answer or explanation.</td>
+</tr>
+<tr>
+<td>AC-10</td>
+<td><strong>Given</strong> a round with a cumulative elimination rule <strong>when</strong> the round ends <strong>then</strong> the review screen shows proposed outcomes and ties, and nothing is announced until the conductor presses Announce.</td>
+</tr>
+<tr>
+<td>AC-11</td>
+<td><strong>Given</strong> a buzzer round <strong>when</strong> the conductor taps a team <strong>then</strong> reveal and timer freeze and that team’s attempt opens, and a wrong answer locks that team out if lockout is on.</td>
+</tr>
+<tr>
+<td>AC-12</td>
+<td><strong>Given</strong> an import file with errors <strong>when</strong> the Admin runs the dry run <strong>then</strong> every error is listed by row with a plain-language fix, and nothing is imported until approved.</td>
+</tr>
+<tr>
+<td>AC-13</td>
+<td><strong>Given</strong> final results are confirmed <strong>when</strong> certificates are generated <strong>then</strong> one PDF is created per language (Marathi, Hindi, English) with correct Devanagari rendering and no overflow.</td>
+</tr>
+<tr>
+<td>AC-14</td>
+<td><strong>Given</strong> no internet <strong>when</strong> every feature is used (except optional online backup) <strong>then</strong> everything works, and the app makes no outbound connection.</td>
+</tr>
+<tr>
+<td>AC-15</td>
+<td><strong>Given</strong> a practice quiz <strong>when</strong> it is completed <strong>then</strong> its data is excluded from analytics and certificates and can be deleted in one click.</td>
+</tr>
+<tr>
+<td>AC-16</td>
+<td><strong>Given</strong> a printed Paper Pack and a paper-based segment <strong>when</strong> the Admin enters the results in Offline entry mode <strong>then</strong> scores and rankings match a manual recount.</td>
+</tr>
+<tr>
+<td>AC-17</td>
+<td><strong>Given</strong> a quiz export <strong>when</strong> it is imported into a fresh install <strong>then</strong> all questions, rounds, teams, media, and settings are identical.</td>
+</tr>
+<tr>
+<td>AC-18</td>
+<td><strong>Given</strong> a projector with reduced contrast <strong>when</strong> the test deck is shown <strong>then</strong> all text is legible from the farthest seat in the hall.</td>
+</tr>
+<tr>
+<td>AC-19</td>
+<td><strong>Given</strong> a Ready quiz with all question types, media, branding, sounds, and teams <strong>when</strong> it is exported at level B and imported on another machine (different operating system, no internet) <strong>then</strong> the quiz passes pre-flight, every question, option, answer, media file, rule, round, and setting is identical, and it can be conducted end to end without any manual re-setup.</td>
+</tr>
+<tr>
+<td>AC-20</td>
+<td><strong>Given</strong> a Live quiz in the middle of a round <strong>when</strong> it is exported at level C with Hand over and imported on a second laptop <strong>then</strong> the quiz opens paused at the same question with the same scores and a paused timer, the source copy is locked read-only, and both audit chains verify, with an import entry shown.</td>
+</tr>
+<tr>
+<td>AC-21</td>
+<td><strong>Given</strong> a bundle that is truncated or altered <strong>when</strong> it is imported <strong>then</strong> the import is refused with a plain message and no data is added.</td>
+</tr>
+<tr>
+<td>AC-22</td>
+<td><strong>Given</strong> a bundle that was imported before <strong>when</strong> it is imported again <strong>then</strong> the app detects it and offers to open the existing copy, import another copy, or replace it.</td>
+</tr>
+<tr>
+<td>AC-23</td>
+<td><strong>Given</strong> an encrypted bundle <strong>when</strong> a wrong passphrase is entered <strong>then</strong> the import is refused, nothing is revealed, and only the fact that it is encrypted is shown.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>22.3 Test types</h3>
+<ol>
+<li><strong>Automated:</strong> unit tests for scoring, ranking, elimination, tie-breakers, bounce, buzzer, undo/redo, hash chain, import validation, and replay. Property-based tests for “same log gives the same scores”.</li>
+<li><strong>Chaos and failure tests:</strong> force-kill the app in every question state; pull power; remove the backup drive; disable Wi-Fi; close the lid; unplug the projector; fill the disk. Each MUST end in a defined, safe result (section 21).</li>
+<li><strong>Soak test:</strong> an 8-hour automated run through repeated quizzes.</li>
+<li><strong>Visual and readability tests:</strong> all three languages, all question types, long text, 2–10 options, 4:3 and 16:9, dark and light themes, a low-contrast projector.</li>
+<li><strong>Usability tests:</strong> at least three teachers who did not take part in the design, performing S1 and a full conduct of a practice quiz without help.</li>
+<li><strong>Security checks:</strong> no outbound traffic (network capture), PIN lockout, audience-data leak check (AC-09).</li>
+<li><strong>Portability test:</strong> export each test quiz at all three levels on one machine, import it on a second machine with a different operating system, and replay the same scripted quiz on both (T-17 to T-19, AC-19 to AC-23).</li>
+<li><strong>Dress rehearsals:</strong> a full mock event with real equipment at least two weeks before the event (by 1 December 2026), then a second smaller one in the final week.</li>
+</ol>
+<h3>22.4 Definition of done (for the whole project)</h3>
+<p>All requirements in this document are implemented or have an approved, written deviation; all tests in 22.1–22.3 pass; both rehearsals completed without a data-loss or disruption incident; user documents delivered in three languages; the installers for all three operating systems have been tested on clean machines; a Quiz Pack backup and restore on a second laptop has been proven; and a Quiz Bundle exported on one laptop has been imported and played end to end, offline, on a second laptop with a different operating system.</p>
+<hr>
+<h2>23. Delivery plan and build order</h2>
+<p><strong>Reality check (stated plainly):</strong> all features are required, the time is fixed at about 59 days (the event is around 15 December, 11 days earlier than first planned), and the quiz must be flawless on the day. That is achievable only with a plan that builds the <strong>risky foundations first</strong> and runs independent streams in parallel. The sequence below orders by dependency and risk, not by importance.</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Window (2026)</th>
+<th>Focus</th>
+<th>Outputs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>17 – 23 Oct</strong></td>
+<td>Sign-off of this PRD; Architecture Design Document; design system; clickable layouts for Conductor panel and Audience screen in 3 languages; technical spikes (offline LAN Host, durable event store, Devanagari PDF, dual display)</td>
+<td>Approved PRD and ADD; spike results</td>
+</tr>
+<tr>
+<td><strong>24 Oct – 3 Nov</strong></td>
+<td><strong>Foundation:</strong> event store, audit and hash chain, undo/redo, backup and recovery, roles and PINs, local network service, installer pipeline, media library, Quiz Bundle format specification</td>
+<td>Crash-safe core, proven by chaos tests</td>
+</tr>
+<tr>
+<td><strong>4 – 15 Nov</strong></td>
+<td><strong>Content and live core:</strong> question bank, all question types (authoring and rendering), quiz builder, rounds, teams and draw, import/export, live engine (turn-based), Audience screen, Conductor panel</td>
+<td>A full turn-based quiz can be conducted end to end</td>
+</tr>
+<tr>
+<td><strong>16 – 24 Nov</strong></td>
+<td><strong>Competition logic:</strong> scoring variants, buzzer rounds, bounce, elimination review, tie-breakers, leaderboard, sounds, branding, practice and demo, paper fallback, pre-flight, Quiz Bundle export and import, Google Drive backup</td>
+<td>Complete live feature set</td>
+</tr>
+<tr>
+<td><strong>Parallel (Nov – 24 Nov)</strong></td>
+<td><strong>Output stream:</strong> analytics, document templates and certificates, quiz reports, user guides in three languages</td>
+<td>Analytics and documents complete</td>
+</tr>
+<tr>
+<td><strong>24 Nov</strong></td>
+<td><strong>Feature freeze.</strong> All features in scope are implemented</td>
+<td>Release candidate 1</td>
+</tr>
+<tr>
+<td><strong>24 Nov – 1 Dec</strong></td>
+<td>Hardening, usability tests, chaos and soak tests, readability on real projector, installers on clean machines</td>
+<td>Defect list at zero blockers</td>
+</tr>
+<tr>
+<td><strong>By 1 Dec</strong></td>
+<td><strong>Dress rehearsal 1</strong> (full mock event, real equipment, teachers conducting)</td>
+<td>Rehearsal report</td>
+</tr>
+<tr>
+<td><strong>2 – 9 Dec</strong></td>
+<td>Fixes from rehearsal only, final content loading, documentation</td>
+<td>Release candidate 2</td>
+</tr>
+<tr>
+<td><strong>~8–10 Dec</strong></td>
+<td><strong>Dress rehearsal 2</strong> (shorter, final-week)</td>
+<td>Go / no-go</td>
+</tr>
+<tr>
+<td><strong>11 – 14 Dec</strong></td>
+<td>Code freeze, final backups, Quiz Pack on two laptops, event-day checklist printed</td>
+<td>Release</td>
+</tr>
+<tr>
+<td><strong>~15 Dec</strong></td>
+<td><strong>Event</strong> (around 15 December; exact day to be fixed)</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Parallelism:</strong> the output stream (analytics, documents) depends only on the data model and the event log, so it can start once the Foundation is done. Content entry (150+ questions in three languages) MUST start early and in parallel, because it takes teachers time and tests the authoring tools on real data. <strong>Hardware testing</strong> by you and your teachers on the real laptop, projector, router, and buzzer board MUST start with the first installable build (target 10 November) and repeat at least weekly.</p>
+<hr>
+<h2>24. Risks and mitigations</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Risk</th>
+<th>Impact</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R1</td>
+<td>Scope is large for about 59 days (event around 15 December)</td>
+<td>High</td>
+<td>Foundation first; parallel streams; strict scope control (this document); weekly demo and burn-down; automated tests from day one</td>
+</tr>
+<tr>
+<td>R2</td>
+<td>Devanagari rendering (screen and PDF) is wrong offline</td>
+<td>High</td>
+<td>Bundled fonts; early spike; visual tests with real Marathi and Hindi text</td>
+</tr>
+<tr>
+<td>R3</td>
+<td>School Wi-Fi or router isolates devices from each other (“client isolation”)</td>
+<td>High</td>
+<td>A dedicated travel router for the event; a connectivity test in pre-flight; single-device mode always possible</td>
+</tr>
+<tr>
+<td>R4</td>
+<td>Projector or display behaves unexpectedly (resolution, overscan, extended display)</td>
+<td>Medium</td>
+<td>Safe margins; rescale on change; test on the school’s real projector in the first rehearsal</td>
+</tr>
+<tr>
+<td>R5</td>
+<td>Data loss or corruption from disk failure</td>
+<td>High</td>
+<td>Dual-write to a separate backup location; snapshots; Quiz Pack on a second laptop before the event</td>
+</tr>
+<tr>
+<td>R6</td>
+<td>Undo/redo semantics cause inconsistent screens</td>
+<td>High</td>
+<td>Event sourcing; a defined undo table per action; chaos tests; acceptance tests AC-06 and T-15</td>
+</tr>
+<tr>
+<td>R7</td>
+<td>Audio/video codec or HEIC/AAC problems on some OS</td>
+<td>Medium</td>
+<td>Import-time conversion and playability checks; fall back to MP3/MP4/JPEG</td>
+</tr>
+<tr>
+<td>R8</td>
+<td>Teachers struggle with the interface</td>
+<td>High</td>
+<td>Wizard, guided mode, practice mode, documentation in three languages, usability tests</td>
+</tr>
+<tr>
+<td>R9</td>
+<td>Question content is not ready in time (150+ in three languages)</td>
+<td>High</td>
+<td>Start content entry in parallel; bulk import template; prioritise the default language first</td>
+</tr>
+<tr>
+<td>R10</td>
+<td>Copyright problems with sounds or fonts</td>
+<td>Medium</td>
+<td>Original or openly licensed assets only (FR-P-021, NFR-070)</td>
+</tr>
+<tr>
+<td>R11</td>
+<td>Single-developer dependency</td>
+<td>Medium</td>
+<td>Clean documentation, tests, and diagnostics; the ADD defines clear modules</td>
+</tr>
+<tr>
+<td>R12</td>
+<td>A laptop clock or timezone issue disturbs ordering</td>
+<td>Low</td>
+<td>Monotonic sequence and timers (EC-20)</td>
+</tr>
+<tr>
+<td>R13</td>
+<td>Accidental close, sleep, or an update during the event</td>
+<td>Medium</td>
+<td>Confirmation dialog; sleep handling; updates blocked while Live (EC-26, EC-31, EC-33)</td>
+</tr>
+<tr>
+<td>R14</td>
+<td>Bundles stop importing correctly across app versions</td>
+<td>High</td>
+<td>Versioned, documented format; migrations; conformance tests with sample bundles from every released version (FR-QB-022)</td>
+</tr>
+<tr>
+<td>R15</td>
+<td>Large bundles fail on slow or small USB drives</td>
+<td>Medium</td>
+<td>Free-space and file-system checks, progress, post-write verification, integrity checks on import (FR-QB-003, FR-QB-010, FR-QB-032)</td>
+</tr>
+<tr>
+<td>R16</td>
+<td>Google Drive sign-in or token expiry blocks the backup on the day</td>
+<td>Medium</td>
+<td>A local backup always exists independently; test the connection at each rehearsal; use a Workspace-internal or verified app if possible (D24); Pending-upload state (FR-X-043)</td>
+</tr>
+<tr>
+<td>R17</td>
+<td>Hand-typed phone registrations contain mistakes</td>
+<td>Medium</td>
+<td>Read-back summary, live validation, duplicate checks, confirmation list sent back to schools (FR-D-011 to FR-D-013)</td>
+</tr>
+<tr>
+<td>R18</td>
+<td>Schedule compression: the event is 11 days earlier than first planned</td>
+<td>High</td>
+<td>Spikes in week 1, strict build order, parallel streams, early installable build for your hardware tests, and a written deviation process for any requirement change</td>
+</tr>
+</tbody>
+</table>
+</div>
+<hr>
+<h2>25. Open decisions ⚠️</h2>
+<p>Please confirm or change each item. Until you do, the <strong>proposed default</strong> applies.</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+<th>Proposed default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D1</td>
+<td>Exact <strong>event date</strong></td>
+<td>✔ <strong>Confirmed:</strong> around 15 Dec 2026 (the exact day is still to be fixed; the plan assumes 15 Dec)</td>
+</tr>
+<tr>
+<td>D2</td>
+<td><strong>Online backup destination</strong> (a cloud drive, a USB drive only, or a school server)</td>
+<td>✔ <strong>Confirmed:</strong> Google Drive for now (the entire Quiz Pack as a file), built as a plug-in destination so Supabase or another store can be added later (section 14.5)</td>
+</tr>
+<tr>
+<td>D3</td>
+<td>Show <strong>category performance</strong> in the public results view?</td>
+<td>Hidden</td>
+</tr>
+<tr>
+<td>D4</td>
+<td>Certificates <strong>per team or per member</strong> by default?</td>
+<td>✔ <strong>Confirmed:</strong> both (per-team and per-member sets, per language)</td>
+</tr>
+<tr>
+<td>D5</td>
+<td><strong>Registration form</strong> before the event: which device hosts it, and is the Host laptop on the school network for the registration weeks? Or is Excel import the main path?</td>
+<td>✔ <strong>Confirmed:</strong> teams are registered by phone and at most via Google Form, so Excel import with column mapping is the bulk path, alongside in-app registration (quick-add and grid). The LAN form is optional</td>
+</tr>
+<tr>
+<td>D6</td>
+<td>May <strong>Scorers</strong> enter score adjustments?</td>
+<td>No (view only)</td>
+</tr>
+<tr>
+<td>D7</td>
+<td><strong>Turn rotation across rounds:</strong> restart in draw order each round, or continue from the last team?</td>
+<td>Restart in draw order each round</td>
+</tr>
+<tr>
+<td>D8</td>
+<td><strong>Auto-accept</strong> the selected answer at time-up?</td>
+<td>No (conductor chooses)</td>
+</tr>
+<tr>
+<td>D9</td>
+<td><strong>Reveal delay</strong> after Confirm</td>
+<td>1.5 seconds, automatic</td>
+</tr>
+<tr>
+<td>D10</td>
+<td><strong>Score floor</strong> (no negative total)</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>D11</td>
+<td>Tie-break order and <strong>minimum reserve pool</strong> size</td>
+<td>Sudden death → closest number → conductor decision; at least 5 reserve questions</td>
+</tr>
+<tr>
+<td>D12</td>
+<td>Default theme for the Audience screen</td>
+<td>Dark</td>
+</tr>
+<tr>
+<td>D13</td>
+<td>The <strong>name of the product</strong> and the school name, logo, colours, and signatory names</td>
+<td>✔ <strong>Confirmed:</strong> school details are configurable by the Admin (FR-P-035). The product name and logo will be defined during implementation</td>
+</tr>
+<tr>
+<td>D14</td>
+<td>Who <strong>tests</strong> with real hardware (laptop model, projector, router) during development, and by when?</td>
+<td>✔ <strong>Confirmed:</strong> you and your teachers, on the actual hardware, at least weekly from the first installable build (target 10 Nov)</td>
+</tr>
+<tr>
+<td>D15</td>
+<td>Who enters and translates the <strong>question bank</strong> (150+ in up to three languages)?</td>
+<td>✔ <strong>Confirmed in part:</strong> Admin and Conductor can both create questions (FR-B-013). The people who write and translate them are still to be named</td>
+</tr>
+<tr>
+<td>D16</td>
+<td>Must the other device always have the <strong>app installed</strong> to import a bundle, or must a browser-only device be able to play it too?</td>
+<td>✔ <strong>Confirmed:</strong> app installed (no browser-only play)</td>
+</tr>
+<tr>
+<td>D17</td>
+<td>Which bundle <strong>levels</strong> do you need: A (content), B (ready to play), C (in progress or completed)?</td>
+<td>✔ <strong>Confirmed:</strong> all three, with B as the default</td>
+</tr>
+<tr>
+<td>D18</td>
+<td>On import, add the questions to the destination’s <strong>question bank</strong> by default?</td>
+<td>✔ <strong>Confirmed:</strong> no (self-contained), with a tick box to add</td>
+</tr>
+<tr>
+<td>D19</td>
+<td><strong>Encrypt</strong> bundles by default (protects answers if a USB drive is lost)?</td>
+<td>✔ <strong>Confirmed:</strong> off by default, optional per export, with a clear recommendation when answers are included</td>
+</tr>
+<tr>
+<td>D20</td>
+<td>Include <strong>teacher contact details</strong> with teams in bundles?</td>
+<td>✔ <strong>Confirmed:</strong> excluded by default, optional per export</td>
+</tr>
+<tr>
+<td>D21</td>
+<td><strong>Multi-quiz bundles</strong> and the optional local-network <strong>Send to device</strong></td>
+<td>✔ <strong>Confirmed:</strong> multi-quiz yes; Send to device as a nice-to-have</td>
+</tr>
+<tr>
+<td>D22</td>
+<td><strong>Handover</strong> locks the source copy by default, and the bundle file extension is <code>.quizbundle</code></td>
+<td>✔ <strong>Confirmed:</strong> lock by default; <code>.quizbundle</code></td>
+</tr>
+<tr>
+<td>D23</td>
+<td><strong>Encrypt before uploading</strong> a backup to Google Drive?</td>
+<td>On by default, can be switched off (FR-X-041)</td>
+</tr>
+<tr>
+<td>D24</td>
+<td><strong>Google account setup</strong> for Drive: a personal Google account, or the school’s Google Workspace? (This affects how often sign-in must be repeated.)</td>
+<td>To be decided before implementation of the backup feature</td>
+</tr>
+<tr>
+<td>D25</td>
+<td>Do questions created by a Conductor need <strong>Admin approval</strong> before use?</td>
+<td>No approval step</td>
+</tr>
+</tbody>
+</table>
+</div>
+<hr>
+<h2>Appendix A – Quick reference of defaults</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Options per MCQ</td>
+<td>4 (range 2–10)</td>
+</tr>
+<tr>
+<td>Points per question</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Negative marking</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Speed bonus</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Partial credit fraction (judged answers)</td>
+<td>50%</td>
+</tr>
+<tr>
+<td>Multi-correct scoring</td>
+<td>All-or-nothing</td>
+</tr>
+<tr>
+<td>Match-the-following scoring</td>
+<td>All-or-nothing (per-pair available)</td>
+</tr>
+<tr>
+<td>Bounce</td>
+<td>Off; multiplier 1.0</td>
+</tr>
+<tr>
+<td>Buzzer lockout</td>
+<td>On</td>
+</tr>
+<tr>
+<td>Timer</td>
+<td>None unless set</td>
+</tr>
+<tr>
+<td>Reveal after Confirm</td>
+<td>Automatic, 1.5 s</td>
+</tr>
+<tr>
+<td>Time-up with selection</td>
+<td>Conductor chooses</td>
+</tr>
+<tr>
+<td>Leaderboard visibility</td>
+<td>Visible to all</td>
+</tr>
+<tr>
+<td>Eliminated teams</td>
+<td>Greyed out, can be hidden</td>
+</tr>
+<tr>
+<td>Tie-break trigger</td>
+<td>Cut-off ties and podium positions (1–3)</td>
+</tr>
+<tr>
+<td>Option shuffle</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Language display</td>
+<td>Single (quiz default, usually Marathi)</td>
+</tr>
+<tr>
+<td>Theme</td>
+<td>Dark (light available)</td>
+</tr>
+<tr>
+<td>Sounds</td>
+<td>On, with master mute</td>
+</tr>
+<tr>
+<td>Media size</td>
+<td>Warn above 5 MB, hard limit 25 MB</td>
+</tr>
+<tr>
+<td>Backup</td>
+<td>After every action to a second location; snapshot every 50 actions or 2 minutes</td>
+</tr>
+<tr>
+<td>Undo depth</td>
+<td>100 actions</td>
+</tr>
+<tr>
+<td>Score floor</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Numerals</td>
+<td>Latin</td>
+</tr>
+<tr>
+<td>Paper size</td>
+<td>A4</td>
+</tr>
+<tr>
+<td>Quiz Bundle level</td>
+<td>B – Ready to play</td>
+</tr>
+<tr>
+<td>Bundle: internal metadata</td>
+<td>Included</td>
+</tr>
+<tr>
+<td>Bundle: teacher contact details</td>
+<td>Excluded</td>
+</tr>
+<tr>
+<td>Bundle: encryption</td>
+<td>Off</td>
+</tr>
+<tr>
+<td>Import: add questions to bank</td>
+<td>No (self-contained quiz)</td>
+</tr>
+<tr>
+<td>Live handover</td>
+<td>Locks the source copy</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2>Appendix B – Import template columns</h2>
+<p><strong>Questions sheet</strong> (one row per question; languages <code>mr</code>, <code>hi</code>, <code>en</code>; only the default language is required)</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Optional. If present, matches an existing question for an update (creates a new version)</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>MCQ_SINGLE</code>, <code>MCQ_MULTI</code>, <code>TRUE_FALSE</code>, <code>FILL_BLANK</code>, <code>PICTURE</code>, <code>AUDIO_VIDEO</code>, <code>MATCH</code>, <code>RAPID_FIRE</code>, <code>OPEN</code>, <code>SEQUENCE</code>, <code>PIC_REVEAL</code>, <code>CLUES</code>, <code>WORD_REVEAL</code>, <code>NUMBER</code>, <code>ODD_ONE_OUT</code>, <code>IDENTIFY</code></td>
+</tr>
+<tr>
+<td><code>answer_mode</code></td>
+<td><code>OPTION</code> or <code>JUDGED</code> (for <code>PICTURE</code>, <code>AUDIO_VIDEO</code>)</td>
+</tr>
+<tr>
+<td><code>text_mr</code>, <code>text_hi</code>, <code>text_en</code></td>
+<td>Question text</td>
+</tr>
+<tr>
+<td><code>opt1_mr</code> … <code>opt10_en</code></td>
+<td>Option text per language; <code>opt1_image</code> … <code>opt10_image</code> for option pictures (file names)</td>
+</tr>
+<tr>
+<td><code>correct</code></td>
+<td>Option letters separated by <code>;</code> (for example <code>B</code> or <code>A;C</code>), or <code>TRUE</code> / <code>FALSE</code></td>
+</tr>
+<tr>
+<td><code>accepted_answers</code></td>
+<td>Accepted answers separated by <code>;</code> (judged types)</td>
+</tr>
+<tr>
+<td><code>order</code></td>
+<td>Correct order for <code>SEQUENCE</code>, for example <code>3;1;2</code></td>
+</tr>
+<tr>
+<td><code>number_answer</code>, <code>unit</code>, <code>tolerance</code></td>
+<td>For <code>NUMBER</code></td>
+</tr>
+<tr>
+<td><code>clues_*</code></td>
+<td>Clue texts for <code>CLUES</code> and <code>WORD_REVEAL</code> settings</td>
+</tr>
+<tr>
+<td><code>explanation_mr</code>, <code>explanation_hi</code>, <code>explanation_en</code></td>
+<td>Optional</td>
+</tr>
+<tr>
+<td><code>media_file</code>, <code>media_start_s</code>, <code>media_end_s</code></td>
+<td>Media file name from the zip, optional play window</td>
+</tr>
+<tr>
+<td><code>category</code>, <code>difficulty</code>, <code>tags</code></td>
+<td>Internal only. Tags are separated by <code>;</code></td>
+</tr>
+<tr>
+<td><code>default_time_s</code></td>
+<td>Optional</td>
+</tr>
+<tr>
+<td><code>notes</code>, <code>source</code>, <code>status</code></td>
+<td>Internal. Status is <code>Draft</code>, <code>Active</code>, or <code>Retired</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A second sheet <strong>Pairs</strong> holds <code>question_id</code>, <code>left_*</code>, and <code>right_*</code> rows for <code>MATCH</code>. A third sheet <strong>Rapid fire items</strong> holds <code>question_id</code>, <code>item_text_*</code>, and <code>accepted_answers</code>.</p>
+<p><strong>Teams sheet</strong> (one row per team). The app generates this template with an Instructions sheet and drop-down lists. The column names are suggestions only, because the import wizard lets the Admin map any column headers (FR-D-010).</p>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Required</th>
+<th>Example</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>team_name</code></td>
+<td>Yes</td>
+<td>Vidya Warriors</td>
+<td>Unique within the quiz</td>
+</tr>
+<tr>
+<td><code>school_name</code></td>
+<td>Yes</td>
+<td>Z.P. High School, Parbhani</td>
+<td>Matched to the school directory</td>
+</tr>
+<tr>
+<td><code>district</code></td>
+<td>Per setting</td>
+<td>Parbhani</td>
+<td></td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>Per setting</td>
+<td>Maharashtra</td>
+<td></td>
+</tr>
+<tr>
+<td><code>member1_name</code> … <code>member3_name</code> (up to <code>member6_name</code>)</td>
+<td>At least one</td>
+<td></td>
+<td>A typical team has 3</td>
+</tr>
+<tr>
+<td><code>member1_class</code> …</td>
+<td>Optional</td>
+<td>9</td>
+<td>Class or standard</td>
+</tr>
+<tr>
+<td><code>contact_teacher</code></td>
+<td>Optional</td>
+<td></td>
+<td>Internal only</td>
+</tr>
+<tr>
+<td><code>contact_phone</code></td>
+<td>Optional</td>
+<td></td>
+<td>Internal only, never printed on participant documents</td>
+</tr>
+<tr>
+<td><code>contact_email</code></td>
+<td>Optional</td>
+<td></td>
+<td>Internal only</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Optional</td>
+<td>Phone / Google Form / Walk-in</td>
+<td></td>
+</tr>
+<tr>
+<td><code>registered_on</code></td>
+<td>Optional</td>
+<td>2026-11-20</td>
+<td>Date formats are flexible</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>Optional</td>
+<td>Registered / Confirmed</td>
+<td>Default is Registered</td>
+</tr>
+<tr>
+<td><code>buzzer_number</code></td>
+<td>Optional</td>
+<td>7</td>
+<td>Blank means auto-assign</td>
+</tr>
+<tr>
+<td><code>notes</code></td>
+<td>Optional</td>
+<td></td>
+<td>Internal only</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Recommended Google Form questions</strong> (in this order): team name; school name; district; state; member 1 name and class; member 2 name and class; member 3 name and class; contact teacher’s name; contact phone. Download the responses as CSV or Excel and import them through the column-mapping wizard.</p>
+<p><strong>Offline results sheet:</strong> <code>round</code>, <code>question_no</code>, <code>team</code>, <code>result</code> (<code>C</code> correct, <code>P</code> partial, <code>W</code> wrong, <code>T</code> timed out, <code>N</code> no answer), <code>response</code>, <code>points</code>, <code>note</code>.</p>
+<hr>
+<h2>Change log</h2>
+<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Date</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.0</td>
+<td>17 Oct 2026</td>
+<td>First complete draft</td>
+</tr>
+<tr>
+<td>1.1</td>
+<td>17 Oct 2026</td>
+<td>Added the <strong>Portable Quiz Bundle</strong> (section 18.4, FR-QB-001 to FR-QB-049), goal G10, success criterion S8, tests T-17 to T-19, acceptance criteria AC-19 to AC-23, edge cases EC-35 to EC-46, risks R14 and R15, and decisions D16 to D22. The printable set is now called the <strong>Paper Pack</strong> so it is not confused with the <strong>Quiz Pack</strong> (full backup)</td>
+</tr>
+<tr>
+<td>1.2</td>
+<td>17 Oct 2026</td>
+<td>Confirmed decisions D16 to D20 (app installed on the destination; all three bundle levels; imported questions stay inside the quiz with an option to add them to the bank; encryption and teacher contact details optional, off by default)</td>
+</tr>
+<tr>
+<td>1.3</td>
+<td>17 Oct 2026</td>
+<td>Event date confirmed as around 15 December 2026 (plan compressed by 11 days, risk R18); registration paths (Excel import with column mapping, quick-add, grid, status tracking: FR-D-010 to FR-D-014, Appendix B format); Google Drive backup with credential storage and a plug-in destination design (FR-X-040 to FR-X-045); per-team and per-member certificates (FR-AR-008); organisation profile (FR-P-035); Conductor may create questions (FR-B-013); decisions D1, D2, D4, D5, D13, D14, D21, D22 confirmed; D23 to D25 added</td>
+</tr>
+</tbody>
+</table>
+</div>
+<hr>
+<p><em>End of document. Next step after sign-off on the open decisions in section 25: the Architecture Design Document.</em></p>
+
+</body></html>

@@ -1,0 +1,290 @@
+export type LanguageCode = 'mr' | 'hi' | 'en';
+
+export interface LocalizedText {
+  mr?: string;
+  hi?: string;
+  en?: string;
+}
+
+export type RoleType = 'ADMIN' | 'CONDUCTOR' | 'SCORER' | 'VIEWER' | 'AUDIENCE' | 'SYSTEM';
+
+export type QuizType = 'LIVE' | 'PRACTICE' | 'DEMO';
+
+export type QuizLifecycleStatus =
+  | 'DRAFT'
+  | 'READY'
+  | 'LIVE_RUNNING'
+  | 'LIVE_PAUSED'
+  | 'COMPLETED'
+  | 'ARCHIVED'
+  | 'HANDED_OVER'
+  | 'DELETING';
+
+export type RoundLifecycleStatus =
+  | 'PENDING'
+  | 'SEATING_AND_DRAW_ORDER'
+  | 'ROUND_INTRO'
+  | 'IN_PROGRESS'
+  | 'ROUND_SUMMARY'
+  | 'ELIMINATION_REVIEW'
+  | 'TIE_BREAKER_SUB_ROUND'
+  | 'CLOSED';
+
+export type QuestionLifecyclePhase =
+  | 'QUEUED'
+  | 'WAGER_COLLECTION'
+  | 'SHOWN'
+  | 'OPTIONS_REVEALING'
+  | 'AWAITING_ANSWER'
+  | 'ANSWER_SELECTED'
+  | 'CONFIRMED'
+  | 'REVEALED'
+  | 'EXPLANATION_SHOWN'
+  | 'CLOSED';
+
+export type TimerStatus = 'IDLE' | 'RUNNING' | 'PAUSED' | 'EXPIRED';
+
+export type QuestionTypeId =
+  | 'MCQ_SINGLE'
+  | 'MCQ_MULTI'
+  | 'TRUE_FALSE'
+  | 'FILL_BLANK'
+  | 'PICTURE'
+  | 'AUDIO_VIDEO'
+  | 'MATCH'
+  | 'RAPID_FIRE'
+  | 'OPEN_ENDED'
+  | 'SEQUENCE'
+  | 'PIC_REVEAL'
+  | 'CLUES'
+  | 'WORD_REVEAL'
+  | 'NUMBER'
+  | 'WAGER'
+  | 'ODD_ONE_OUT'
+  | 'IDENTIFY'
+  | string;
+
+export const QUESTION_TYPE_IDS: readonly QuestionTypeId[] = [
+  'MCQ_SINGLE',
+  'MCQ_MULTI',
+  'TRUE_FALSE',
+  'FILL_BLANK',
+  'PICTURE',
+  'AUDIO_VIDEO',
+  'MATCH',
+  'RAPID_FIRE',
+  'OPEN_ENDED',
+  'SEQUENCE',
+  'PIC_REVEAL',
+  'CLUES',
+  'WORD_REVEAL',
+  'NUMBER',
+  'WAGER',
+  'ODD_ONE_OUT',
+  'IDENTIFY',
+] as const;
+
+export type AnswerCaptureMode =
+  | 'OPTION_SELECT'
+  | 'JUDGED'
+  | 'STRUCTURED'
+  | 'NUMERIC'
+  | 'MULTI_TEAM_NUMERIC'
+  | 'RAPID_FIRE_BURST';
+
+export type TeamLifecycleStatus =
+  | 'REGISTERED'
+  | 'CONFIRMED'
+  | 'CHECKED_IN'
+  | 'ACTIVE'
+  | 'ELIMINATED'
+  | 'WITHDRAWN'
+  | 'DISQUALIFIED';
+
+export type AttemptOutcome =
+  | 'CORRECT'
+  | 'PARTIAL'
+  | 'WRONG'
+  | 'TIMED_OUT'
+  | 'PASSED'
+  | 'NO_ANSWER'
+  | 'NO_BUZZ';
+
+export type TurnMode = 'TURN_BASED' | 'BUZZER';
+
+export type EliminationRuleType =
+  | 'NONE'
+  | 'TOP_N_ADVANCE'
+  | 'BOTTOM_N_OUT'
+  | 'THRESHOLD'
+  | 'PERCENT_ADVANCE';
+
+export type TieBreakMethod =
+  | 'SUDDEN_DEATH'
+  | 'CLOSEST_NUMBER'
+  | 'HIGHEST_ROUND_SCORE'
+  | 'MOST_CORRECT'
+  | 'FEWEST_WRONG'
+  | 'FASTEST_AVERAGE_TIME'
+  | 'CONDUCTOR_DECISION';
+
+export type LanguageDisplayMode = 'SINGLE' | 'STACKED' | 'SIDE_BY_SIDE';
+
+export interface LanguageDisplayConfig {
+  mode: LanguageDisplayMode;
+  languages: LanguageCode[];
+  defaultLanguage: LanguageCode;
+}
+
+export interface RoundScoringRules {
+  basePointsHalf: number; // 10 points = 20 half-points
+  pointsByDifficultyHalf?: Record<string, number>;
+  negativePointsHalf: number; // positive integer representing deduction magnitude, e.g., 4 for -2 pts
+  applyNegativeOnTimeout: boolean;
+  speedBonusMaxHalf: number;
+  partialCreditFraction: number; // default 0.5
+  bounceMultiplier: number; // default 1.0
+  allowHalfPoints: boolean; // default false (rounds half-up to even half-points)
+  scoreFloorZero: boolean; // default false
+  penalizeBuzzerPass?: boolean; // default false ([UNRESOLVED-03])
+}
+
+export interface QuestionScoringOverrides {
+  basePointsHalf?: number;
+  negativePointsHalf?: number;
+  timerDurationMs?: number;
+  shuffleOptions?: boolean;
+  languageDisplayMode?: LanguageDisplayMode;
+  manualReveal?: boolean;
+}
+
+export interface RoundRuleSet {
+  turnMode: TurnMode;
+  participatingTeamsFilter: 'ALL_ACTIVE' | 'ADVANCED_ONLY';
+  questionsPerTeamOrTotal: number;
+  allowedQuestionTypes: QuestionTypeId[];
+  scoring: RoundScoringRules;
+  timerMode: 'NONE' | 'ROUND_FIXED' | 'PER_QUESTION';
+  roundTimerDurationMs?: number;
+  bounceEnabled: boolean;
+  maxBounces: number;
+  bounceTimerDurationMs: number;
+  buzzerLockoutEnabled: boolean;
+  allowBuzzerPass: boolean;
+  elimination: {
+    ruleType: EliminationRuleType;
+    targetValue: number; // N, threshold points, or percentage (0..100)
+    scoreBasis: 'THIS_ROUND' | 'CUMULATIVE';
+    cumulativeRoundIds?: string[];
+    tieAction: 'RUN_TIE_BREAKER' | 'INCLUDE_ALL_TIED' | 'ADMIN_DECIDES';
+    resetVisibleScoreNextRound: boolean;
+  };
+  leaderboardVisibility: 'HIDDEN' | 'BETWEEN_QUESTIONS' | 'ALWAYS' | 'AFTER_ROUND';
+  revealMode: 'AUTO' | 'MANUAL';
+  revealDelayMs: number; // default 1500
+  showExplanation: 'PER_QUESTION' | 'SHOW' | 'HIDE';
+  languageDisplay: LanguageDisplayConfig;
+  soundsEnabled: boolean;
+  shuffleOptionsDefault: boolean;
+}
+
+export interface EventRecord {
+  id: string;
+  name: LocalizedText;
+  year: number;
+  eventDateIso: string;
+  venue: LocalizedText;
+  organiser: LocalizedText;
+  defaultLang: LanguageCode;
+  notes?: string;
+  isArchived: boolean;
+  createdAtIso: string;
+}
+
+export interface PublicBrandingConfig {
+  productName: LocalizedText; // Default: PrashnaManjusha / प्रश्नमंजुषा
+  schoolName: LocalizedText;
+  schoolAddress?: LocalizedText;
+  affiliationLine?: LocalizedText;
+  eventTitle: LocalizedText;
+  eventTagline?: LocalizedText;
+  footerText?: LocalizedText;
+  primaryColorHex: string;
+  accentColorHex: string;
+  backgroundColorHex: string;
+  textColorHex: string;
+  logoAssetId?: string;
+  sponsorLogoAssetIds: string[];
+  theme: 'DARK' | 'LIGHT';
+  useDevanagariNumerals: boolean;
+}
+
+export interface SignatoryConfig {
+  id: string;
+  name: LocalizedText;
+  title: LocalizedText;
+  signatureAssetId?: string;
+}
+
+export interface OrganizationProfile extends PublicBrandingConfig {
+  contactDetails?: string;
+  signatories: SignatoryConfig[];
+}
+
+export interface TeamMember {
+  name: string;
+  classStandard?: string;
+}
+
+export interface SchoolRecord {
+  id: string;
+  name: string;
+  district: string;
+  state: string;
+  aliases: string[];
+}
+
+export interface TeamRecord {
+  id: string;
+  quizId: string;
+  schoolId: string;
+  schoolName: string;
+  district?: string;
+  state?: string;
+  name: string;
+  members: TeamMember[];
+  contactTeacher?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  registrationNumber: string;
+  buzzerNumber: number;
+  colorHex: string;
+  shapeName: 'CIRCLE' | 'TRIANGLE' | 'SQUARE' | 'DIAMOND' | 'HEXAGON' | 'STAR' | 'SHIELD' | 'OCTAGON';
+  logoAssetId?: string;
+  status: TeamLifecycleStatus;
+  registrationSource: 'PHONE' | 'GOOGLE_FORM' | 'WALK_IN' | 'OTHER';
+  registeredOnIso: string;
+  notes?: string;
+}
+
+export interface PublicTeamBadge {
+  teamId: string;
+  name: string;
+  schoolName?: string; // Included only if Admin enabled school name on Audience screen (FR-D-001)
+  district?: string;
+  buzzerNumber: number;
+  colorHex: string;
+  shapeName: TeamRecord['shapeName'];
+  logoAssetId?: string;
+}
+
+export interface AssetRecord {
+  assetId: string; // sha256_<64_hex_chars>
+  originalFilename: string;
+  mimeType: string;
+  kind: 'IMAGE' | 'AUDIO' | 'VIDEO' | 'LOGO' | 'SIGNATURE' | 'SOUND' | 'FONT';
+  byteSize: number;
+  sha256Hex: string;
+  tags: string[];
+  createdAtIso: string;
+}

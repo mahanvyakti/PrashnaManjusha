@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@quiz/contracts": ["./packages/contracts/src/index.ts"],
+      "@quiz/domain": ["./packages/domain/src/index.ts"],
+      "@quiz/storage": ["./packages/storage/src/index.ts"],
+      "@quiz/bundle-engine": ["./packages/bundle-engine/src/index.ts"],
+      "@quiz/print-templates": ["./packages/print-templates/src/index.ts"],
+      "@quiz/ui-kit": ["./packages/ui-kit/src/index.ts"],
+      "@quiz/app-desktop": ["./packages/app-desktop/src/index.ts"]
+    },
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "packages/*/src/**/*",
+    "packages/*/test/**/*"
+  ]
+}

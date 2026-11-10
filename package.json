@@ -1,0 +1,43 @@
+{
+  "name": "prashna-manjusha-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PrashnaManjusha (प्रश्नमंजुषा) — Offline-First Quiz Presentation & Management System (QPMS)",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit:domain",
+    "test:ui": "vitest run --project unit:ui-kit",
+    "test:int": "vitest run --project integration:storage-and-bundles",
+    "test:e2e": "vitest run --project e2e:contracts",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "fastify": "^5.1.0",
+    "@fastify/websocket": "^11.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "ws": "^8.18.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.3",
+    "@vitest/coverage-v8": "^2.1.5",
+    "fast-check": "^3.22.0",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.5"
+  }
+}
