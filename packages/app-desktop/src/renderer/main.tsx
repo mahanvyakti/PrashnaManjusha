@@ -18,13 +18,10 @@ import {
   resolveLocalizedText,
   UI_TRANSLATIONS,
 } from '@quiz/ui-kit';
-import {
-  createBuiltInDemoQuizSeed,
-  PreFlightValidator,
-  AnalyticsService,
-} from '../index';
-import { PrintWorkerService } from '@quiz/print-templates';
-import { ExcelCsvColumnMapper } from '@quiz/bundle-engine';
+import { createBuiltInDemoQuizSeed } from '../seed/DemoQuizSeed';
+import { PreFlightValidator } from '../main/PreFlightValidator';
+import { PrintWorkerService } from '../../../print-templates/src/PrintWorkerService';
+import { ExcelCsvColumnMapper } from '../../../bundle-engine/src/importers/ExcelCsvColumnMapper';
 
 const sound = new SoundManager();
 

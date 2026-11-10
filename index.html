@@ -27,6 +27,33 @@
     </style>
   </head>
   <body>
+    <script>
+      // Browser environment polyfills for seamless desktop/web parity
+      if (typeof window !== 'undefined') {
+        window.global = window;
+        window.process = window.process || { env: { NODE_ENV: 'development' }, hrtime: { bigint: () => BigInt(Date.now() * 1000000) } };
+        if (typeof window.Buffer === 'undefined') {
+          window.Buffer = {
+            isBuffer: () => false,
+            from: function(data, enc) {
+              if (data instanceof Uint8Array) return data;
+              return new TextEncoder().encode(String(data || ''));
+            },
+            concat: function(arr) {
+              var total = 0;
+              for (var i = 0; i < arr.length; i++) total += arr[i].length || 0;
+              var res = new Uint8Array(total);
+              var off = 0;
+              for (var j = 0; j < arr.length; j++) {
+                res.set(arr[j], off);
+                off += arr[j].length || 0;
+              }
+              return res;
+            }
+          };
+        }
+      }
+    </script>
     <div id="root"></div>
     <script type="module" src="/packages/app-desktop/src/renderer/main.tsx"></script>
   </body>
