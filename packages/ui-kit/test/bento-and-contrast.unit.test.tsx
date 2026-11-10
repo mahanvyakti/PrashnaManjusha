@@ -127,7 +127,7 @@ describe('[PHASE 3 UI-KIT] Projector-Grade Bento UI, WCAG AAA 7:1 Contrast, Deva
         phase: 'SHOWN',
         prompt: { en: 'Rapid fire question 1' },
       },
-    };
+    } as any;
     const conductorHtml = renderToStaticMarkup(
       <ConductorControlDispatcher projection={conductorProj} language="en" />
     );

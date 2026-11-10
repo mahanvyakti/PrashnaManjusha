@@ -103,7 +103,7 @@ export class TeamDirectoryRepository {
     // EC-16: Duplicate team name within the same quiz
     if (
       existingTeams.some(
-        (t) => t.id !== input.id && t.name.toLowerCase() === input.name.trim().toLowerCase()
+        (t) => t.id !== input.id && (t.name || t.teamName || '').toLowerCase() === input.name.trim().toLowerCase()
       )
     ) {
       throw new Error(`ERR_DUPLICATE_TEAM_NAME: Team '${input.name}' already exists in this quiz.`);
@@ -150,8 +150,8 @@ export class TeamDirectoryRepository {
       input.quizId,
       school.id,
       school.name,
-      school.district,
-      school.state,
+      school.district ?? null,
+      school.state ?? null,
       input.name.trim(),
       JSON.stringify(input.members),
       input.contactTeacher ?? null,
@@ -160,7 +160,7 @@ export class TeamDirectoryRepository {
       regNo,
       assignedBuzzer,
       colorHex,
-      shapeName,
+      shapeName ?? 'CIRCLE',
       input.status ?? 'REGISTERED',
       input.registrationSource ?? 'PHONE',
       nowIso,
@@ -175,6 +175,7 @@ export class TeamDirectoryRepository {
       district: school.district,
       state: school.state,
       name: input.name.trim(),
+      teamName: input.name.trim(),
       members: input.members,
       contactTeacher: input.contactTeacher,
       contactPhone: input.contactPhone,
@@ -182,7 +183,7 @@ export class TeamDirectoryRepository {
       registrationNumber: regNo,
       buzzerNumber: assignedBuzzer,
       colorHex,
-      shapeName,
+      shapeName: shapeName ?? 'CIRCLE',
       status: input.status ?? 'REGISTERED',
       registrationSource: input.registrationSource ?? 'PHONE',
       registeredOnIso: nowIso,
@@ -204,6 +205,7 @@ export class TeamDirectoryRepository {
       district: r.district ? String(r.district) : undefined,
       state: r.state ? String(r.state) : undefined,
       name: String(r.name),
+      teamName: String(r.name),
       members: JSON.parse(String(r.members_json)),
       contactTeacher: r.contact_teacher ? String(r.contact_teacher) : undefined,
       contactPhone: r.contact_phone ? String(r.contact_phone) : undefined,

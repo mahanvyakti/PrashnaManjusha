@@ -142,7 +142,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
           {/* Option Selection Buttons if Question Has Options */}
           {stage.options && stage.options.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-              {stage.options.map((opt) => {
+              {stage.options.map((opt: any) => {
                 const isSelected = (stage.selectedOptionIds ?? []).includes(opt.optionId);
                 return (
                   <button
@@ -219,7 +219,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
           {/* Word Reveal Grapheme Controls */}
           {stage.typeId === 'WORD_REVEAL' && stage.wordGraphemeSlots && (
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {stage.wordGraphemeSlots.map((slot) => (
+              {stage.wordGraphemeSlots.map((slot: any) => (
                 <button
                   key={slot.index}
                   type="button"

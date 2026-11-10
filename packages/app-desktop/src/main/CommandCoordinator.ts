@@ -1,4 +1,5 @@
 import type {
+  BackupSyncState,
   LiveCommandRequest,
   LiveCommandResponse,
   PrivateConductorProjection,
@@ -76,10 +77,12 @@ export class CommandCoordinator {
   }
 
   public getPrivateConductorProjection(nowMs = Date.now()): PrivateConductorProjection {
-    const syncStatus = this.replicator?.getSyncHealthStatus(this.state.quizId);
+    const syncStatus = this.replicator?.getSyncHealthStatus();
+    const backupState: BackupSyncState =
+      syncStatus?.state === 'DISCONNECTED_ALERT' ? 'DISCONNECTED_ALERT' : 'SYNCED';
     return projectPrivateConductorState(this.state, {
       activeConductorDeviceId: this.authService.getActiveConductorDeviceId(nowMs),
-      backupSyncState: syncStatus?.state ?? 'SYNCED',
+      backupSyncState: backupState,
     });
   }
 
@@ -134,7 +137,7 @@ export class CommandCoordinator {
     const monotonicMs = Number(process.hrtime.bigint() / 1_000_000n);
     const nowIso = new Date(nowMs).toISOString();
     const domainResult = executeLiveCommand(this.state, request, {
-      actorRole: caller.role === 'VIEWER' ? 'CONDUCTOR' : caller.role,
+      actorRole: (caller.role as string) === 'VIEWER' ? 'CONDUCTOR' : (caller.role as any),
       actorName: caller.actorName,
       deviceId: caller.deviceId,
       nowIso,
@@ -193,7 +196,7 @@ export class CommandCoordinator {
     // 4. Commit in-memory state and trigger non-blocking USB backup replication
     this.state = domainResult.nextState;
     if (this.replicator) {
-      void this.replicator.flushPendingCycle(this.state.quizId);
+      void this.replicator.flushPendingCycle();
     }
 
     const publicProjection = this.getPublicProjection();
@@ -212,7 +215,7 @@ export class CommandCoordinator {
 
     return {
       ...domainResult.response,
-      backupSyncState: privateProjection.backupSyncState,
+      backupSyncState: privateProjection.backupSyncState ?? 'SYNCED',
     };
   }
 }

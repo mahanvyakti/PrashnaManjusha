@@ -231,40 +231,143 @@ export interface OrganizationProfile extends PublicBrandingConfig {
   signatories: SignatoryConfig[];
 }
 
-export interface TeamMember {
-  name: string;
-  classStandard?: string;
-}
-
 export interface SchoolRecord {
   id: string;
   name: string;
-  district: string;
-  state: string;
-  aliases: string[];
+  district?: string;
+  state?: string;
+  aliases?: string[];
 }
 
 export interface TeamRecord {
   id: string;
-  quizId: string;
-  schoolId: string;
+  quizId?: string;
+  schoolId?: string;
   schoolName: string;
   district?: string;
   state?: string;
-  name: string;
+  name?: string;
+  teamName: string;
+  checkedIn?: boolean;
+  tableBadge?: string;
+  seatingOrder?: number;
   members: TeamMember[];
   contactTeacher?: string;
   contactPhone?: string;
   contactEmail?: string;
-  registrationNumber: string;
-  buzzerNumber: number;
-  colorHex: string;
-  shapeName: 'CIRCLE' | 'TRIANGLE' | 'SQUARE' | 'DIAMOND' | 'HEXAGON' | 'STAR' | 'SHIELD' | 'OCTAGON';
+  registrationNumber?: string;
+  buzzerNumber?: number;
+  colorHex?: string;
+  shapeName?: 'CIRCLE' | 'TRIANGLE' | 'SQUARE' | 'DIAMOND' | 'HEXAGON' | 'STAR' | 'SHIELD' | 'OCTAGON';
   logoAssetId?: string;
-  status: TeamLifecycleStatus;
-  registrationSource: 'PHONE' | 'GOOGLE_FORM' | 'WALK_IN' | 'OTHER';
-  registeredOnIso: string;
+  status?: TeamLifecycleStatus;
+  registrationSource?: 'PHONE' | 'GOOGLE_FORM' | 'WALK_IN' | 'OTHER';
+  registeredOnIso?: string;
   notes?: string;
+}
+
+export interface TeamMember {
+  id?: string;
+  name?: string;
+  fullName: string;
+  classStandard?: string;
+  isCaptain?: boolean;
+}
+
+export interface QuestionOption {
+  optionId: string;
+  displayKey: string;
+  label: LocalizedText;
+}
+
+export interface QuestionRecord {
+  id: string;
+  typeId: QuestionTypeId;
+  prompt: LocalizedText;
+  subjectTag?: string;
+  difficulty?: 'EASY' | 'MEDIUM' | 'HARD';
+  tags?: string[];
+  options: QuestionOption[];
+  clues?: LocalizedText[];
+  visualRevealConfig?: { rows: number; cols: number };
+  mediaAssetId?: string;
+  secretPayload: {
+    correctOptionIds?: string[];
+    acceptedTexts?: string[];
+    numericTarget?: number;
+    numericTolerance?: number;
+    correctSequenceIds?: string[];
+    correctMatchMap?: Record<string, string>;
+    hotspotBox?: { xMin: number; yMin: number; xMax: number; yMax: number };
+    cluePointScheduleHalfPoints?: number[];
+    wagerBounds?: { minStakeHalfPoints: number; maxStakeHalfPoints: number };
+    wordAnswerText?: string;
+    officialAnswerDisplay?: LocalizedText;
+    hostNotes?: LocalizedText;
+  };
+  usageCount?: number;
+  archived?: boolean;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+}
+
+export interface RoundConfig {
+  id: string;
+  index: number;
+  title: LocalizedText;
+  mode: 'PASS_BOUNCE' | 'DIRECT_ONLY' | 'RAPID_FIRE' | 'BUZZER';
+  allocationMode: 'TURN_BASED' | 'BUZZER';
+  isEliminationRound?: boolean;
+  keepTopN?: number;
+  shuffleOptions?: boolean;
+  questionIds: string[];
+  scoringRule?: {
+    directCorrectHalfPoints: number;
+    directWrongHalfPoints: number;
+    passBounceCorrectHalfPoints: number;
+    passBounceWrongHalfPoints: number;
+    maxPasses: number;
+  };
+  timerDurationSeconds?: number;
+}
+
+export type ScreenMode =
+  | 'WELCOME'
+  | 'TEAM_DRAW'
+  | 'ROUND_SEATING_ORDER'
+  | 'ROUND_INTRO'
+  | 'WAGER_COLLECTION'
+  | 'QUESTION_STAGE'
+  | 'LEADERBOARD_INTERSTITIAL'
+  | 'ROUND_SUMMARY'
+  | 'ELIMINATION_ANNOUNCEMENT'
+  | 'FINAL_PODIUM'
+  | 'HOLD_BLANK'
+  | 'PAUSED'
+  | 'RECOVERY_WAIT'
+  | 'SPOILER_GUARD_HOLD';
+
+export interface PublicQuestionStageView {
+  quizQuestionId: string;
+  typeId: QuestionTypeId;
+  phase: 'SHOWN' | 'LOCKED' | 'REVEALED';
+  prompt: LocalizedText;
+  activeTeamId?: string;
+  passedToTeamId?: string;
+  options?: QuestionOption[];
+  selectedOptionIds?: string[];
+  isSelectionLocked?: boolean;
+  revealedCorrectOptionIds?: string[];
+  revealedAnswerDisplay?: LocalizedText;
+  revealedClues?: LocalizedText[];
+  totalCluesCount?: number;
+  visualTileMask?: { rows: number; cols: number; revealedTileIndices: number[] };
+  wageredHalfPoints?: number;
+  orderingSlots?: Array<{ itemId: string; label: LocalizedText }>;
+  matchingLeft?: Array<{ id: string; text: LocalizedText }>;
+  matchingRight?: Array<{ id: string; text: LocalizedText }>;
+  mediaAssetId?: string;
+  wordGraphemeSlots?: Array<{ index: number; grapheme?: string; isSpace: boolean; isRevealed: boolean }>;
 }
 
 export interface PublicTeamBadge {

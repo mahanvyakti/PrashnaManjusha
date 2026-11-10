@@ -40,9 +40,15 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
   const theme =
     themeMode === 'HIGH_CONTRAST_LIGHT' ? HIGH_CONTRAST_LIGHT_THEME : HIGH_CONTRAST_DARK_THEME;
 
+  const getLeaderboardEntries = (): any[] => {
+    if (!projection.leaderboard) return [];
+    if (Array.isArray(projection.leaderboard)) return projection.leaderboard;
+    return (projection.leaderboard as any).entries ?? [];
+  };
+
   const findTeamLabel = (teamId?: string): string | undefined => {
     if (!teamId) return undefined;
-    const found = projection.leaderboard.find((t) => t.teamId === teamId);
+    const found = getLeaderboardEntries().find((t: any) => t.teamId === teamId);
     return found ? `${found.tableBadge} • ${found.teamName}` : teamId;
   };
 
@@ -79,7 +85,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
           gap: '1.6vh 2vw',
         }}
       >
-        {projection.leaderboard.map((row) => (
+        {getLeaderboardEntries().map((row: any) => (
           <div
             key={row.teamId}
             data-testid={`leaderboard-row-${row.teamId}`}
@@ -240,11 +246,11 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
               <h2 style={{ fontSize: '3.8vh', fontWeight: 900, marginTop: 0 }}>
                 ✔ {strings.advancingTeamsLabel}
               </h2>
-              {projection.leaderboard
-                .filter((t) =>
+              {getLeaderboardEntries()
+                .filter((t: any) =>
                   (projection.eliminationView?.advancingTeamIds ?? []).includes(t.teamId)
                 )
-                .map((t) => (
+                .map((t: any) => (
                   <div key={t.teamId} style={{ fontSize: '3.2vh', fontWeight: 800, marginTop: '1vh' }}>
                     {t.tableBadge} — {t.teamName} (
                     {formatScoreHalfPoints(t.scoreHalfPoints, useDevanagariNumerals)})
@@ -262,11 +268,11 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
               <h2 style={{ fontSize: '3.8vh', fontWeight: 900, marginTop: 0 }}>
                 ✖ {strings.eliminatedTeamsLabel}
               </h2>
-              {projection.leaderboard
-                .filter((t) =>
+              {getLeaderboardEntries()
+                .filter((t: any) =>
                   (projection.eliminationView?.eliminatedTeamIds ?? []).includes(t.teamId)
                 )
-                .map((t) => (
+                .map((t: any) => (
                   <div key={t.teamId} style={{ fontSize: '3.2vh', fontWeight: 800, marginTop: '1vh' }}>
                     {t.tableBadge} — {t.teamName} (
                     {formatScoreHalfPoints(t.scoreHalfPoints, useDevanagariNumerals)})

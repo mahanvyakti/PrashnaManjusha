@@ -120,7 +120,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   borderRadius: '12px',
                 }}
               >
-                <AudienceScreenRouter projection={conductorProjection} language={language} />
+                <AudienceScreenRouter projection={conductorProjection as any} language={language} />
               </div>
             </div>
           </div>

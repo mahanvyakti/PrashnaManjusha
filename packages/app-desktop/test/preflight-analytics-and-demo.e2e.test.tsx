@@ -132,7 +132,7 @@ describe('[PHASE 6 DESKTOP E2E] Pre-Flight Readiness Check, Multi-Year Analytics
           timerRemainingMs: 30_000,
           leaderboard: [],
           legalActions: ['SHOW_QUESTION'],
-        }}
+        } as any}
       />
     );
     expect(html).toContain('Guided Step-by-Step Mode');

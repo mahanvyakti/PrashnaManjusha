@@ -65,7 +65,9 @@ export type QuizEventType =
   | 'ManualScoreAdjusted'
   | 'TieBreakerResolved'
   | 'PrivateNoteAttached'
-  | 'AudienceSpoilerGuardReleased';
+  | 'AudienceSpoilerGuardReleased'
+  | 'PaperFallbackRoundScoresSynced'
+  | string;
 
 export interface QuizDomainEventEnvelope<TPayload = Record<string, unknown>> {
   readonly eventId: string;

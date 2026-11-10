@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "in.gov.maharashtra.prashnamanjusha",
+  "productName": "PrashnaManjusha",
+  "copyright": "Copyright © 2026 Maharashtra State Quiz Forum",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "packages/app-desktop/dist/**/*",
+    "packages/app-desktop/src/main/**/*",
+    "package.json"
+  ],
+  "win": {
+    "target": ["nsis", "portable"],
+    "artifactName": "${productName}-Setup-${version}.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  },
+  "mac": {
+    "target": ["dmg"],
+    "category": "public.app-category.education"
+  },
+  "linux": {
+    "target": ["AppImage"]
+  }
+}

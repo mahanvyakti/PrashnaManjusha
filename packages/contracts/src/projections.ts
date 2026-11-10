@@ -44,15 +44,22 @@ export interface PublicAudienceProjection {
   seq: number;
   screenMode: AudienceScreenMode;
   isPracticeMode: boolean;
-  theme: 'DARK' | 'LIGHT';
-  branding: PublicBrandingConfig;
-  footer: {
+  theme?: 'DARK' | 'LIGHT';
+  branding?: PublicBrandingConfig;
+  footer?: {
     visible: boolean;
     eventTitle: LocalizedText;
     roundLabel: LocalizedText;
     questionProgressLabel?: string;
   };
+  currentRoundTitle?: LocalizedText;
+  currentRoundIndex?: number;
+  currentQuestionIndex?: number;
+  totalQuestionsInRound?: number;
+  timerStatus?: TimerStatus;
+  timerRemainingMs?: number;
   seatingOrderTeams?: PublicTeamBadge[];
+  questionStage?: any;
   activeQuestionStage?: {
     quizQuestionId: string;
     typeId: QuestionTypeId;
@@ -83,9 +90,10 @@ export interface PublicAudienceProjection {
     };
     explanationText?: LocalizedText;
   };
-  leaderboard?: {
-    visible: boolean;
-    entries: LeaderboardEntryProjection[];
+  leaderboard?: any;
+  eliminationView?: {
+    advancingTeamIds: string[];
+    eliminatedTeamIds: string[];
   };
   eliminationAnnouncement?: {
     roundId: string;
@@ -109,7 +117,7 @@ export interface PublicAudienceProjection {
 export interface ScorerProjection {
   quizId: string;
   seq: number;
-  leaderboard: LeaderboardEntryProjection[];
+  leaderboard: any;
   roundWiseScoresHalf: Record<string, Record<string, number>>;
   recentAuditEvents: QuizDomainEventEnvelope[];
   canAdjustScores: boolean;
@@ -120,9 +128,18 @@ export interface ScorerProjection {
 export interface PrivateConductorProjection {
   quizId: string;
   seq: number;
-  activeConductorDeviceId: string;
-  backupSyncState: BackupSyncState;
-  publicMirror: PublicAudienceProjection;
+  activeConductorDeviceId?: string;
+  backupSyncState?: BackupSyncState;
+  screenMode?: AudienceScreenMode;
+  isPracticeMode?: boolean;
+  publicMirror?: PublicAudienceProjection;
+  timerStatus?: TimerStatus;
+  timerRemainingMs?: number;
+  leaderboard?: any;
+  questionStage?: any;
+  privateCorrectAnswerDisplay?: LocalizedText;
+  privateHostNotes?: LocalizedText;
+  legalActions?: string[];
   currentQuestionPrivateInfo?: {
     quizQuestionId: string;
     typeId: QuestionTypeId;
@@ -138,10 +155,10 @@ export interface PrivateConductorProjection {
   };
   undoPreviewText?: string;
   redoPreviewText?: string;
-  canUndo: boolean;
-  canRedo: boolean;
-  reserveQuestionIds: string[];
-  skippedQuestionIds: string[];
+  canUndo?: boolean;
+  canRedo?: boolean;
+  reserveQuestionIds?: string[];
+  skippedQuestionIds?: string[];
   eliminationReview?: {
     roundId: string;
     proposedAdvancingTeamIds: string[];
@@ -150,5 +167,5 @@ export interface PrivateConductorProjection {
     cutOffTieTeamIds: string[];
     requiresTieBreaker: boolean;
   };
-  auditStream: QuizDomainEventEnvelope[];
+  auditStream?: QuizDomainEventEnvelope[];
 }
