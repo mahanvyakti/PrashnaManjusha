@@ -91,6 +91,15 @@ export interface PublicAudienceProjection {
     explanationText?: LocalizedText;
   };
   leaderboard?: any;
+  lastScoreEvent?: {
+    teamId: string;
+    teamLabel: string;
+    deltaHalfPoints: number;
+    newTotalHalfPoints: number;
+    outcome: 'CORRECT' | 'PARTIAL' | 'WRONG' | 'NO_ANSWER';
+    isPassed: boolean;
+    ruleLabel: string;
+  };
   eliminationView?: {
     advancingTeamIds: string[];
     eliminatedTeamIds: string[];
@@ -136,6 +145,7 @@ export interface PrivateConductorProjection {
   timerStatus?: TimerStatus;
   timerRemainingMs?: number;
   leaderboard?: any;
+  lastScoreEvent?: PublicAudienceProjection['lastScoreEvent'];
   questionStage?: any;
   privateCorrectAnswerDisplay?: LocalizedText;
   privateHostNotes?: LocalizedText;

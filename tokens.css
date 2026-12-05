@@ -1,0 +1,126 @@
+/* PrashnaManjusha — Minimal Subtle Theme System (Zero Gradients)
+ * Themes: Dark (default) & Light × Accent: Muted Bronze (bronze) & Monochrome Ink (mono)
+ * Contrast: WCAG 2.2 AA/AAA (>= 4.5:1 text, >= 3:1 interactive borders)
+ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Spatial Scale (4px / 8px grid) */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+
+  /* Typographic Scale */
+  --text-xs: 0.78125rem;
+  --text-sm: 0.875rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-title: 1.125rem;
+  --tracking-display: -0.015em;
+  --display-weight: 600;
+
+  /* Fonts */
+  --font-display: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometry & Layers (Zero Shadows, Zero Gradients) */
+  --radius-card: 8px;
+  --radius-pill: 6px;
+  --radius-badge: 4px;
+  --rule-hair: 1px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-sticky: 200;
+  --z-modal: 400;
+
+  /* Quiet Slate Dark Neutrals */
+  --color-paper: #111316;
+  --color-paper-2: #17191E;
+  --color-paper-3: #1E2128;
+  --color-surface-hover: #252932;
+  --color-surface-active: #2C313C;
+  --color-backdrop: rgba(8, 9, 12, 0.72);
+
+  /* Ink & Borders */
+  --color-ink: #ECEEF2;
+  --color-ink-2: #C4C9D4;
+  --color-muted: #8E95A5;
+  --color-rule: #282C35;
+  --color-rule-2: #414857;
+
+  /* Semantic Status (Subtle Desaturated Tints) */
+  --color-cool: #8CA6D9;
+  --color-cool-soft: #1B2230;
+  --color-ok: #6BC490;
+  --color-ok-soft: #17271F;
+  --color-warn: #D4A96A;
+  --color-warn-soft: #2A2318;
+  --color-bad: #E07A7A;
+  --color-bad-soft: #2B1B1D;
+
+  /* Default Dark Accent: Muted Bronze */
+  --color-accent: #C79F6B;
+  --color-accent-ink: #14110D;
+  --color-accent-soft: #272119;
+  --color-focus: #C79F6B;
+}
+
+/* Dark + Monochrome Ink Accent */
+:root[data-theme="dark"][data-accent="mono"],
+:root[data-accent="mono"] {
+  --color-accent: #ECEEF2;
+  --color-accent-ink: #111316;
+  --color-accent-soft: #242830;
+  --color-focus: #ECEEF2;
+}
+
+/* Quiet Daylight Light Neutrals */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-paper: #F7F7F5;
+  --color-paper-2: #FFFFFF;
+  --color-paper-3: #F0F0EC;
+  --color-surface-hover: #E7E7E2;
+  --color-surface-active: #DFDFD9;
+  --color-backdrop: rgba(20, 22, 26, 0.42);
+
+  --color-ink: #18191C;
+  --color-ink-2: #3F434D;
+  --color-muted: #656B76;
+  --color-rule: #E2E3DF;
+  --color-rule-2: #B8BCC4;
+
+  --color-cool: #3B5998;
+  --color-cool-soft: #EDF1F8;
+  --color-ok: #216E44;
+  --color-ok-soft: #ECF6F0;
+  --color-warn: #8A5D19;
+  --color-warn-soft: #FBF4E8;
+  --color-bad: #B23232;
+  --color-bad-soft: #FCEFEF;
+
+  /* Light + Muted Bronze Accent */
+  --color-accent: #8F6532;
+  --color-accent-ink: #FFFFFF;
+  --color-accent-soft: #F6EFE6;
+  --color-focus: #8F6532;
+}
+
+/* Light + Monochrome Ink Accent */
+:root[data-theme="light"][data-accent="mono"] {
+  --color-accent: #18191C;
+  --color-accent-ink: #FFFFFF;
+  --color-accent-soft: #EAEBE8;
+  --color-focus: #18191C;
+}

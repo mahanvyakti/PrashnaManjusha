@@ -290,7 +290,10 @@ export interface QuestionRecord {
   options: QuestionOption[];
   clues?: LocalizedText[];
   visualRevealConfig?: { rows: number; cols: number };
+  wordGraphemeSlots?: Array<{ index: number; character: string; isSpace: boolean; isRevealed: boolean }>;
   mediaAssetId?: string;
+  timerDurationSeconds?: number;
+  autoStartTimer?: boolean;
   secretPayload: {
     correctOptionIds?: string[];
     acceptedTexts?: string[];

@@ -91,7 +91,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
             data-testid={`leaderboard-row-${row.teamId}`}
             style={{
               backgroundColor: theme.cardSurfaceHex,
-              border: `2px solid ${row.status === 'ELIMINATED' ? '#EF4444' : theme.cardBorderHex}`,
+              border: `2px solid ${row.status === 'ELIMINATED' ? 'var(--color-bad)' : theme.cardBorderHex}`,
               borderRadius: '1.4vh',
               padding: '1.8vh 2vw',
               display: 'flex',
@@ -101,7 +101,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
           >
             <div>
               <div style={{ fontSize: '3.2vh', fontWeight: 900 }}>
-                #{formatNumerals(row.rank, useDevanagariNumerals)} • {row.tableBadge} —{' '}
+                #{formatNumerals(row.rank, useDevanagariNumerals)} • {row.tableBadge}:{' '}
                 {row.teamName}
               </div>
               <div style={{ fontSize: '2.2vh', color: theme.secondaryTextHex }}>
@@ -195,7 +195,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
             style={{
               gridColumn: 'span 12',
               backgroundColor: theme.cardSurfaceHex,
-              border: `3px solid #F59E0B`,
+              border: `3px solid var(--color-accent)`,
               borderRadius: '2vh',
               padding: '5vh 4vw',
               textAlign: 'center',
@@ -244,7 +244,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
               }}
             >
               <h2 style={{ fontSize: '3.8vh', fontWeight: 900, marginTop: 0 }}>
-                ✔ {strings.advancingTeamsLabel}
+                {strings.advancingTeamsLabel}
               </h2>
               {getLeaderboardEntries()
                 .filter((t: any) =>
@@ -252,7 +252,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
                 )
                 .map((t: any) => (
                   <div key={t.teamId} style={{ fontSize: '3.2vh', fontWeight: 800, marginTop: '1vh' }}>
-                    {t.tableBadge} — {t.teamName} (
+                    {t.tableBadge}: {t.teamName} (
                     {formatScoreHalfPoints(t.scoreHalfPoints, useDevanagariNumerals)})
                   </div>
                 ))}
@@ -266,7 +266,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
               }}
             >
               <h2 style={{ fontSize: '3.8vh', fontWeight: 900, marginTop: 0 }}>
-                ✖ {strings.eliminatedTeamsLabel}
+                {strings.eliminatedTeamsLabel}
               </h2>
               {getLeaderboardEntries()
                 .filter((t: any) =>
@@ -274,7 +274,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
                 )
                 .map((t: any) => (
                   <div key={t.teamId} style={{ fontSize: '3.2vh', fontWeight: 800, marginTop: '1vh' }}>
-                    {t.tableBadge} — {t.teamName} (
+                    {t.tableBadge}: {t.teamName} (
                     {formatScoreHalfPoints(t.scoreHalfPoints, useDevanagariNumerals)})
                   </div>
                 ))}
@@ -283,7 +283,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
         );
 
       case 'FINAL_PODIUM':
-        return renderLeaderboardGrid(`🏆 ${strings.finalPodiumTitle}`);
+        return renderLeaderboardGrid(strings.finalPodiumTitle);
 
       case 'SPOILER_GUARD_HOLD':
         return (
@@ -292,7 +292,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
             style={{
               gridColumn: 'span 12',
               backgroundColor: theme.cardSurfaceHex,
-              border: `4px solid #F59E0B`,
+              border: `4px solid var(--color-accent)`,
               borderRadius: '2vh',
               display: 'flex',
               alignItems: 'center',
@@ -302,7 +302,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
             }}
           >
             <h1 style={{ fontSize: '4.6vh', fontWeight: 900 }}>
-              🛡️ {strings.spoilerGuardHoldMessage}
+              {strings.spoilerGuardHoldMessage}
             </h1>
           </div>
         );
@@ -347,6 +347,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
       questionCounterText={questionCounterText}
       activeTeamBadge={activeTeamBadge}
       passedToTeamBadge={passedToTeamBadge}
+      scoreDeltaBadge={projection.lastScoreEvent}
       timerRemainingMs={projection.timerRemainingMs}
       timerStatus={projection.timerStatus}
       sponsorFooterText={sponsorFooterText}

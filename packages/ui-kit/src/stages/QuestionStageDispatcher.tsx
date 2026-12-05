@@ -31,7 +31,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
   const promptResolved = resolveLocalizedText(stage.prompt, language, secondaryLanguage);
 
-  const renderOptionsGrid = () => {
+  const renderOptionsGrid = (compact = false) => {
     const options = stage.options ?? [];
     return (
       <div
@@ -39,8 +39,8 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
         style={{
           gridColumn: 'span 12',
           display: 'grid',
-          gridTemplateColumns: options.length <= 2 ? 'repeat(2, 1fr)' : 'repeat(2, 1fr)',
-          gap: '1.8vh 1.8vw',
+          gridTemplateColumns: compact ? '1fr' : 'repeat(2, 1fr)',
+          gap: compact ? '1.1vh' : '1.8vh 1.8vw',
         }}
       >
         {options.map((opt) => {
@@ -100,27 +100,28 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                 backgroundColor: bg,
                 border,
                 color,
-                borderRadius: '1.6vh',
-                padding: '2vh 2vw',
+                borderRadius: compact ? '1.2vh' : '1.6vh',
+                padding: compact ? '1.1vh 1.4vw' : '2vh 2vw',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                minHeight: '11vh',
+                minHeight: compact ? 'auto' : '11vh',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1.2vw' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: compact ? '0.9vw' : '1.2vw' }}>
                 <span
                   style={{
-                    fontSize: '3.2vh',
+                    fontSize: compact ? '2.2vh' : '3.2vh',
                     fontWeight: 900,
-                    padding: '0.4vh 1vw',
+                    padding: compact ? '0.25vh 0.7vw' : '0.4vh 1vw',
                     borderRadius: '0.8vh',
                     backgroundColor: 'rgba(255,255,255,0.1)',
+                    flexShrink: 0,
                   }}
                 >
                   {opt.displayKey}
                 </span>
-                <span style={{ fontSize: '3.2vh', fontWeight: 700 }}>
+                <span style={{ fontSize: compact ? '2.2vh' : '3.2vh', fontWeight: 700, lineHeight: 1.3 }}>
                   {optText.primary}
                   {optText.secondary ? ` / ${optText.secondary}` : ''}
                 </span>
@@ -151,15 +152,65 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
   const renderTypeSpecificStage = (typeId: QuestionTypeId) => {
     switch (typeId) {
       case 'STANDARD_MCQ':
+      case 'MCQ_SINGLE':
       case 'TRUE_FALSE':
       case 'MULTI_SELECT':
+      case 'MCQ_MULTI':
+      case 'ODD_ONE_OUT':
         return renderOptionsGrid();
 
-      case 'SHORT_TEXT':
-      case 'NUMERICAL_RANGE':
-      case 'BUZZER_OPEN':
       case 'RAPID_FIRE':
+        return (
+          <div
+            data-testid="stage-RAPID_FIRE"
+            style={{
+              gridColumn: 'span 12',
+              backgroundColor: theme.cardSurfaceHex,
+              border: `3px solid ${theme.accentBrandHex}`,
+              borderRadius: '1.6vh',
+              padding: '3vh 3vw',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              gap: '2vh',
+            }}
+          >
+            <div style={{ fontSize: '3vh', fontWeight: 900, color: theme.accentBrandHex, letterSpacing: '0.04em' }}>
+              {strings.rapidFireBanner}
+            </div>
+            <div style={{ fontSize: '2.6vh', color: theme.secondaryTextHex }}>
+              Spoken Speed Round — Answer aloud before time expires
+            </div>
+            {stage.phase === 'REVEALED' && stage.revealedAnswerDisplay && (
+              <div
+                data-testid="revealed-official-answer"
+                style={{
+                  backgroundColor: theme.correctTileBgHex,
+                  border: `4px solid ${theme.correctTileBorderHex}`,
+                  color: theme.correctTileTextHex,
+                  padding: '2vh 3vw',
+                  borderRadius: '1.4vh',
+                  fontSize: '3.6vh',
+                  fontWeight: 900,
+                }}
+              >
+                {strings.statusCorrect}:{' '}
+                {resolveLocalizedText(stage.revealedAnswerDisplay, language, secondaryLanguage).primary}
+              </div>
+            )}
+          </div>
+        );
+
+      case 'SHORT_TEXT':
+      case 'FILL_BLANK':
+      case 'OPEN_ENDED':
+      case 'NUMERICAL_RANGE':
+      case 'NUMBER':
+      case 'BUZZER_OPEN':
       case 'WAGER_RISK':
+      case 'WAGER':
         return (
           <div
             data-testid={`stage-${typeId}`}
@@ -171,9 +222,9 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
               padding: '2.5vh 2.5vw',
             }}
           >
-            {typeId === 'WAGER_RISK' && typeof stage.wageredHalfPoints === 'number' && (
-              <div style={{ fontSize: '3.2vh', fontWeight: 800, color: '#F59E0B', marginBottom: '1.5vh' }}>
-                ⚡ Stake Locked: {formatNumerals(stage.wageredHalfPoints / 2, useDevanagariNumerals)} pts
+            {(typeId === 'WAGER_RISK' || typeId === 'WAGER') && typeof stage.wageredHalfPoints === 'number' && (
+              <div style={{ fontSize: '3.2vh', fontWeight: 800, color: 'var(--color-accent)', marginBottom: '1.5vh' }}>
+                Stake Locked: {formatNumerals(stage.wageredHalfPoints / 2, useDevanagariNumerals)} pts
               </div>
             )}
             {stage.options && stage.options.length > 0 && renderOptionsGrid()}
@@ -199,6 +250,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
         );
 
       case 'ORDERING_SEQUENCE':
+      case 'SEQUENCE':
         return (
           <div
             data-testid="stage-ORDERING_SEQUENCE"
@@ -225,69 +277,84 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                 {resolveLocalizedText(item.label, language, secondaryLanguage).primary}
               </div>
             ))}
+            {stage.options && stage.options.length > 0 && renderOptionsGrid()}
           </div>
         );
 
       case 'MATCH_FOLLOWING':
+      case 'MATCH':
         return (
           <div
             data-testid="stage-MATCH_FOLLOWING"
             style={{
               gridColumn: 'span 12',
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '2vw',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1.6vh',
             }}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2vh' }}>
-              {(stage.matchingLeft ?? []).map((left, idx) => (
-                <div
-                  key={left.id}
-                  style={{
-                    backgroundColor: theme.cardSurfaceHex,
-                    border: `2px solid ${theme.cardBorderHex}`,
-                    borderRadius: '1.2vh',
-                    padding: '1.5vh 1.8vw',
-                    fontSize: '3vh',
-                    fontWeight: 700,
-                  }}
-                >
-                  {formatNumerals(idx + 1, useDevanagariNumerals)}.{' '}
-                  {resolveLocalizedText(left.text, language, secondaryLanguage).primary}
+            {((stage.matchingLeft?.length ?? 0) > 0 || (stage.matchingRight?.length ?? 0) > 0) && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2vw' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2vh' }}>
+                  {(stage.matchingLeft ?? []).map((left, idx) => (
+                    <div
+                      key={left.id}
+                      style={{
+                        backgroundColor: theme.cardSurfaceHex,
+                        border: `2px solid ${theme.cardBorderHex}`,
+                        borderRadius: '1.2vh',
+                        padding: '1.5vh 1.8vw',
+                        fontSize: '3vh',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {formatNumerals(idx + 1, useDevanagariNumerals)}.{' '}
+                      {resolveLocalizedText(left.text, language, secondaryLanguage).primary}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2vh' }}>
-              {(stage.matchingRight ?? []).map((right, idx) => (
-                <div
-                  key={right.id}
-                  style={{
-                    backgroundColor: theme.cardSurfaceHex,
-                    border: `2px solid ${theme.cardBorderHex}`,
-                    borderRadius: '1.2vh',
-                    padding: '1.5vh 1.8vw',
-                    fontSize: '3vh',
-                    fontWeight: 700,
-                  }}
-                >
-                  {String.fromCharCode(65 + idx)}.{' '}
-                  {resolveLocalizedText(right.text, language, secondaryLanguage).primary}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2vh' }}>
+                  {(stage.matchingRight ?? []).map((right, idx) => (
+                    <div
+                      key={right.id}
+                      style={{
+                        backgroundColor: theme.cardSurfaceHex,
+                        border: `2px solid ${theme.cardBorderHex}`,
+                        borderRadius: '1.2vh',
+                        padding: '1.5vh 1.8vw',
+                        fontSize: '3vh',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {String.fromCharCode(65 + idx)}.{' '}
+                      {resolveLocalizedText(right.text, language, secondaryLanguage).primary}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
+            {stage.options && stage.options.length > 0 && renderOptionsGrid()}
           </div>
         );
 
       case 'IMAGE_IDENTIFICATION':
+      case 'PICTURE':
+      case 'IDENTIFY':
       case 'IMAGE_HOTSPOT':
       case 'PROGRESSIVE_VISUAL_REVEAL':
+      case 'PIC_REVEAL': {
+        const imgSrc = stage.mediaAssetId
+          ? stage.mediaAssetId.startsWith('/') || stage.mediaAssetId.startsWith('http') || stage.mediaAssetId.startsWith('data:')
+            ? stage.mediaAssetId
+            : `/assets/${stage.mediaAssetId}`
+          : undefined;
         return (
           <div
             data-testid={`stage-${typeId}`}
             style={{
               gridColumn: 'span 12',
               display: 'grid',
-              gridTemplateColumns: '7fr 5fr',
+              gridTemplateColumns: stage.options && stage.options.length > 0 ? '6fr 6fr' : '1fr',
               gap: '2vw',
               alignItems: 'center',
             }}
@@ -295,24 +362,29 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
             <div
               style={{
                 position: 'relative',
-                backgroundColor: '#000',
+                backgroundColor: 'var(--color-paper-3)',
                 borderRadius: '1.6vh',
                 border: `2px solid ${theme.cardBorderHex}`,
-                minHeight: '38vh',
+                height: '44vh',
+                width: '100%',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 overflow: 'hidden',
               }}
             >
-              {stage.mediaAssetId && (
+              {imgSrc ? (
                 <img
-                  src={`/assets/${stage.mediaAssetId}`}
+                  src={imgSrc}
                   alt="Quiz visual prompt"
-                  style={{ maxWidth: '100%', maxHeight: '38vh', objectFit: 'contain' }}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
+              ) : (
+                <div style={{ fontSize: '2.4vh', color: theme.secondaryTextHex }}>
+                  Visual Media Stage
+                </div>
               )}
-              {typeId === 'PROGRESSIVE_VISUAL_REVEAL' && stage.visualTileMask && (
+              {(typeId === 'PROGRESSIVE_VISUAL_REVEAL' || typeId === 'PIC_REVEAL') && stage.visualTileMask && (
                 <div
                   data-testid="progressive-visual-mask-grid"
                   style={{
@@ -351,12 +423,24 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                 </div>
               )}
             </div>
-            <div>{stage.options && stage.options.length > 0 && renderOptionsGrid()}</div>
+            {stage.options && stage.options.length > 0 && (
+              <div>{renderOptionsGrid(true)}</div>
+            )}
           </div>
         );
+      }
 
       case 'AUDIO_CLIP':
-      case 'VIDEO_CLIP':
+      case 'AUDIO_VIDEO':
+      case 'VIDEO_CLIP': {
+        const mediaUrl = stage.mediaAssetId
+          ? stage.mediaAssetId.startsWith('/') || stage.mediaAssetId.startsWith('http') || stage.mediaAssetId.startsWith('data:')
+            ? stage.mediaAssetId
+            : `/assets/${stage.mediaAssetId}`
+          : undefined;
+        const isVideo =
+          typeId === 'VIDEO_CLIP' ||
+          Boolean(mediaUrl && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(mediaUrl));
         return (
           <div
             data-testid={`stage-${typeId}`}
@@ -365,18 +449,35 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
               backgroundColor: theme.cardSurfaceHex,
               border: `2px solid ${theme.cardBorderHex}`,
               borderRadius: '1.6vh',
-              padding: '2.5vh 2.5vw',
+              padding: '2vh 2.2vw',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1.6vh',
             }}
           >
-            <div style={{ fontSize: '3.2vh', fontWeight: 700, marginBottom: '2vh' }}>
-              {typeId === 'AUDIO_CLIP' ? '🔊 Audio Clip Prompt' : '🎬 Video Clip Prompt'}{' '}
-              {stage.mediaAssetId ? `(${stage.mediaAssetId})` : ''}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1.5vw', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '2.6vh', fontWeight: 700 }}>
+                {isVideo ? 'Video Media Stage' : 'Audio Media Stage'}
+                {stage.mediaAssetId ? ` · ${stage.mediaAssetId}` : ' · Attach audio/video in Admin Studio'}
+              </div>
+              {mediaUrl && !isVideo && (
+                <audio controls src={mediaUrl} style={{ height: '4.5vh', minWidth: '280px' }} />
+              )}
             </div>
-            {stage.options && stage.options.length > 0 && renderOptionsGrid()}
+            {mediaUrl && isVideo && (
+              <video
+                controls
+                src={mediaUrl}
+                style={{ maxHeight: '28vh', width: '100%', borderRadius: '1vh', backgroundColor: '#000' }}
+              />
+            )}
+            {stage.options && stage.options.length > 0 && renderOptionsGrid(true)}
           </div>
         );
+      }
 
       case 'PROGRESSIVE_CLUE':
+      case 'CLUES':
         return (
           <div
             data-testid="stage-PROGRESSIVE_CLUE"
@@ -400,10 +501,11 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                   fontWeight: 700,
                 }}
               >
-                💡 Clue {formatNumerals(idx + 1, useDevanagariNumerals)}:{' '}
+                Clue {formatNumerals(idx + 1, useDevanagariNumerals)}:{' '}
                 {resolveLocalizedText(clue, language, secondaryLanguage).primary}
               </div>
             ))}
+            {stage.options && stage.options.length > 0 && renderOptionsGrid(true)}
           </div>
         );
 
@@ -414,35 +516,43 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
             style={{
               gridColumn: 'span 12',
               display: 'flex',
-              flexWrap: 'wrap',
-              gap: '1.2vw',
-              justifyContent: 'center',
-              alignItems: 'center',
-              padding: '3vh 2vw',
+              flexDirection: 'column',
+              gap: '1.6vh',
             }}
           >
-            {(stage.wordGraphemeSlots ?? []).map((slot) => (
-              <div
-                key={slot.index}
-                data-testid={`word-slot-${slot.index}`}
-                style={{
-                  minWidth: slot.isSpace ? '3vw' : '5.5vw',
-                  height: '9vh',
-                  backgroundColor: slot.isSpace ? 'transparent' : theme.cardSurfaceHex,
-                  border: slot.isSpace ? 'none' : `3px solid ${theme.accentBrandHex}`,
-                  borderRadius: '1.2vh',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '4.4vh',
-                  fontWeight: 900,
-                }}
-              >
-                {slot.isRevealed && slot.grapheme ? slot.grapheme : slot.isSpace ? ' ' : '_'}
+            {(stage.wordGraphemeSlots?.length ?? 0) > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.2vw', justifyContent: 'center', alignItems: 'center', padding: '1.5vh 2vw' }}>
+                {(stage.wordGraphemeSlots ?? []).map((slot) => (
+                  <div
+                    key={slot.index}
+                    data-testid={`word-slot-${slot.index}`}
+                    style={{
+                      minWidth: slot.isSpace ? '3vw' : '5.5vw',
+                      height: '8vh',
+                      backgroundColor: slot.isSpace ? 'transparent' : theme.cardSurfaceHex,
+                      border: slot.isSpace ? 'none' : `3px solid ${theme.accentBrandHex}`,
+                      borderRadius: '1.2vh',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '4vh',
+                      fontWeight: 900,
+                    }}
+                  >
+                    {slot.isRevealed && slot.grapheme ? slot.grapheme : slot.isSpace ? ' ' : '_'}
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+            {stage.options && stage.options.length > 0 && renderOptionsGrid()}
           </div>
         );
+
+      default:
+        if (stage.options && stage.options.length > 0) {
+          return renderOptionsGrid();
+        }
+        return null;
     }
   };
 

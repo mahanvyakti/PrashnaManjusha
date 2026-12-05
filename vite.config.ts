@@ -22,5 +22,18 @@ export default defineConfig({
     port: 5200,
     strictPort: true,
     host: true,
+    watch: {
+      ignored: ['**/data/**'],
+    },
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:4200',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: 'ws://127.0.0.1:4200',
+        ws: true,
+      },
+    },
   },
 });

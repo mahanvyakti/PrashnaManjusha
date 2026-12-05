@@ -6,7 +6,7 @@ import {
   getWashedOutProjectorFilterCss,
   type BentoThemeTokens,
 } from './ContrastValidator';
-import { formatNumerals, UI_TRANSLATIONS } from '../i18n/translations';
+import { formatNumerals, formatScoreHalfPoints, UI_TRANSLATIONS } from '../i18n/translations';
 
 export interface AudienceViewportShellProps {
   themeMode?: 'HIGH_CONTRAST_DARK' | 'HIGH_CONTRAST_LIGHT';
@@ -20,6 +20,13 @@ export interface AudienceViewportShellProps {
   questionCounterText?: string;
   activeTeamBadge?: string;
   passedToTeamBadge?: string;
+  scoreDeltaBadge?: {
+    teamId: string;
+    teamLabel: string;
+    deltaHalfPoints: number;
+    newTotalHalfPoints: number;
+    outcome: 'CORRECT' | 'PARTIAL' | 'WRONG' | 'NO_ANSWER';
+  } | null;
   timerRemainingMs?: number;
   timerStatus?: 'IDLE' | 'RUNNING' | 'PAUSED' | 'EXPIRED';
   sponsorFooterText?: string;
@@ -38,6 +45,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
   questionCounterText,
   activeTeamBadge,
   passedToTeamBadge,
+  scoreDeltaBadge,
   timerRemainingMs,
   timerStatus = 'IDLE',
   sponsorFooterText,
@@ -56,8 +64,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
       data-testid="audience-viewport-shell"
       data-theme={theme.id}
       style={{
-        width: '100vw',
-        height: '100vh',
+        width: '100%',
+        height: '100%',
         boxSizing: 'border-box',
         padding: '5vh 5vw', // Mandatory 5% overscan safe margin (FR-U-001, EARS-U-001)
         backgroundColor: theme.backgroundHex,
@@ -81,8 +89,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             top: '1.2vh',
             left: '50%',
             transform: 'translateX(-50%)',
-            backgroundColor: '#F59E0B',
-            color: '#090D16',
+            backgroundColor: 'var(--color-accent)',
+            color: 'var(--color-accent-ink)',
             fontWeight: 800,
             fontSize: '2.2vh',
             padding: '0.4vh 2vw',
@@ -123,7 +131,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           </div>
           <div style={{ fontSize: '3vh', fontWeight: 800 }}>
             {roundTitle ?? strings.appName}
-            {questionCounterText ? ` — ${questionCounterText}` : ''}
+            {questionCounterText ? ` : ${questionCounterText}` : ''}
           </div>
         </div>
 
@@ -132,23 +140,67 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           style={{
             gridColumn: 'span 4',
             backgroundColor: theme.cardSurfaceHex,
-            border: `2px solid ${passedToTeamBadge ? '#F59E0B' : theme.cardBorderHex}`,
+            border: `2px solid ${
+              scoreDeltaBadge
+                ? scoreDeltaBadge.outcome === 'CORRECT' || scoreDeltaBadge.outcome === 'PARTIAL'
+                  ? theme.correctTileBorderHex
+                  : theme.wrongTileBorderHex
+                : passedToTeamBadge
+                ? 'var(--color-accent)'
+                : theme.cardBorderHex
+            }`,
             borderRadius: '1.4vh',
             padding: '1.2vh 1.6vw',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1vw',
           }}
         >
           {activeTeamBadge ? (
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '2.2vh', color: theme.secondaryTextHex }}>
                 {passedToTeamBadge ? strings.passedToTeamLabel : strings.activeTeamLabel}
               </div>
-              <div style={{ fontSize: '3.2vh', fontWeight: 800 }}>
+              <div style={{ fontSize: '3vh', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {passedToTeamBadge ? `${activeTeamBadge} ➔ ${passedToTeamBadge}` : activeTeamBadge}
               </div>
             </div>
           ) : (
             <div style={{ fontSize: '2.8vh', fontWeight: 700, color: theme.secondaryTextHex }}>
               {strings.appName}
+            </div>
+          )}
+
+          {scoreDeltaBadge && (
+            <div
+              data-testid="audience-score-delta-badge"
+              style={{
+                flexShrink: 0,
+                backgroundColor:
+                  scoreDeltaBadge.outcome === 'CORRECT' || scoreDeltaBadge.outcome === 'PARTIAL'
+                    ? theme.correctTileBgHex
+                    : theme.wrongTileBgHex,
+                border: `2px solid ${
+                  scoreDeltaBadge.outcome === 'CORRECT' || scoreDeltaBadge.outcome === 'PARTIAL'
+                    ? theme.correctTileBorderHex
+                    : theme.wrongTileBorderHex
+                }`,
+                borderRadius: '1vh',
+                padding: '0.6vh 1vw',
+                textAlign: 'right',
+                fontFamily: "'JetBrains Mono', 'Noto Sans Devanagari', monospace",
+              }}
+            >
+              <div style={{ fontSize: '3vh', fontWeight: 900, lineHeight: 1.15 }}>
+                {scoreDeltaBadge.deltaHalfPoints > 0 ? '+' : ''}
+                {formatScoreHalfPoints(scoreDeltaBadge.deltaHalfPoints, useDevanagariNumerals)}{' '}
+                {language === 'mr' ? 'गुण' : language === 'hi' ? 'अंक' : 'pts'}
+              </div>
+              <div style={{ fontSize: '1.8vh', color: theme.secondaryTextHex, fontWeight: 700 }}>
+                {language === 'mr' ? 'एकूण:' : language === 'hi' ? 'कुल:' : 'Total:'}{' '}
+                {formatScoreHalfPoints(scoreDeltaBadge.newTotalHalfPoints, useDevanagariNumerals)}
+              </div>
             </div>
           )}
         </div>
@@ -158,8 +210,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           data-testid="audience-giant-timer"
           style={{
             gridColumn: 'span 3',
-            backgroundColor: isCriticalTimer ? '#450A0A' : theme.cardSurfaceHex,
-            border: `3px solid ${isCriticalTimer ? '#EF4444' : theme.cardBorderHex}`,
+            backgroundColor: isCriticalTimer ? 'var(--color-bad-soft)' : theme.cardSurfaceHex,
+            border: `3px solid ${isCriticalTimer ? 'var(--color-bad)' : theme.cardBorderHex}`,
             borderRadius: '1.4vh',
             padding: '0.6vh 1.2vw',
             textAlign: 'center',
@@ -170,8 +222,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
               fontSize: '8vh', // Mandatory 8vh minimum timer height (FR-U-002)
               lineHeight: 1.05,
               fontWeight: 900,
-              fontFamily: "'JetBrains Mono', monospace",
-              color: isCriticalTimer ? '#FCA5A5' : theme.primaryTextHex,
+              fontFamily: "var(--font-outlier), 'JetBrains Mono', monospace",
+              color: isCriticalTimer ? 'var(--color-bad)' : theme.primaryTextHex,
             }}
           >
             {timerSeconds !== null

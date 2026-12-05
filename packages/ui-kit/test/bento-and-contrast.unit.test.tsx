@@ -10,7 +10,10 @@ import {
   formatScoreHalfPoints,
   AudienceScreenRouter,
   ConductorControlDispatcher,
+  ModalDialog,
   SoundManager,
+  evaluateObjectiveSelection,
+  isObjectiveOptionQuestion,
   ALL_SOUND_CUE_IDS,
 } from '../src/index';
 import type { PublicAudienceProjection, PrivateConductorProjection } from '@quiz/contracts';
@@ -144,5 +147,125 @@ describe('[PHASE 3 UI-KIT] Projector-Grade Bento UI, WCAG AAA 7:1 Contrast, Deva
     expect(sound.isMasterMuted()).toBe(true);
     expect(sound.playCue('correct_answer', 2000)).toBe(false);
     expect(sound.getRecentPlayedCues()).toHaveLength(1);
+  });
+
+  it('displays awarded/deducted points on both ConductorControlDispatcher and AudienceScreenRouter after scoring', () => {
+    const scoreEvent = {
+      teamId: 'T1',
+      teamLabel: 'Table 1: Shivneri',
+      deltaHalfPoints: 20,
+      newTotalHalfPoints: 60,
+      outcome: 'CORRECT' as const,
+      isPassed: false,
+      ruleLabel: 'Direct Question • Correct Answer',
+    };
+
+    const audienceProj: PublicAudienceProjection = {
+      quizId: 'q-score',
+      seq: 7,
+      screenMode: 'QUESTION_STAGE',
+      isPracticeMode: false,
+      timerStatus: 'PAUSED',
+      timerRemainingMs: 12_000,
+      leaderboard: [{ teamId: 'T1', teamName: 'Shivneri', tableBadge: 'Table 1', scoreHalfPoints: 60, rank: 1 }],
+      lastScoreEvent: scoreEvent,
+      questionStage: {
+        quizQuestionId: 'qq-score',
+        typeId: 'MCQ_SINGLE',
+        phase: 'REVEALED',
+        prompt: { en: 'Sample question' },
+        activeTeamId: 'T1',
+      },
+    };
+
+    const audienceHtml = renderToStaticMarkup(
+      <AudienceScreenRouter projection={audienceProj} language="en" useDevanagariNumerals={false} />
+    );
+    expect(audienceHtml).toContain('audience-score-delta-badge');
+    expect(audienceHtml).toContain('+10 pts');
+    expect(audienceHtml).toContain('Total: 30');
+
+    const conductorProj: PrivateConductorProjection = {
+      ...audienceProj,
+      privateCorrectAnswerDisplay: { en: 'Option A' },
+      legalActions: [],
+    } as any;
+
+    const conductorHtml = renderToStaticMarkup(
+      <ConductorControlDispatcher
+        projection={conductorProj}
+        language="en"
+        scoreTransaction={scoreEvent}
+        onUndoLastAction={() => {}}
+      />
+    );
+    expect(conductorHtml).toContain('conductor-score-transaction-banner');
+    expect(conductorHtml).toContain('+10 pts awarded');
+    expect(conductorHtml).toContain('New Total: <strong>30 pts</strong>');
+    expect(conductorHtml).toContain('Undo Score');
+  });
+
+  it('renders native top-layer ModalDialog with accessible heading, closedby="any", and zero redundant role="dialog"', () => {
+    const html = renderToStaticMarkup(
+      <ModalDialog
+        isOpen={true}
+        onClose={() => {}}
+        title="Certificate Preview"
+        footer={<button type="button">Download</button>}
+      >
+        <p>Preview body</p>
+      </ModalDialog>
+    );
+    expect(html).toContain('<dialog');
+    expect(html).toContain('closedby="any"');
+    expect(html).toContain('aria-labelledby=');
+    expect(html).toContain('Certificate Preview');
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain('aria-modal');
+  });
+
+  it('enforces tamper-proof auto-evaluation for single and multi-select option questions across all permutations', () => {
+    const singleQ: any = {
+      id: 'q-s',
+      typeId: 'MCQ_SINGLE',
+      prompt: { en: 'Capital?' },
+      options: [
+        { optionId: 'A', displayKey: 'A', label: { en: 'Mumbai' } },
+        { optionId: 'B', displayKey: 'B', label: { en: 'Pune' } },
+      ],
+      secretPayload: { correctOptionIds: ['A'] },
+    };
+    expect(isObjectiveOptionQuestion(singleQ)).toBe(true);
+    expect(evaluateObjectiveSelection({ question: singleQ, selectedOptionIds: ['A'], isPassed: false }).outcome).toBe('CORRECT');
+    expect(evaluateObjectiveSelection({ question: singleQ, selectedOptionIds: ['A'], isPassed: false }).deltaHalfPoints).toBe(20);
+    expect(evaluateObjectiveSelection({ question: singleQ, selectedOptionIds: ['B'], isPassed: false }).outcome).toBe('WRONG');
+    expect(evaluateObjectiveSelection({ question: singleQ, selectedOptionIds: ['B'], isPassed: false }).deltaHalfPoints).toBe(0);
+    expect(evaluateObjectiveSelection({ question: singleQ, selectedOptionIds: [], isPassed: false }).outcome).toBe('NO_ANSWER');
+
+    const multiQ: any = {
+      id: 'q-m',
+      typeId: 'MCQ_MULTI',
+      prompt: { en: 'UNESCO sites?' },
+      options: [
+        { optionId: 'A', displayKey: 'A', label: { en: 'Ajanta' } },
+        { optionId: 'B', displayKey: 'B', label: { en: 'Ellora' } },
+        { optionId: 'C', displayKey: 'C', label: { en: 'Shaniwar Wada' } },
+      ],
+      secretPayload: { correctOptionIds: ['A', 'B'] },
+    };
+    // Exact match -> full 20 half-pts (+10 pts)
+    expect(evaluateObjectiveSelection({ question: multiQ, selectedOptionIds: ['A', 'B'], isPassed: false }).deltaHalfPoints).toBe(20);
+    // Partial with 0 wrong -> 10 half-pts (+5 pts)
+    const partial = evaluateObjectiveSelection({ question: multiQ, selectedOptionIds: ['B'], isPassed: false });
+    expect(partial.outcome).toBe('PARTIAL');
+    expect(partial.deltaHalfPoints).toBe(10);
+    // Mixed 1 right + 1 wrong (B & C) -> strictly WRONG (0 pts)
+    const mixed = evaluateObjectiveSelection({ question: multiQ, selectedOptionIds: ['B', 'C'], isPassed: false });
+    expect(mixed.outcome).toBe('WRONG');
+    expect(mixed.deltaHalfPoints).toBe(0);
+
+    // Open-ended (no options) -> Conductor-judged (not auto-evaluated)
+    const openQ: any = { id: 'q-o', typeId: 'OPEN_ENDED', prompt: { en: 'Explain' }, options: [], secretPayload: {} };
+    expect(isObjectiveOptionQuestion(openQ)).toBe(false);
   });
 });

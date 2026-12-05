@@ -30,3 +30,7 @@ Thumbs.db
 *.log
 .env
 .env.*
+
+# Local agent skills
+.agents/
+skills-lock.json

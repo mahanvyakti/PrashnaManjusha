@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "PrashnaManjusha (प्रश्नमंजुषा) — Offline-First Quiz Presentation & Management System (QPMS)",
+  "main": "packages/app-desktop/src/main/electronMain.ts",
   "workspaces": [
     "packages/*"
   ],
@@ -10,11 +11,14 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-all.mjs",
+    "dev:ui": "vite",
+    "dev:backend": "node packages/app-desktop/src/main/devBackendServer.mjs",
     "build:web": "vite build",
     "preview": "vite preview",
     "electron": "electron packages/app-desktop/src/main/electronMain.ts",
-    "dist": "electron-builder",
+    "dist": "npm run build:web && electron-builder --config electron-builder.json",
+    "dist:win": "npm run build:web && electron-builder --win --config electron-builder.json",
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
