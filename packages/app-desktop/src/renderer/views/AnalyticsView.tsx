@@ -1782,7 +1782,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                           </td>
                         )}
                         <td className="num" style={{ fontWeight: 600 }}>Q{globalIdx + 1}</td>
-                        <td className="num">{roundIndex > 0 ? `R${roundIndex}` : '—'}</td>
+                        <td className="num">
+                          {roundIndex > 0 ? `R${roundIndex}` : '—'}
+                          {rawAtt?.matchId ? (
+                            <span className="panel-subtext" style={{ display: 'block', fontSize: '0.66rem' }}>
+                              {rawAtt.matchId.split('_').slice(-1)[0]}
+                            </span>
+                          ) : null}
+                        </td>
                         <td>
                           <div style={{ fontWeight: 600, fontSize: 'var(--text-xs)' }}>
                             {getQuestionTypeMeta(q.typeId).shortLabel} · {q.subjectTag ?? 'General'}

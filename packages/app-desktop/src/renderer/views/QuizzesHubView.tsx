@@ -1,20 +1,40 @@
 import React, { useState } from 'react';
-import type { ConductorLayoutMode, QuestionRecord, QuizStageBranding, RoundConfig, TeamRecord, TournamentConfig } from '@quiz/contracts';
+import type { ConductorLayoutMode, LocalizedText, QuestionRecord, QuizFixtureSlot, QuizStageBranding, RoundConfig, TeamRecord, TournamentConfig } from '@quiz/contracts';
 import type { AttemptRecord } from './LiveConductorView';
 
 export type QuizLifecycleStatus = 'OPEN' | 'LIVE' | 'PAUSED' | 'COMPLETED';
+
+export interface QuizOfficialRecord {
+  id: string;
+  name: string;
+  role: string;
+}
+
+export interface QuizPrizeDetails {
+  first?: string;
+  second?: string;
+  third?: string;
+  consolation?: string;
+}
 
 export interface StoredQuizRecord {
   id: string;
   title: string;
   organizationName: string;
   year: number;
+  eventStartDate?: string;
+  eventEndDate?: string;
+  venue?: string;
+  officials?: QuizOfficialRecord[];
+  prizeDetails?: QuizPrizeDetails;
+  rules?: LocalizedText; // Quiz-level rules & regulations (mr / hi / en)
   quizType: 'LIVE' | 'PRACTICE';
   status?: QuizLifecycleStatus;
   stageTemplateId?: string;
   stageBranding?: QuizStageBranding;
   conductorLayout?: ConductorLayoutMode;
   soundCueToggles?: Record<string, boolean>;
+  fixtureSlots?: QuizFixtureSlot[];
   tournament?: TournamentConfig;
   teams: TeamRecord[];
   rounds: RoundConfig[];

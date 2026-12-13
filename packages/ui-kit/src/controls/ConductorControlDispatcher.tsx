@@ -8,8 +8,13 @@ export interface ConductorControlDispatcherProps {
   language?: LanguageCode;
   useDevanagariNumerals?: boolean;
   isAutoEvaluated?: boolean;
+  isTimerExpired?: boolean;
   autoEvalPreview?: AutoEvalResult | null;
   scoreTransaction?: PublicAudienceProjection['lastScoreEvent'] | null;
+  openEndedAnswerText?: string;
+  onChangeOpenEndedAnswerText?: (val: string) => void;
+  showDidYouKnowOnAudience?: boolean;
+  onToggleShowDidYouKnowOnAudience?: () => void;
   onSelectOption?: (optionId: string) => void;
   onLockSelection?: () => void;
   onRevealAndAutoScore?: () => void;
@@ -28,8 +33,13 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
   language = 'mr',
   useDevanagariNumerals = false,
   isAutoEvaluated = false,
+  isTimerExpired = false,
   autoEvalPreview = null,
   scoreTransaction,
+  openEndedAnswerText = '',
+  onChangeOpenEndedAnswerText,
+  showDidYouKnowOnAudience = false,
+  onToggleShowDidYouKnowOnAudience,
   onSelectOption,
   onLockSelection,
   onRevealAndAutoScore,
@@ -82,7 +92,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
         {resolveLocalizedText(stage.prompt, language).primary}
       </div>
 
-      {/* Private Conductor Answer Key & Notes Box */}
+      {/* Private Conductor Answer Key, Clue & "Did You Know?" Knowledge Panel */}
       <div
         data-testid="conductor-private-answer-panel"
         style={{
@@ -90,19 +100,74 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
           borderLeft: '3px solid var(--color-cool)',
           padding: 'var(--space-sm) var(--space-md)',
           borderRadius: 'var(--radius-pill)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '6px',
         }}
       >
         <div style={{ fontSize: 'var(--text-xs)', textTransform: 'uppercase', color: 'var(--color-cool)', fontWeight: 700, fontFamily: 'var(--font-outlier)' }}>
-          Private Conductor Answer Key (Host Only)
+          Private Conductor Answer Key & Host Knowledge (Host Only)
         </div>
-        <div style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginTop: 'var(--space-2xs)' }}>
+        <div style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>
           {resolveLocalizedText(projection.privateCorrectAnswerDisplay, language).primary || '—'}
         </div>
-        {projection.privateHostNotes && (
-          <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-muted)', marginTop: 'var(--space-2xs)' }}>
-            {resolveLocalizedText(projection.privateHostNotes, language).primary}
+        {projection.privateHostClue && resolveLocalizedText(projection.privateHostClue, language).primary && (
+          <div
+            data-testid="conductor-host-clue"
+            style={{
+              fontSize: 'var(--text-sm)',
+              color: 'var(--color-ink)',
+              backgroundColor: 'var(--color-paper-2)',
+              border: '1px solid var(--color-rule)',
+              borderRadius: '6px',
+              padding: '6px 10px',
+            }}
+          >
+            <strong style={{ color: 'var(--color-accent)', fontSize: 'var(--text-xs)', textTransform: 'uppercase' }}>Clue / Hint: </strong>
+            {resolveLocalizedText(projection.privateHostClue, language).primary}
           </div>
         )}
+        {(() => {
+          const factObj = projection.privateDidYouKnow || projection.privateHostNotes;
+          const factText = factObj ? resolveLocalizedText(factObj, language).primary : '';
+          if (!factText) return null;
+          return (
+            <div
+              data-testid="conductor-did-you-know"
+              style={{
+                fontSize: 'var(--text-sm)',
+                color: 'var(--color-ink-2)',
+                backgroundColor: 'var(--color-paper-2)',
+                border: '1px solid var(--color-rule)',
+                borderRadius: '6px',
+                padding: '6px 10px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: '8px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ flex: 1, minWidth: '200px' }}>
+                <strong style={{ color: 'var(--color-cool)', fontSize: 'var(--text-xs)', textTransform: 'uppercase' }}>
+                  More Facts / Did You Know?:{' '}
+                </strong>
+                {factText}
+              </div>
+              {stage.phase === 'REVEALED' && onToggleShowDidYouKnowOnAudience && (
+                <button
+                  type="button"
+                  data-testid="conductor-toggle-fact-audience-btn"
+                  className={`tool-btn ${showDidYouKnowOnAudience ? 'accent' : ''}`}
+                  style={{ padding: '3px 8px', fontSize: '0.72rem', flexShrink: 0 }}
+                  onClick={onToggleShowDidYouKnowOnAudience}
+                >
+                  {showDidYouKnowOnAudience ? '✓ Fact Shown on Projector' : 'Show Fact on Audience Screen'}
+                </button>
+              )}
+            </div>
+          );
+        })()}
         {isAutoEvaluated && autoEvalPreview && stage.phase !== 'REVEALED' && (stage.selectedOptionIds?.length ?? 0) > 0 && (
           <div
             data-testid="conductor-auto-eval-preview"
@@ -186,6 +251,25 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
         </div>
       ) : (
         <>
+          {/* Time-Up Option Freeze Notice */}
+          {isTimerExpired && stage.phase !== 'REVEALED' && stage.options && stage.options.length > 0 && (
+            <div
+              data-testid="conductor-timeup-freeze-banner"
+              role="alert"
+              style={{
+                padding: '8px 12px',
+                borderRadius: 'var(--radius-pill)',
+                border: '1px solid var(--color-bad)',
+                backgroundColor: 'var(--color-bad-soft)',
+                color: 'var(--color-bad)',
+                fontSize: 'var(--text-xs)',
+                fontWeight: 700,
+              }}
+            >
+              ⏱ Time Up — Option selection & Lock are frozen. Pass to next team, Reveal (No Answer), or Reset Timer to grant extra time.
+            </div>
+          )}
+
           {/* Option Selection Buttons if Question Has Options */}
           {stage.options && stage.options.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-xs)' }}>
@@ -195,6 +279,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   <button
                     key={opt.optionId}
                     type="button"
+                    disabled={stage.phase === 'REVEALED' || isTimerExpired}
                     className={`tool-btn ${isSelected ? 'accent' : ''}`}
                     data-testid={`conductor-opt-btn-${opt.optionId}`}
                     aria-pressed={isSelected}
@@ -204,6 +289,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                       textAlign: 'left',
                       justifyContent: 'space-between',
                       whiteSpace: 'normal',
+                      opacity: isTimerExpired && stage.phase !== 'REVEALED' ? 0.55 : 1,
                     }}
                   >
                     <span>
@@ -308,6 +394,39 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
             </div>
           )}
 
+          {/* Open-Ended Spoken Answer Input (Conductor records what the team answered for audit & side-by-side reveal) */}
+          {!isAutoEvaluated && stage.typeId !== 'RAPID_FIRE' && (!stage.options || stage.options.length === 0) && (
+            <div
+              data-testid="conductor-open-ended-capture"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-card)',
+                border: '1px solid var(--color-rule)',
+                backgroundColor: 'var(--color-paper-3)',
+              }}
+            >
+              <label
+                htmlFor="open-ended-team-answer-input"
+                style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-muted)', textTransform: 'uppercase' }}
+              >
+                Team&apos;s Spoken Answer (Recorded for Audit &amp; Side-by-Side Reveal)
+              </label>
+              <input
+                id="open-ended-team-answer-input"
+                data-testid="conductor-open-ended-input"
+                type="text"
+                className="form-input"
+                disabled={stage.phase === 'REVEALED'}
+                placeholder="Type what the team answered (optional) before marking Correct or Wrong..."
+                value={openEndedAnswerText}
+                onChange={(e) => onChangeOpenEndedAnswerText?.(e.target.value)}
+              />
+            </div>
+          )}
+
           {/* Score Transaction Banner (shown immediately after scoring a question) */}
           {(scoreTransaction ?? projection.lastScoreEvent) && (() => {
             const tx = (scoreTransaction ?? projection.lastScoreEvent)!;
@@ -388,7 +507,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   type="button"
                   className="tool-btn accent"
                   data-testid="conductor-lock-btn"
-                  disabled={stage.phase === 'REVEALED' || (stage.selectedOptionIds?.length ?? 0) === 0}
+                  disabled={stage.phase === 'REVEALED' || isTimerExpired || (stage.selectedOptionIds?.length ?? 0) === 0}
                   onClick={() => onLockSelection?.()}
                 >
                   {strings.lockOptionButton} (L)

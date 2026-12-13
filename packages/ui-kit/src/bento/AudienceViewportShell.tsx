@@ -31,6 +31,7 @@ export interface AudienceViewportShellProps {
     outcome: 'CORRECT' | 'PARTIAL' | 'WRONG' | 'NO_ANSWER';
   } | null;
   timerRemainingMs?: number;
+  timerTotalDurationMs?: number;
   timerStatus?: 'IDLE' | 'RUNNING' | 'PAUSED' | 'EXPIRED';
   sponsorFooterText?: string;
   children: React.ReactNode;
@@ -45,7 +46,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
   useDevanagariNumerals = false,
   washedOutSimulatorEnabled = false,
   isPracticeMode = false,
-  organizationName = 'प्रश्नमंजुषा (PrashnaManjusha)',
+  organizationName,
   eventTitle,
   roundTitle,
   questionCounterText,
@@ -53,6 +54,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
   passedToTeamBadge,
   scoreDeltaBadge,
   timerRemainingMs,
+  timerTotalDurationMs,
   timerStatus = 'IDLE',
   sponsorFooterText,
   children,
@@ -278,24 +280,51 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
               </div>
             </div>
           ) : buzzerState && buzzerState.status === 'CLAIMED' && buzzerState.claimedTeamName ? (
-            <div data-testid="audience-buzzer-claimed-banner" style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '2vh', color: theme.accentBrandHex, fontWeight: 800 }}>
+            <div data-testid="audience-buzzer-claimed-banner" style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: '1.8vh', color: theme.accentBrandHex, fontWeight: 800 }}>
                 BUZZER CLAIMED
               </div>
-              <div style={{ fontSize: '2.8vh', fontWeight: 900, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div
+                style={{
+                  fontSize: buzzerState.claimedTeamName.length <= 22 ? '2.6vh' : buzzerState.claimedTeamName.length <= 36 ? '2.1vh' : '1.75vh',
+                  fontWeight: 900,
+                  lineHeight: 1.2,
+                  whiteSpace: 'normal',
+                  wordBreak: 'break-word',
+                }}
+              >
                 {buzzerState.claimedTeamName}
               </div>
             </div>
-          ) : activeTeamBadge ? (
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '2.2vh', color: theme.secondaryTextHex }}>
-                {passedToTeamBadge ? strings.passedToTeamLabel : strings.activeTeamLabel}
+          ) : activeTeamBadge ? (() => {
+            const fullTeamLabel = passedToTeamBadge ? `${activeTeamBadge} ➔ ${passedToTeamBadge}` : activeTeamBadge;
+            const teamFontSize =
+              fullTeamLabel.length <= 20
+                ? '2.8vh'
+                : fullTeamLabel.length <= 34
+                ? '2.2vh'
+                : fullTeamLabel.length <= 48
+                ? '1.85vh'
+                : '1.6vh';
+            return (
+              <div data-testid="audience-active-team-box" style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: '1.8vh', color: theme.secondaryTextHex, lineHeight: 1.15 }}>
+                  {passedToTeamBadge ? strings.passedToTeamLabel : strings.activeTeamLabel}
+                </div>
+                <div
+                  style={{
+                    fontSize: teamFontSize,
+                    fontWeight: 800,
+                    lineHeight: 1.2,
+                    whiteSpace: 'normal',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {fullTeamLabel}
+                </div>
               </div>
-              <div style={{ fontSize: '3vh', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {passedToTeamBadge ? `${activeTeamBadge} ➔ ${passedToTeamBadge}` : activeTeamBadge}
-              </div>
-            </div>
-          ) : (
+            );
+          })() : (
             <div style={{ fontSize: '2.8vh', fontWeight: 700, color: theme.secondaryTextHex }}>
               {strings.appName}
             </div>
@@ -334,7 +363,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           )}
         </div>
 
-        {/* Zone 3: Giant 8vh Countdown Timer (Dedicated Non-Overlapping Column) */}
+        {/* Zone 3: Giant 8vh Countdown Timer (Hidden cleanly on non-question screens like Round Summary / Podium) */}
+        {timerSeconds !== null && (
         <div
           style={{
             gridColumn: placement !== 'SIDE_RAIL' && hasPortrait ? 'auto' : 'span 3',
@@ -376,7 +406,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
                   const angle = ((i * 10 - 90) * Math.PI) / 180;
                   const cx = 70 + Math.cos(angle) * 63;
                   const cy = 70 + Math.sin(angle) * 63;
-                  const ratio = timerSeconds !== null ? Math.min(1, timerSeconds / 30) : 1;
+                  const totalSec = timerTotalDurationMs && timerTotalDurationMs > 0 ? timerTotalDurationMs / 1000 : 30;
+                  const ratio = timerSeconds !== null ? Math.max(0, Math.min(1, timerSeconds / totalSec)) : 1;
                   const lit = i / 36 < ratio;
                   const dotColor = i < 12 ? '#22c55e' : i < 26 ? '#facc15' : '#ef4444';
                   return (
@@ -434,6 +465,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* Zone 4: Former School President Portrait + Tribute (Dedicated Right Column, Zero Overlap) */}
         {placement !== 'SIDE_RAIL' && hasPortrait && (

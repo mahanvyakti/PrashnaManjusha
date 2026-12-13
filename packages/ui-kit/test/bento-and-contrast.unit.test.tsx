@@ -99,8 +99,55 @@ describe('[PHASE 3 UI-KIT] Projector-Grade Bento UI, WCAG AAA 7:1 Contrast, Deva
     expect(html).toContain('padding:5vh 5vw'); // 5% overscan safe margin
     expect(html).toContain('font-size:8vh'); // 8vh giant timer floor
     expect(html).toContain('१५s'); // 14.2s ceiled to 15 in Devanagari numerals
-    expect(html).toContain('✔ बरोबर (CORRECT)'); // Triple-redundant status badge
+    expect(html).toContain('✔ बरोबर'); // Triple-redundant status badge in pure Marathi
     expect(html).toContain('सराव मोड'); // Practice Mode watermark
+  });
+
+  it('renders graphical STAGE_SEATING and trilingual RULES_DISPLAY with strict English numeral consistency', () => {
+    const seatingHtml = renderToStaticMarkup(
+      <AudienceScreenRouter
+        language="en"
+        useDevanagariNumerals={true}
+        projection={{
+          quizId: 'Q1',
+          seq: 1,
+          screenMode: 'STAGE_SEATING',
+          isPracticeMode: false,
+          currentRoundIndex: 1,
+          currentRoundTitle: { mr: 'फेरी १', en: 'Round 1 · Match 1' },
+          leaderboard: [
+            { teamId: 'T1', rank: 1, tableBadge: 'Table 1', teamName: 'Shivneri', schoolName: 'BVM', scoreHalfPoints: 20, status: 'ACTIVE' },
+            { teamId: 'T2', rank: 2, tableBadge: 'Table 2', teamName: 'Raigad', schoolName: 'MVM', scoreHalfPoints: 10, status: 'ACTIVE' },
+          ] as any,
+        }}
+      />
+    );
+    expect(seatingHtml).toContain('data-testid="stage-seating-graphic"');
+    expect(seatingHtml).toContain('MAIN PROJECTOR SCREEN');
+    expect(seatingHtml).toContain('Table 1');
+    expect(seatingHtml).not.toContain('टेबल');
+    expect(seatingHtml).not.toContain('१०');
+
+    const rulesHtml = renderToStaticMarkup(
+      <AudienceScreenRouter
+        language="hi"
+        useDevanagariNumerals={true}
+        projection={{
+          quizId: 'Q1',
+          seq: 2,
+          screenMode: 'RULES_DISPLAY',
+          isPracticeMode: false,
+          rulesView: {
+            scope: 'ROUND',
+            title: { mr: 'फेरी १ नियम', hi: 'राउंड १ के नियम', en: 'Round 1 Rules' },
+            body: { mr: 'नियम १', hi: 'सीधे उत्तर पर 10 अंक\nपास उत्तर पर 5 अंक', en: '+10 direct\n+5 pass' },
+          },
+        }}
+      />
+    );
+    expect(rulesHtml).toContain('data-testid="screen-RULES_DISPLAY"');
+    expect(rulesHtml).toContain('राउंड १ के नियम');
+    expect(rulesHtml).toContain('सीधे उत्तर पर 10 अंक');
   });
 
   it('renders SPOILER_GUARD_HOLD and ConductorControlDispatcher private answer key without leaking to Audience', () => {

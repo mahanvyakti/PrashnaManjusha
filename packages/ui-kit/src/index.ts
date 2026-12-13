@@ -8,5 +8,6 @@ export * from './stages/QuestionStageDispatcher';
 export * from './controls/ConductorControlDispatcher';
 export * from './controls/AutoScoreEvaluator';
 export * from './screens/AudienceScreenRouter';
+export * from './screens/StageSeatingGraphic';
 export * from './audio/SoundManager';
 export * from './primitives/ModalDialog';

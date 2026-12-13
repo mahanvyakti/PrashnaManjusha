@@ -1,9 +1,19 @@
 import type { BuzzerState, LanguageCode, QuizStageBranding, StageTemplateConfig } from '@quiz/contracts';
 
+export type AudioRoutingMode = 'AUTO_PROJECTOR' | 'PROJECTOR_ONLY' | 'CONDUCTOR_ONLY';
+
+export interface StageAudioCommand {
+  id: string;
+  cueId: string;
+  issuedAtMs: number;
+}
+
 export interface PersistedLiveSnapshot {
   quizId?: string;
   seq?: number;
   activeRoundIdx?: number;
+  activeMatchId?: string;
+  rulesViewScope?: 'QUIZ' | 'ROUND' | 'MATCH';
   currentQuestionIdx: number;
   activeTeamIdx: number;
   passedToTeamIdx: number | null;
@@ -12,8 +22,14 @@ export interface PersistedLiveSnapshot {
   isSelectionLocked?: boolean;
   revealedPhase?: 'SHOWN' | 'LOCKED' | 'REVEALED';
   timerRemainingMs?: number;
+  timerTotalDurationMs?: number;
+  timerEndsAtEpochMs?: number | null;
   timerStatus?: 'IDLE' | 'RUNNING' | 'PAUSED' | 'EXPIRED';
   timerSyncedAtMs?: number;
+  audioRoutingMode?: AudioRoutingMode;
+  showDidYouKnowOnAudience?: boolean;
+  openEndedAnswerText?: string;
+  openEndedOutcome?: 'CORRECT' | 'WRONG' | 'PARTIAL' | null;
   revealedCluesCount?: number;
   revealedTiles?: number[];
   revealedGraphemes?: number[];
@@ -29,10 +45,14 @@ export interface PersistedLiveSnapshot {
   attemptLog: Array<{
     questionId: string;
     teamId: string;
+    roundId?: string;
+    matchId?: string;
+    slotId?: string;
     outcome: 'CORRECT' | 'WRONG';
     deltaHalfPoints: number;
     isPassed: boolean;
     responseSec: number;
+    submittedAnswerText?: string;
   }>;
   clientId?: string;
   actionType?: string;
@@ -58,6 +78,18 @@ export class BackendClient {
   private bc: BroadcastChannel | null = null;
   private localSeq = 0;
   private lastSeenSeqByClient = new Map<string, number>();
+  private lastAppliedSyncedAtMs = 0;
+  private lastAppliedSeq = 0;
+  private hasLiveConductorSync = false;
+  private seenAudioCmdIds = new Set<string>();
+
+  public getCurrentSeq(): number {
+    return this.localSeq;
+  }
+
+  public getLastAppliedSeq(): number {
+    return this.lastAppliedSeq;
+  }
 
   private ensureBroadcastChannel(): BroadcastChannel | null {
     if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
@@ -167,11 +199,39 @@ export class BackendClient {
     }
   }
 
+  public broadcastProjectorHeartbeat(meta?: { quizId?: string; lastSeq?: number }): void {
+    try {
+      this.ensureBroadcastChannel()?.postMessage({
+        frameType: 'PROJECTOR_HEARTBEAT',
+        clientId: this.clientId,
+        quizId: meta?.quizId,
+        lastSeq: meta?.lastSeq ?? this.lastAppliedSeq,
+        ts: Date.now(),
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  public broadcastAudioCommand(command: StageAudioCommand): void {
+    try {
+      this.ensureBroadcastChannel()?.postMessage({
+        frameType: 'AUDIO_COMMAND',
+        command,
+        clientId: this.clientId,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
   public connectLiveSync(
     onRemoteState: (state: PersistedLiveSnapshot) => void,
     onRemoteCatalog?: (catalog: AuthoringCatalogPayload) => void,
     onBuzzerUpdate?: (buzzer: BuzzerState) => void,
-    onSyncRequested?: () => void
+    onSyncRequested?: () => void,
+    onProjectorHeartbeat?: (meta?: { quizId?: string; lastSeq?: number }) => void,
+    onAudioCommand?: (command: StageAudioCommand) => void
   ): () => void {
     if (typeof window === 'undefined') {
       return () => {};
@@ -191,6 +251,15 @@ export class BackendClient {
         msg.state.clientId !== this.clientId &&
         !msg.state.reset
       ) {
+        const isHello = msg.frameType === 'HELLO_SYNC';
+        const incomingTs = typeof msg.state.timerSyncedAtMs === 'number' ? msg.state.timerSyncedAtMs : 0;
+        // Never allow a stale server HELLO_SYNC to overwrite live Conductor state!
+        if (isHello && this.hasLiveConductorSync) {
+          return;
+        }
+        if (incomingTs > 0 && this.lastAppliedSyncedAtMs > 0 && incomingTs < this.lastAppliedSyncedAtMs - 500) {
+          return;
+        }
         // Deduplicate BroadcastChannel + WebSocket echoes using monotonic (clientId, seq)
         const sender = String(msg.state.clientId || 'server');
         const incomingSeq = typeof msg.state.seq === 'number' ? msg.state.seq : 0;
@@ -200,6 +269,13 @@ export class BackendClient {
         }
         if (incomingSeq > 0) {
           this.lastSeenSeqByClient.set(sender, incomingSeq);
+          this.lastAppliedSeq = incomingSeq;
+        }
+        if (incomingTs > 0) {
+          this.lastAppliedSyncedAtMs = Math.max(this.lastAppliedSyncedAtMs, incomingTs);
+        }
+        if (!isHello) {
+          this.hasLiveConductorSync = true;
         }
         onRemoteState(msg.state as PersistedLiveSnapshot);
       } else if (
@@ -210,6 +286,18 @@ export class BackendClient {
         onRemoteCatalog?.(msg.catalog as AuthoringCatalogPayload);
       } else if (msg.frameType === 'BUZZER_UPDATE' && msg.buzzer) {
         onBuzzerUpdate?.(msg.buzzer as BuzzerState);
+      } else if (msg.frameType === 'PROJECTOR_HEARTBEAT' && msg.clientId !== this.clientId) {
+        onProjectorHeartbeat?.({ quizId: msg.quizId, lastSeq: msg.lastSeq });
+      } else if (msg.frameType === 'AUDIO_COMMAND' && msg.command && msg.clientId !== this.clientId) {
+        const cmd = msg.command as StageAudioCommand;
+        if (cmd.id && !this.seenAudioCmdIds.has(cmd.id)) {
+          this.seenAudioCmdIds.add(cmd.id);
+          if (this.seenAudioCmdIds.size > 200) {
+            const first = this.seenAudioCmdIds.values().next().value;
+            if (first) this.seenAudioCmdIds.delete(first);
+          }
+          onAudioCommand?.(cmd);
+        }
       }
     };
 

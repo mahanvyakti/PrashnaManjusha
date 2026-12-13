@@ -72,7 +72,51 @@ db.exec(`
     template_json TEXT NOT NULL,
     updated_at_iso TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS question_library (
+    id TEXT PRIMARY KEY,
+    current_version INTEGER NOT NULL DEFAULT 1,
+    source_origin TEXT NOT NULL DEFAULT 'MANUAL',
+    payload_json TEXT NOT NULL,
+    updated_at_iso TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS question_versions (
+    id TEXT PRIMARY KEY,
+    question_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    change_summary TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at_iso TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_qver_qid ON question_versions(question_id, version);
 `);
+
+// Auto-harvest existing quiz questions into Global Question Library on first boot (zero data loss)
+(() => {
+  try {
+    const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM question_library').get()?.cnt ?? 0;
+    if (existingCount === 0) {
+      const quizRows = db.prepare('SELECT quiz_json FROM quizzes').all();
+      const nowIso = new Date().toISOString();
+      const insertLib = db.prepare(
+        `INSERT OR IGNORE INTO question_library (id, current_version, source_origin, payload_json, updated_at_iso) VALUES (?, 1, 'MANUAL', ?, ?)`
+      );
+      const insertVer = db.prepare(
+        `INSERT OR IGNORE INTO question_versions (id, question_id, version, change_summary, payload_json, created_at_iso) VALUES (?, ?, 1, 'Initial import from existing quiz', ?, ?)`
+      );
+      for (const r of quizRows) {
+        const qz = JSON.parse(r.quiz_json);
+        for (const q of Array.isArray(qz.questions) ? qz.questions : []) {
+          if (!q?.id) continue;
+          const payload = JSON.stringify({ ...q, version: 1, sourceOrigin: q.sourceOrigin || 'MANUAL', updatedAtIso: nowIso });
+          insertLib.run(String(q.id), payload, nowIso);
+          insertVer.run(`${q.id}_v1`, String(q.id), payload, nowIso);
+        }
+      }
+    }
+  } catch {
+    // ignore migration errors on empty DB
+  }
+})();
 
 const DEFAULT_SESSION_ID = 'active_competition';
 const DEFAULT_CATALOG_ID = 'primary_catalog';
@@ -576,6 +620,126 @@ app.put('/api/v1/stage-templates/:id', async (req, reply) => {
 app.delete('/api/v1/stage-templates/:id', async (req) => {
   const { id } = req.params;
   db.prepare('DELETE FROM stage_templates WHERE id = ?').run(String(id));
+  return { ok: true };
+});
+
+// Global Question Library + Immutable Version History API
+app.get('/api/v1/questions', async () => {
+  const rows = db
+    .prepare('SELECT id, current_version, source_origin, payload_json, updated_at_iso FROM question_library ORDER BY updated_at_iso DESC')
+    .all();
+  const questions = rows.map((r) => {
+    const parsed = JSON.parse(r.payload_json);
+    return {
+      ...parsed,
+      id: r.id,
+      version: r.current_version,
+      sourceOrigin: r.source_origin || parsed.sourceOrigin || 'MANUAL',
+      updatedAtIso: r.updated_at_iso,
+    };
+  });
+  return { ok: true, questions };
+});
+
+app.put('/api/v1/questions/:id', async (req, reply) => {
+  const { id } = req.params;
+  const body = req.body;
+  if (!body || typeof body !== 'object') {
+    return reply.status(400).send({ ok: false, error: 'Invalid question payload' });
+  }
+  const qId = String(id);
+  const nowIso = new Date().toISOString();
+  const existing = db.prepare('SELECT current_version, payload_json, source_origin FROM question_library WHERE id = ?').get(qId);
+  const nextVersion = existing ? Number(existing.current_version) + 1 : 1;
+  const sourceOrigin = body.sourceOrigin || existing?.source_origin || 'MANUAL';
+  const changeSummary =
+    typeof body.changeSummary === 'string' && body.changeSummary.trim()
+      ? body.changeSummary.trim()
+      : existing
+      ? `Updated question (v${nextVersion})`
+      : 'Created question';
+  const cleanQuestion = { ...body };
+  delete cleanQuestion.changeSummary;
+  const persisted = {
+    ...cleanQuestion,
+    id: qId,
+    version: nextVersion,
+    sourceOrigin,
+    createdAtIso: body.createdAtIso || nowIso,
+    updatedAtIso: nowIso,
+  };
+  const payloadStr = JSON.stringify(persisted);
+  db.prepare(
+    `INSERT INTO question_library (id, current_version, source_origin, payload_json, updated_at_iso)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       current_version = excluded.current_version,
+       source_origin = excluded.source_origin,
+       payload_json = excluded.payload_json,
+       updated_at_iso = excluded.updated_at_iso`
+  ).run(qId, nextVersion, sourceOrigin, payloadStr, nowIso);
+  db.prepare(
+    `INSERT INTO question_versions (id, question_id, version, change_summary, payload_json, created_at_iso)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(`${qId}_v${nextVersion}_${Date.now()}`, qId, nextVersion, changeSummary, payloadStr, nowIso);
+  return { ok: true, question: persisted, version: nextVersion };
+});
+
+app.get('/api/v1/questions/:id/versions', async (req) => {
+  const { id } = req.params;
+  const rows = db
+    .prepare('SELECT id, question_id, version, change_summary, payload_json, created_at_iso FROM question_versions WHERE question_id = ? ORDER BY version DESC')
+    .all(String(id));
+  const versions = rows.map((r) => ({
+    id: r.id,
+    questionId: r.question_id,
+    version: r.version,
+    changeSummary: r.change_summary,
+    snapshot: JSON.parse(r.payload_json),
+    createdAtIso: r.created_at_iso,
+  }));
+  return { ok: true, versions };
+});
+
+app.post('/api/v1/questions/:id/revert/:version', async (req, reply) => {
+  const { id, version } = req.params;
+  const qId = String(id);
+  const targetVer = Number(version);
+  const verRow = db
+    .prepare('SELECT payload_json FROM question_versions WHERE question_id = ? AND version = ? ORDER BY created_at_iso DESC LIMIT 1')
+    .get(qId, targetVer);
+  if (!verRow) {
+    return reply.status(404).send({ ok: false, error: `Version v${targetVer} not found` });
+  }
+  const existing = db.prepare('SELECT current_version, source_origin FROM question_library WHERE id = ?').get(qId);
+  const nextVersion = existing ? Number(existing.current_version) + 1 : targetVer + 1;
+  const nowIso = new Date().toISOString();
+  const restored = {
+    ...JSON.parse(verRow.payload_json),
+    id: qId,
+    version: nextVersion,
+    updatedAtIso: nowIso,
+  };
+  const payloadStr = JSON.stringify(restored);
+  db.prepare(
+    `INSERT INTO question_library (id, current_version, source_origin, payload_json, updated_at_iso)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       current_version = excluded.current_version,
+       payload_json = excluded.payload_json,
+       updated_at_iso = excluded.updated_at_iso`
+  ).run(qId, nextVersion, existing?.source_origin || restored.sourceOrigin || 'MANUAL', payloadStr, nowIso);
+  db.prepare(
+    `INSERT INTO question_versions (id, question_id, version, change_summary, payload_json, created_at_iso)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(`${qId}_v${nextVersion}_${Date.now()}`, qId, nextVersion, `Reverted to v${targetVer}`, payloadStr, nowIso);
+  return { ok: true, question: restored, version: nextVersion };
+});
+
+app.delete('/api/v1/questions/:id', async (req) => {
+  const { id } = req.params;
+  db.prepare('DELETE FROM question_library WHERE id = ?').run(String(id));
+  db.prepare('DELETE FROM question_versions WHERE question_id = ?').run(String(id));
   return { ok: true };
 });
 

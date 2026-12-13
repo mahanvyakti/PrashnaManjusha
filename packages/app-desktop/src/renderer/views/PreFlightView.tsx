@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { QuestionRecord, RoundConfig, TeamRecord } from '@quiz/contracts';
 import { PreFlightValidator } from '../../main/PreFlightValidator';
+import { validateQuizMatchIntegrity } from '../../domain/MatchStructureEngine';
 
 export interface PreFlightViewProps {
   teams: TeamRecord[];
@@ -92,6 +93,7 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
   });
 
   const missingKeysCount = questions.filter((q) => !q.secretPayload?.officialAnswerDisplay).length;
+  const matchIntegrityErrors = validateQuizMatchIntegrity({ rounds, fixtureSlots: [] }).filter((w) => w.severity === 'ERROR');
 
   const diagnostics: DiagnosticItem[] = [
     {
@@ -109,6 +111,17 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
       detail: `${rounds.length} rounds loaded with ${questions.length} trilingual questions`,
       metric: `${questions.length} Qs`,
       pass: questions.length > 0 && rounds.length > 0,
+    },
+    {
+      id: 25,
+      category: 'Quiz Data',
+      label: 'Match-Level Team Partition & Question Integrity',
+      detail:
+        matchIntegrityErrors.length === 0
+          ? 'All round matches have strictly disjoint teams and valid question assignments'
+          : matchIntegrityErrors[0].message,
+      metric: matchIntegrityErrors.length === 0 ? 'Disjoint ✓' : `${matchIntegrityErrors.length} err`,
+      pass: matchIntegrityErrors.length === 0,
     },
     {
       id: 3,

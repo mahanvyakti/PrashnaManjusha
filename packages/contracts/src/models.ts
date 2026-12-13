@@ -239,6 +239,22 @@ export interface SchoolRecord {
   aliases?: string[];
 }
 
+export interface TeamPocContact {
+  id: string;
+  name: string;
+  role?: string;
+  mobile: string;
+  email?: string;
+}
+
+export interface QuizFixtureSlot {
+  slotId: string;
+  slotCode: string; // 'A', 'B', 'C'...
+  slotLabel: string; // 'Team A'
+  mappedTeamId?: string;
+  tableBadge?: string;
+}
+
 export interface TeamRecord {
   id: string;
   quizId?: string;
@@ -255,6 +271,8 @@ export interface TeamRecord {
   contactTeacher?: string;
   contactPhone?: string;
   contactEmail?: string;
+  pocs?: TeamPocContact[];
+  fixtureSlotCode?: string;
   registrationNumber?: string;
   buzzerNumber?: number;
   colorHex?: string;
@@ -307,11 +325,53 @@ export interface QuestionRecord {
     wordAnswerText?: string;
     officialAnswerDisplay?: LocalizedText;
     hostNotes?: LocalizedText;
+    hostClue?: LocalizedText;
+    didYouKnow?: LocalizedText;
   };
   usageCount?: number;
   archived?: boolean;
+  version?: number;
+  sourceOrigin?: 'MANUAL' | 'EXCEL_CSV' | 'QUIZ_IMPORT';
   createdAtIso?: string;
   updatedAtIso?: string;
+}
+
+export interface QuestionVersionEntry {
+  id: string;
+  questionId: string;
+  version: number;
+  changeSummary: string;
+  snapshot: QuestionRecord;
+  createdAtIso: string;
+}
+
+export interface MatchSeedSource {
+  fromRoundId: string;
+  fromMatchId: string;
+  rank: number; // 1 = 1st place in source match, 2 = 2nd place...
+  label: string; // e.g. "R1 Match 1 · #1"
+}
+
+export interface MatchConfig {
+  id: string;
+  index: number; // 1-based within its Round
+  title: string; // e.g. "Match 1" or "Main Match"
+  status: 'PENDING' | 'LIVE' | 'COMPLETED';
+  participantSlotIds: string[]; // Strictly SLOT_A..SLOT_Z (empty until seeded in R2+)
+  seatMapBySlot?: Record<string, number>; // 1-based physical Stage Table (Table 1..K) scoped to THIS Match!
+  seedSources?: MatchSeedSource[]; // Explicit upstream winner references for R2+
+  questionIds: string[]; // Explicitly owned questions for THIS match
+  scoresBySlot: Record<string, number>; // Half-points isolated to THIS match
+  advancingSlotIds?: string[]; // Frozen winners when status === 'COMPLETED'
+  resolvedTieSlotIds?: string[];
+  rules?: LocalizedText; // Optional match-specific rules (mr / hi / en)
+}
+
+export interface RoundAdvancementRule {
+  mode: 'TOP_X_PER_MATCH' | 'TOP_X_OVERALL' | 'FINAL_WINNERS';
+  advanceCount: number;
+  scoreCarryOver?: 'RESET_PER_ROUND' | 'CARRY_OVER';
+  groupingMode?: 'SNAKE_SEED' | 'CROSS_MATCH' | 'SEQUENTIAL';
 }
 
 export interface RoundConfig {
@@ -327,6 +387,9 @@ export interface RoundConfig {
   buzzerWrongPenaltyHalfPoints?: number;
   allowRebuzzOnWrong?: boolean;
   questionIds: string[];
+  matches?: MatchConfig[];
+  advancementRule?: RoundAdvancementRule;
+  rules?: LocalizedText; // Round-specific rules & regulations (mr / hi / en)
   scoringRule?: {
     directCorrectHalfPoints: number;
     directWrongHalfPoints: number;
@@ -425,6 +488,8 @@ export type ScreenMode =
   | 'WELCOME'
   | 'TEAM_DRAW'
   | 'ROUND_SEATING_ORDER'
+  | 'STAGE_SEATING'
+  | 'RULES_DISPLAY'
   | 'ROUND_INTRO'
   | 'WAGER_COLLECTION'
   | 'QUESTION_STAGE'
@@ -458,6 +523,10 @@ export interface PublicQuestionStageView {
   matchingRight?: Array<{ id: string; text: LocalizedText }>;
   mediaAssetId?: string;
   wordGraphemeSlots?: Array<{ index: number; grapheme?: string; isSpace: boolean; isRevealed: boolean }>;
+  showDidYouKnow?: boolean;
+  revealedDidYouKnow?: LocalizedText;
+  submittedTeamAnswerText?: string;
+  submittedTeamOutcome?: 'CORRECT' | 'WRONG' | 'PARTIAL';
 }
 
 export interface PublicTeamBadge {

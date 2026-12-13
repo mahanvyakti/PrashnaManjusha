@@ -19,6 +19,8 @@ export type AudienceScreenMode =
   | 'WELCOME'
   | 'TEAM_DRAW'
   | 'ROUND_SEATING_ORDER'
+  | 'STAGE_SEATING'
+  | 'RULES_DISPLAY'
   | 'ROUND_INTRO'
   | 'WAGER_COLLECTION'
   | 'QUESTION_STAGE'
@@ -64,7 +66,13 @@ export interface PublicAudienceProjection {
   totalQuestionsInRound?: number;
   timerStatus?: TimerStatus;
   timerRemainingMs?: number;
+  timerTotalDurationMs?: number;
   seatingOrderTeams?: PublicTeamBadge[];
+  rulesView?: {
+    scope: 'QUIZ' | 'ROUND' | 'MATCH';
+    title: LocalizedText;
+    body: LocalizedText;
+  };
   questionStage?: any;
   activeQuestionStage?: {
     quizQuestionId: string;
@@ -155,6 +163,8 @@ export interface PrivateConductorProjection {
   questionStage?: any;
   privateCorrectAnswerDisplay?: LocalizedText;
   privateHostNotes?: LocalizedText;
+  privateHostClue?: LocalizedText;
+  privateDidYouKnow?: LocalizedText;
   legalActions?: string[];
   currentQuestionPrivateInfo?: {
     quizQuestionId: string;

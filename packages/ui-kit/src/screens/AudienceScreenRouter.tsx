@@ -2,6 +2,7 @@ import React from 'react';
 import type { LanguageCode, PublicAudienceProjection } from '@quiz/contracts';
 import { AudienceViewportShell } from '../bento/AudienceViewportShell';
 import { QuestionStageDispatcher } from '../stages/QuestionStageDispatcher';
+import { StageSeatingGraphic } from './StageSeatingGraphic';
 import {
   formatNumerals,
   formatScoreHalfPoints,
@@ -37,8 +38,15 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
   sponsorFooterText,
 }) => {
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
+  const effectiveDevanagari = language === 'en' ? false : useDevanagariNumerals;
   const theme =
     themeMode === 'HIGH_CONTRAST_LIGHT' ? HIGH_CONTRAST_LIGHT_THEME : HIGH_CONTRAST_DARK_THEME;
+
+  const formatTableBadgeLocalized = (raw?: string, fallbackNum = 1): string => {
+    const match = String(raw || '').match(/(\d+|[०-९]+)/);
+    const numStr = match ? match[1] : String(fallbackNum);
+    return `${strings.tableLabel} ${formatNumerals(numStr, effectiveDevanagari)}`;
+  };
 
   const getLeaderboardEntries = (): any[] => {
     if (!projection.leaderboard) return [];
@@ -48,8 +56,10 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
 
   const findTeamLabel = (teamId?: string): string | undefined => {
     if (!teamId) return undefined;
-    const found = getLeaderboardEntries().find((t: any) => t.teamId === teamId);
-    return found ? `${found.tableBadge} • ${found.teamName}` : teamId;
+    const entries = getLeaderboardEntries();
+    const idx = entries.findIndex((t: any) => t.teamId === teamId);
+    const found = idx >= 0 ? entries[idx] : undefined;
+    return found ? `${formatTableBadgeLocalized(found.tableBadge, idx + 1)} • ${found.teamName}` : teamId;
   };
 
   const activeTeamBadge = findTeamLabel(projection.questionStage?.activeTeamId);
@@ -63,8 +73,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
     projection.currentQuestionIndex && projection.totalQuestionsInRound
       ? `${strings.questionLabel} ${formatNumerals(
           projection.currentQuestionIndex,
-          useDevanagariNumerals
-        )}/${formatNumerals(projection.totalQuestionsInRound, useDevanagariNumerals)}`
+          effectiveDevanagari
+        )}/${formatNumerals(projection.totalQuestionsInRound, effectiveDevanagari)}`
       : undefined;
 
   const renderLeaderboardGrid = (titleText: string) => (
@@ -85,7 +95,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
           gap: '1.6vh 2vw',
         }}
       >
-        {getLeaderboardEntries().map((row: any) => (
+        {getLeaderboardEntries().map((row: any, rowIdx: number) => (
           <div
             key={row.teamId}
             data-testid={`leaderboard-row-${row.teamId}`}
@@ -101,7 +111,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
           >
             <div>
               <div style={{ fontSize: '3.2vh', fontWeight: 900 }}>
-                #{formatNumerals(row.rank, useDevanagariNumerals)} • {row.tableBadge}:{' '}
+                #{formatNumerals(row.rank, effectiveDevanagari)} • {formatTableBadgeLocalized(row.tableBadge, rowIdx + 1)}:{' '}
                 {row.teamName}
               </div>
               <div style={{ fontSize: '2.2vh', color: theme.secondaryTextHex }}>
@@ -116,7 +126,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
                 color: theme.accentBrandHex,
               }}
             >
-              {formatScoreHalfPoints(row.scoreHalfPoints, useDevanagariNumerals)}
+              {formatScoreHalfPoints(row.scoreHalfPoints, effectiveDevanagari)}
             </div>
           </div>
         ))}
@@ -153,11 +163,121 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
 
       case 'TEAM_DRAW':
       case 'ROUND_SEATING_ORDER':
-        return renderLeaderboardGrid(
-          projection.screenMode === 'TEAM_DRAW'
-            ? 'Team Draw & Stage Seating Assignment'
-            : 'Stage Seating Order'
+      case 'STAGE_SEATING': {
+        const entries = getLeaderboardEntries();
+        const seatingTeams = entries.map((row: any, idx: number) => {
+          const m = String(row.tableBadge || '').match(/(\d+)/);
+          const tableNumber = m ? Number(m[1]) : idx + 1;
+          return {
+            teamId: row.teamId,
+            tableNumber,
+            teamName: row.teamName,
+            schoolName: row.schoolName,
+            scoreHalfPoints: row.scoreHalfPoints,
+            isActiveTurn: row.teamId === projection.questionStage?.activeTeamId,
+          };
+        });
+        return (
+          <div
+            data-testid={`screen-${projection.screenMode}`}
+            style={{ gridColumn: 'span 12', display: 'flex', flexDirection: 'column', gap: '1.4vh' }}
+          >
+            <h1 style={{ fontSize: '4vh', fontWeight: 900, margin: 0, textAlign: 'center' }}>
+              {projection.screenMode === 'TEAM_DRAW' ? strings.teamDrawTitle : strings.stageSeatingTitle}
+            </h1>
+            <StageSeatingGraphic
+              teams={seatingTeams}
+              roundAndMatchTitle={roundTitleResolved}
+              language={language}
+              useDevanagariNumerals={effectiveDevanagari}
+              accentHex={projection.stageTemplate?.accentHex || theme.accentBrandHex}
+              surfaceHex={projection.stageTemplate?.surfaceHex || theme.cardSurfaceHex}
+              borderHex={projection.stageTemplate?.borderHex || theme.cardBorderHex}
+              textHex={projection.stageTemplate?.textHex || theme.primaryTextHex}
+              mutedTextHex={projection.stageTemplate?.mutedTextHex || theme.secondaryTextHex}
+            />
+          </div>
         );
+      }
+
+      case 'RULES_DISPLAY': {
+        const rv = projection.rulesView;
+        const scopeTitle = rv
+          ? resolveLocalizedText(rv.title, language).primary
+          : strings.rulesTitle;
+        const rawBody = rv ? resolveLocalizedText(rv.body, language).primary : '';
+        const lines = rawBody
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^\s*[\d०-९]+[.)]\s*/, '').replace(/^\s*[-•*]\s*/, '').trim())
+          .filter(Boolean);
+        return (
+          <div
+            data-testid="screen-RULES_DISPLAY"
+            style={{
+              gridColumn: 'span 12',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2vh',
+              padding: '2vh 2.5vw',
+              borderRadius: '1.8vh',
+              backgroundColor: projection.stageTemplate?.surfaceHex || theme.cardSurfaceHex,
+              border: `2.5px solid ${projection.stageTemplate?.accentHex || theme.accentBrandHex}`,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1.5px solid ${theme.cardBorderHex}`, paddingBottom: '1.2vh' }}>
+              <h1 style={{ fontSize: '4.4vh', fontWeight: 900, margin: 0, color: projection.stageTemplate?.accentHex || theme.accentBrandHex }}>
+                {scopeTitle || strings.rulesTitle}
+              </h1>
+              {roundTitleResolved && (
+                <span style={{ fontSize: '2.2vh', fontWeight: 700, color: theme.secondaryTextHex }}>
+                  {roundTitleResolved}
+                </span>
+              )}
+            </div>
+            {lines.length === 0 ? (
+              <div style={{ fontSize: '3vh', color: theme.secondaryTextHex, textAlign: 'center', padding: '5vh 0' }}>
+                {strings.noRulesConfiguredLabel}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.4vh' }}>
+                {lines.slice(0, 8).map((line, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '1.4vw',
+                      padding: '1.4vh 1.6vw',
+                      borderRadius: '1.2vh',
+                      backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                      border: `1px solid ${theme.cardBorderHex}`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        minWidth: '4.2vh',
+                        height: '4.2vh',
+                        borderRadius: '50%',
+                        backgroundColor: projection.stageTemplate?.accentHex || theme.accentBrandHex,
+                        color: '#11141c',
+                        fontWeight: 900,
+                        fontSize: '2.3vh',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {formatNumerals(idx + 1, effectiveDevanagari)}
+                    </span>
+                    <span style={{ fontSize: '2.7vh', fontWeight: 600, lineHeight: 1.4 }}>{line}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
 
       case 'ROUND_INTRO':
         return (
@@ -179,7 +299,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
             <div style={{ fontSize: '3.2vh', color: theme.accentBrandHex, fontWeight: 800 }}>
               {strings.roundLabel}{' '}
               {projection.currentRoundIndex
-                ? formatNumerals(projection.currentRoundIndex, useDevanagariNumerals)
+                ? formatNumerals(projection.currentRoundIndex, effectiveDevanagari)
                 : ''}
             </div>
             <h1 style={{ fontSize: '6vh', fontWeight: 900, marginTop: '1vh' }}>
@@ -210,9 +330,11 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
           <QuestionStageDispatcher
             stage={projection.questionStage}
             stageTemplate={projection.stageTemplate}
+            timerRemainingMs={projection.timerRemainingMs}
+            timerTotalDurationMs={projection.timerTotalDurationMs}
             language={language}
             secondaryLanguage={secondaryLanguage}
-            useDevanagariNumerals={useDevanagariNumerals}
+            useDevanagariNumerals={effectiveDevanagari}
             themeMode={themeMode}
           />
         ) : (
@@ -335,25 +457,29 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
     }
   };
 
+  const showTimerOnScreen =
+    projection.screenMode === 'QUESTION_STAGE' || projection.screenMode === 'WAGER_COLLECTION';
+
   return (
     <AudienceViewportShell
       themeMode={themeMode}
       stageTemplate={projection.stageTemplate}
       stageBranding={projection.stageBranding}
-      buzzerState={projection.buzzerState}
+      buzzerState={showTimerOnScreen ? projection.buzzerState : undefined}
       language={language}
-      useDevanagariNumerals={useDevanagariNumerals}
+      useDevanagariNumerals={effectiveDevanagari}
       washedOutSimulatorEnabled={washedOutSimulatorEnabled}
       isPracticeMode={projection.isPracticeMode}
       organizationName={organizationName}
       eventTitle={eventTitle}
       roundTitle={roundTitleResolved}
-      questionCounterText={questionCounterText}
-      activeTeamBadge={activeTeamBadge}
-      passedToTeamBadge={passedToTeamBadge}
-      scoreDeltaBadge={projection.lastScoreEvent}
-      timerRemainingMs={projection.timerRemainingMs}
-      timerStatus={projection.timerStatus}
+      questionCounterText={showTimerOnScreen ? questionCounterText : undefined}
+      activeTeamBadge={showTimerOnScreen ? activeTeamBadge : undefined}
+      passedToTeamBadge={showTimerOnScreen ? passedToTeamBadge : undefined}
+      scoreDeltaBadge={showTimerOnScreen ? projection.lastScoreEvent : undefined}
+      timerRemainingMs={showTimerOnScreen ? projection.timerRemainingMs : undefined}
+      timerTotalDurationMs={showTimerOnScreen ? projection.timerTotalDurationMs : undefined}
+      timerStatus={showTimerOnScreen ? projection.timerStatus : 'IDLE'}
       sponsorFooterText={sponsorFooterText}
     >
       {renderScreenContent()}

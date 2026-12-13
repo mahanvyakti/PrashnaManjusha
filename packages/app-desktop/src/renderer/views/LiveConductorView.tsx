@@ -3,6 +3,7 @@ import type {
   BuzzerState,
   ConductorLayoutMode,
   LanguageCode,
+  MatchConfig,
   PrivateConductorProjection,
   PublicAudienceProjection,
   QuestionRecord,
@@ -14,20 +15,27 @@ import type {
 import {
   AudienceScreenRouter,
   ConductorControlDispatcher,
+  ModalDialog,
   ProjectorStageScaler,
+  StageSeatingGraphic,
   formatNumerals,
   formatScoreHalfPoints,
   getQuestionTypeMeta,
   type AutoEvalResult,
 } from '@quiz/ui-kit';
+import { RiskConfirmDialog, type RiskConfirmSpec } from '../components/RiskConfirmDialog';
 
 export interface AttemptRecord {
   questionId: string;
   teamId: string;
+  roundId?: string;
+  matchId?: string;
+  slotId?: string;
   outcome: 'CORRECT' | 'WRONG';
   deltaHalfPoints: number;
   isPassed: boolean;
   responseSec: number;
+  submittedAnswerText?: string;
 }
 
 export interface LiveConductorViewProps {
@@ -90,6 +98,23 @@ export interface LiveConductorViewProps {
   soundCueToggles?: Record<string, boolean>;
   onToggleSoundCue?: (cueId: string, enabled: boolean) => void;
   onTestSoundCue?: (cueId: string) => void;
+  audioRoutingMode?: 'AUTO_PROJECTOR' | 'PROJECTOR_ONLY' | 'CONDUCTOR_ONLY';
+  onChangeAudioRoutingMode?: (mode: 'AUTO_PROJECTOR' | 'PROJECTOR_ONLY' | 'CONDUCTOR_ONLY') => void;
+  projectorPeerAlive?: boolean;
+  openEndedAnswerText?: string;
+  onChangeOpenEndedAnswerText?: (val: string) => void;
+  showDidYouKnowOnAudience?: boolean;
+  onToggleShowDidYouKnowOnAudience?: () => void;
+  activeMatch?: MatchConfig;
+  matchTieNotice?: string | null;
+  slotIdByTeamId?: Record<string, string>;
+  onSelectMatch?: (matchId: string) => void;
+  onCompleteMatch?: () => void;
+  onAdvanceRoundWinners?: () => void;
+  onShuffleMatchTables?: () => void;
+  onAssignMatchSeat?: (slotId: string, tableNum: number) => void;
+  rulesViewScope?: 'QUIZ' | 'ROUND' | 'MATCH';
+  onChangeRulesViewScope?: (scope: 'QUIZ' | 'ROUND' | 'MATCH') => void;
 }
 
 export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
@@ -152,11 +177,31 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
   soundCueToggles = {},
   onToggleSoundCue,
   onTestSoundCue,
+  audioRoutingMode = 'AUTO_PROJECTOR',
+  onChangeAudioRoutingMode,
+  projectorPeerAlive = false,
+  openEndedAnswerText = '',
+  onChangeOpenEndedAnswerText,
+  showDidYouKnowOnAudience = false,
+  onToggleShowDidYouKnowOnAudience,
+  activeMatch,
+  matchTieNotice,
+  slotIdByTeamId = {},
+  onSelectMatch,
+  onCompleteMatch,
+  onAdvanceRoundWinners,
+  onShuffleMatchTables,
+  onAssignMatchSeat,
+  rulesViewScope = 'ROUND',
+  onChangeRulesViewScope,
 }) => {
   const [showRoundsDeck, setShowRoundsDeck] = useState(false);
   const [showMirrorColumn, setShowMirrorColumn] = useState(conductorLayout !== 'SIMPLIFIED');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSoundDrawer, setShowSoundDrawer] = useState(false);
+  const [showTableDrawModal, setShowTableDrawModal] = useState(false);
+  const [tableModalView, setTableModalView] = useState<'GRAPHIC' | 'LIST'>('GRAPHIC');
+  const [confirmSpec, setConfirmSpec] = useState<RiskConfirmSpec | null>(null);
 
   React.useEffect(() => {
     if (conductorLayout === 'SIMPLIFIED') {
@@ -176,6 +221,17 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
   const totalInRound = Math.max(1, roundQuestionIndices.length);
   const isLastInRound = posInRound >= totalInRound - 1;
   const isFinalRound = activeRoundIdx >= rounds.length - 1;
+  const roundMatches = activeRound?.matches || [];
+  const hasMultipleMatches = roundMatches.length > 1;
+  const isLastMatchInRound =
+    !hasMultipleMatches || roundMatches[roundMatches.length - 1]?.id === activeMatch?.id;
+  const allMatchesInRoundCompleted =
+    roundMatches.length > 0 && roundMatches.every((m) => m.status === 'COMPLETED');
+  const canShowFinalPodium =
+    quizStatus === 'COMPLETED' ||
+    (isFinalRound &&
+      isLastMatchInRound &&
+      (activeMatch?.status === 'COMPLETED' || (isLastInRound && revealedPhase === 'REVEALED')));
   const roundTimerMs = (activeQuestion?.timerDurationSeconds ?? activeRound?.timerDurationSeconds ?? 30) * 1000;
   const timerPct = Math.max(0, Math.min(100, Math.round((timerRemainingMs / Math.max(1000, roundTimerMs)) * 100)));
   const isCritical = timerRemainingMs <= 5000 && timerStatus === 'RUNNING';
@@ -191,12 +247,230 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
 
   const holdModes: Array<{ id: ScreenMode; label: string }> = [
     { id: 'WELCOME', label: 'Welcome' },
+    { id: 'RULES_DISPLAY', label: 'Rules' },
+    { id: 'STAGE_SEATING', label: 'Stage Seating' },
     { id: 'TEAM_DRAW', label: 'Team Draw' },
     { id: 'SPOILER_GUARD_HOLD', label: 'Spoiler Guard' },
     { id: 'PAUSED', label: 'Paused' },
   ];
 
   const isLockedByStatus = Boolean(quizStatus && quizStatus !== 'LIVE');
+
+  // Count how many questions in the active match are already scored vs remaining
+  const matchScoredCount = roundQuestionIndices.filter((qIdx) => {
+    const q = questions[qIdx];
+    return q ? attemptLog.some((a) => a.questionId === q.id) : false;
+  }).length;
+  const matchRemainingCount = Math.max(0, roundQuestionIndices.length - matchScoredCount);
+  const isCurrentMatchInProgress =
+    !isLockedByStatus &&
+    (activeMatch?.status === 'LIVE' ||
+      timerStatus === 'RUNNING' ||
+      revealedPhase === 'LOCKED' ||
+      (matchScoredCount > 0 && matchRemainingCount > 0));
+
+  const isCurrentQuestionUnanswered =
+    !isLockedByStatus &&
+    Boolean(activeQuestion) &&
+    revealedPhase !== 'REVEALED' &&
+    !attemptLog.some((a) => a.questionId === activeQuestion.id);
+
+  const requestJumpToQuestion = (targetIdx: number, targetLabel: string) => {
+    if (targetIdx === currentQuestionIdx) return;
+    if (isCurrentQuestionUnanswered) {
+      setConfirmSpec({
+        severity: 'warn',
+        title: `Leave Question Q${posInRound + 1} Unanswered?`,
+        message: `Question Q${posInRound + 1} has not been revealed or scored yet. Moving to ${targetLabel} now will leave Q${posInRound + 1} unscored.`,
+        consequences: [
+          timerStatus === 'RUNNING'
+            ? `The running timer (${Math.ceil(timerRemainingMs / 1000)}s left) will be stopped.`
+            : 'Any currently selected or locked option will be cleared.',
+          `The Audience Projector will immediately switch to ${targetLabel}.`,
+        ],
+        confirmLabel: `Skip Q${posInRound + 1} & Go to ${targetLabel}`,
+        safeAlternative:
+          timerStatus === 'RUNNING'
+            ? { label: `Pause Timer & Stay on Q${posInRound + 1}`, onClick: () => onToggleTimer() }
+            : undefined,
+        onConfirm: () => onJumpToQuestion(targetIdx),
+      });
+      return;
+    }
+    onJumpToQuestion(targetIdx);
+  };
+
+  // Guarded Risky-Action Wrappers (never allow accidental mid-match jumps or destructive clicks!)
+  const requestSwitchMatch = (targetMatch: MatchConfig) => {
+    if (!onSelectMatch || targetMatch.id === activeMatch?.id) return;
+    if (isCurrentMatchInProgress) {
+      setConfirmSpec({
+        severity: 'warn',
+        title: `Switch from ${activeMatch?.title || 'Current Match'} to ${targetMatch.title}?`,
+        message: `${activeMatch?.title || 'The current match'} is currently in progress (${matchScoredCount}/${roundQuestionIndices.length} questions scored). Switching matches will immediately change the live teams and questions on the Audience Projector.`,
+        consequences: [
+          timerStatus === 'RUNNING'
+            ? `The running timer (${Math.ceil(timerRemainingMs / 1000)}s left) will stop.`
+            : 'The current question on stage will be replaced.',
+          matchRemainingCount > 0
+            ? `${matchRemainingCount} question(s) in ${activeMatch?.title || 'this match'} are still unanswered.`
+            : 'All scores recorded so far remain safely preserved.',
+          `${targetMatch.title} will load with its own Stage Tables (Table 1..${targetMatch.participantSlotIds.length || 4}).`,
+        ],
+        confirmLabel: `Switch to ${targetMatch.title}`,
+        safeAlternative: {
+          label: 'Show Match Summary First',
+          onClick: () => onChangeScreenMode('ROUND_SUMMARY'),
+        },
+        onConfirm: () => onSelectMatch(targetMatch.id),
+      });
+      return;
+    }
+    onSelectMatch(targetMatch.id);
+  };
+
+  const requestSwitchRound = (rIdx: number) => {
+    if (rIdx === activeRoundIdx) return;
+    const targetR = rounds[rIdx];
+    if (isCurrentMatchInProgress) {
+      setConfirmSpec({
+        severity: 'warn',
+        title: `Switch to Round ${targetR?.index ?? rIdx + 1}?`,
+        message: `Round ${activeRound?.index ?? 1} (${activeMatch?.title || 'Main Match'}) is currently in progress with ${matchRemainingCount} unanswered question(s).`,
+        consequences: [
+          'The Audience Projector will immediately jump to the selected round.',
+          'Any running timer or unlocked selection on the current question will be reset.',
+        ],
+        confirmLabel: `Switch to Round ${targetR?.index ?? rIdx + 1}`,
+        safeAlternative: {
+          label: 'Show Round Summary & Stay',
+          onClick: () => onChangeScreenMode('ROUND_SUMMARY'),
+        },
+        onConfirm: () => onSelectRound(rIdx),
+      });
+      return;
+    }
+    onSelectRound(rIdx);
+  };
+
+  const requestCompleteMatch = () => {
+    if (!onCompleteMatch || !activeMatch) return;
+    if (matchRemainingCount > 0) {
+      setConfirmSpec({
+        severity: 'warn',
+        title: `Finish ${activeMatch.title} Early?`,
+        message: `${matchRemainingCount} of ${roundQuestionIndices.length} question(s) in ${activeMatch.title} have not been scored yet. Completing the match now will lock the Top ${activeRound?.advancementRule?.advanceCount ?? 2} advancing teams based on current scores.`,
+        consequences: [
+          `${activeMatch.title} will be marked COMPLETED and advancing winners will be locked.`,
+          'The Audience Projector will switch to the Round/Match Summary screen.',
+        ],
+        confirmLabel: `Complete ${activeMatch.title} Now`,
+        safeAlternative: {
+          label: 'Show Match Summary Without Locking',
+          onClick: () => onChangeScreenMode('ROUND_SUMMARY'),
+        },
+        onConfirm: () => onCompleteMatch(),
+      });
+      return;
+    }
+    onCompleteMatch();
+  };
+
+  const requestAdvanceRoundWinners = () => {
+    if (!onAdvanceRoundWinners || !activeRound) return;
+    setConfirmSpec({
+      severity: 'warn',
+      title: `Seed Round ${activeRound.index} Winners into Round ${activeRound.index + 1}?`,
+      message: `All ${roundMatches.length} matches in Round ${activeRound.index} are complete. Confirming will seed the advancing teams into Round ${activeRound.index + 1} matches and assign fresh Stage Tables (Table 1..K).`,
+      consequences: [
+        `Round ${activeRound.index + 1} matches will be populated with Round ${activeRound.index}'s winners.`,
+        `The Audience Projector will transition to Round ${activeRound.index + 1} Intro.`,
+      ],
+      confirmLabel: `Seed Winners & Start Round ${activeRound.index + 1}`,
+      onConfirm: () => onAdvanceRoundWinners(),
+    });
+  };
+
+  const requestResetTimer = () => {
+    if (timerStatus === 'RUNNING' || timerRemainingMs < roundTimerMs) {
+      setConfirmSpec({
+        severity: 'warn',
+        title: 'Reset Question Timer?',
+        message: `The timer currently has ${Math.ceil(timerRemainingMs / 1000)}s remaining. Resetting will restore the full ${Math.round(roundTimerMs / 1000)}s countdown.`,
+        consequences: ['The audience countdown ring and clock audio will immediately reset to full duration.'],
+        confirmLabel: 'Reset Timer to Full',
+        safeAlternative:
+          timerStatus === 'RUNNING'
+            ? { label: 'Pause Timer Instead', onClick: () => onToggleTimer() }
+            : undefined,
+        onConfirm: () => onResetTimer(),
+      });
+      return;
+    }
+    onResetTimer();
+  };
+
+  const requestUndoScore = () => {
+    setConfirmSpec({
+      severity: 'danger',
+      title: 'Undo Last Scored Outcome?',
+      message: 'This will reverse the most recent score transaction, remove the attempt from the audit log, and briefly display the Spoiler Guard on the Audience Projector.',
+      consequences: [
+        lastScoreTransaction
+          ? `Reverts ${lastScoreTransaction.deltaHalfPoints >= 0 ? '+' : ''}${lastScoreTransaction.deltaHalfPoints / 2} pts from ${lastScoreTransaction.teamLabel}.`
+          : 'Reverts the current question back to unrevealed state.',
+        'Audience Projector will show Spoiler Guard for 2.5 seconds.',
+      ],
+      confirmLabel: 'Undo Score & Re-Open Question',
+      onConfirm: () => onUndo(),
+    });
+  };
+
+  const requestMarkQuizCompleted = () => {
+    if (!onMarkQuizCompleted) return;
+    setConfirmSpec({
+      severity: 'danger',
+      title: 'Mark Entire Quiz as Completed?',
+      message: 'Marking the quiz COMPLETED locks all scores, rounds, matches, and questions as read-only so final results and certificates are protected.',
+      consequences: [
+        'Live scoring, timer, and builder edits will be locked.',
+        'Final Podium, Certificates, and Historical Analytics remain available (and you can reopen later if needed).',
+      ],
+      confirmLabel: 'Mark Quiz Completed',
+      onConfirm: () => onMarkQuizCompleted(),
+    });
+  };
+
+  const requestReopenQuiz = () => {
+    if (!onChangeQuizStatus) return;
+    setConfirmSpec({
+      severity: 'warn',
+      title: 'Reopen Completed Quiz for Live Editing?',
+      message: 'This quiz was finalized as COMPLETED. Reopening it will allow live scores and attempts to be modified again.',
+      consequences: ['Finalized audit standings may change if new scores are recorded.'],
+      confirmLabel: 'Reopen Quiz as Live',
+      onConfirm: () => onChangeQuizStatus('LIVE'),
+    });
+  };
+
+  const requestShuffleTables = () => {
+    if (!onShuffleMatchTables) return;
+    if (activeMatch?.status === 'LIVE' || matchScoredCount > 0) {
+      setConfirmSpec({
+        severity: 'warn',
+        title: `Re-Draw Stage Tables for ${activeMatch?.title || 'Active Match'}?`,
+        message: 'This match is already underway. Shuffling stage tables will change Table 1..K seat assignments for the teams on stage.',
+        consequences: [
+          'Team scores are NOT lost, but podium table numbers (Table 1..K) will be reassigned.',
+          'The turn order on stage will follow the new Table 1..K order.',
+        ],
+        confirmLabel: 'Shuffle Stage Tables',
+        onConfirm: () => onShuffleMatchTables(),
+      });
+      return;
+    }
+    onShuffleMatchTables();
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
@@ -255,7 +529,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   View Analytics
                 </button>
                 {onChangeQuizStatus && (
-                  <button type="button" className="tool-btn" onClick={() => onChangeQuizStatus('LIVE')}>
+                  <button type="button" className="tool-btn" onClick={requestReopenQuiz}>
                     Reopen Quiz
                   </button>
                 )}
@@ -321,6 +595,17 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                 {showSoundDrawer ? '▾ Sounds' : '▸ Sounds'}
               </button>
             )}
+            {onShuffleMatchTables && (
+              <button
+                type="button"
+                className="tool-btn"
+                style={{ padding: '3px 8px' }}
+                onClick={() => setShowTableDrawModal(true)}
+                title="Draw or assign physical Stage Tables (Table 1..K) for this match"
+              >
+                🪑 Tables (1–{teams.length})
+              </button>
+            )}
             <button
               type="button"
               className="tool-btn"
@@ -373,6 +658,30 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                 </div>
               );
             })}
+            {onChangeAudioRoutingMode && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingTop: '6px', borderTop: '1px solid var(--color-rule)', width: '100%' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-muted)' }}>Stage Audio Output:</span>
+                <select
+                  className="form-select"
+                  style={{ height: '26px', fontSize: '0.72rem', width: 'auto', minWidth: '175px' }}
+                  value={audioRoutingMode}
+                  onChange={(e) => onChangeAudioRoutingMode(e.target.value as any)}
+                >
+                  <option value="AUTO_PROJECTOR">Auto (Projector Tab Priority)</option>
+                  <option value="PROJECTOR_ONLY">Projector Tab Only</option>
+                  <option value="CONDUCTOR_ONLY">Conductor Tab Only</option>
+                </select>
+                <span className={`status-pill ${projectorPeerAlive ? 'ok' : 'warn'}`} style={{ fontSize: '0.68rem' }}>
+                  {audioRoutingMode === 'CONDUCTOR_ONLY'
+                    ? 'Active: Conductor'
+                    : projectorPeerAlive
+                    ? 'Active: Projector Tab (Synced)'
+                    : audioRoutingMode === 'PROJECTOR_ONLY'
+                    ? 'Waiting for Projector Tab'
+                    : 'Active: Conductor (Fallback)'}
+                </span>
+              </div>
+            )}
             {onTestSoundCue && (
               <button
                 type="button"
@@ -400,7 +709,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                     key={r.id}
                     type="button"
                     className={`tool-btn ${isCurrentR ? 'accent' : isDone ? 'success' : ''}`}
-                    onClick={() => onSelectRound(rIdx)}
+                    onClick={() => requestSwitchRound(rIdx)}
                   >
                     R{r.index}: {r.title.en?.split(':')[1]?.trim() || r.title.mr || `Round ${r.index}`}
                     {r.isEliminationRound ? ' · Elim' : ''}
@@ -424,7 +733,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   <button
                     key={q.id}
                     type="button"
-                    onClick={() => onJumpToQuestion(globalIdx)}
+                    onClick={() => requestJumpToQuestion(globalIdx, `Q${localPos + 1}`)}
                     title={`Round ${activeRound?.index ?? 1} Q${localPos + 1}: ${getQuestionTypeMeta(q.typeId).label}`}
                     style={{
                       minWidth: '32px',
@@ -469,8 +778,26 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
         )}
       </div>
 
-      {/* End-of-Round or Competition Complete Banner */}
-      {isLastInRound && revealedPhase === 'REVEALED' && (
+      {/* Tie Warning Banner (if Match cutoff has tied teams) */}
+      {matchTieNotice && (
+        <div
+          role="alert"
+          className="panel-card"
+          style={{
+            padding: '10px 14px',
+            borderColor: 'var(--color-warn)',
+            backgroundColor: 'var(--color-warn-soft)',
+            color: 'var(--color-warn)',
+            fontSize: 'var(--text-sm)',
+            fontWeight: 600,
+          }}
+        >
+          ⚠ {matchTieNotice}
+        </div>
+      )}
+
+      {/* End-of-Match / End-of-Round / Competition Complete Banner */}
+      {((isLastInRound && revealedPhase === 'REVEALED') || (hasMultipleMatches && allMatchesInRoundCompleted && !isFinalRound)) && (
         <div
           role="status"
           className="panel-card"
@@ -486,18 +813,35 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
         >
           <div>
             <div style={{ fontWeight: 700, fontSize: 'var(--text-md)', color: 'var(--color-ok)' }}>
-              {isFinalRound
-                ? 'Competition Complete — All Rounds Finished!'
+              {hasMultipleMatches && !allMatchesInRoundCompleted && activeMatch?.status !== 'COMPLETED'
+                ? `${activeMatch?.title || 'Match'} Questions Finished — Ready to Lock Winners`
+                : hasMultipleMatches && allMatchesInRoundCompleted && !isFinalRound
+                ? `All ${roundMatches.length} Matches in Round ${activeRound?.index ?? 1} Completed!`
+                : isFinalRound && isLastMatchInRound
+                ? 'Competition Complete — All Rounds & Matches Finished!'
                 : `Round ${activeRound?.index ?? 1} Complete — Ready for Round ${(activeRound?.index ?? 1) + 1}`}
             </div>
             <div className="panel-subtext">
-              {isFinalRound
+              {hasMultipleMatches && !allMatchesInRoundCompleted && activeMatch?.status !== 'COMPLETED'
+                ? `Complete ${activeMatch?.title} to lock the top ${activeRound?.advancementRule?.advanceCount ?? 2} advancing teams, then switch to the next pending match.`
+                : hasMultipleMatches && allMatchesInRoundCompleted && !isFinalRound
+                ? `Seed all advancing winners directly into Round ${(activeRound?.index ?? 1) + 1} matches.`
+                : isFinalRound && isLastMatchInRound
                 ? 'Present the Final Podium on the projector, generate certificates, or review final analytics.'
                 : 'Show the Round Summary or Elimination screen to the audience, then advance to the next round.'}
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {!isFinalRound ? (
+            {hasMultipleMatches && activeMatch && activeMatch.status !== 'COMPLETED' && onCompleteMatch && (
+              <button type="button" className="tool-btn accent" onClick={requestCompleteMatch}>
+                ✓ Complete {activeMatch.title} &amp; Lock Top {activeRound?.advancementRule?.advanceCount ?? 2}
+              </button>
+            )}
+            {hasMultipleMatches && allMatchesInRoundCompleted && !isFinalRound && onAdvanceRoundWinners ? (
+              <button type="button" className="tool-btn accent" onClick={requestAdvanceRoundWinners}>
+                Seed Winners ➔ Start Round {(activeRound?.index ?? 1) + 1}
+              </button>
+            ) : !isFinalRound && !hasMultipleMatches ? (
               <>
                 <button type="button" className="tool-btn" onClick={() => onChangeScreenMode('ROUND_SUMMARY')}>
                   Show Round Summary
@@ -511,7 +855,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   Start Round {(activeRound?.index ?? 1) + 1} →
                 </button>
               </>
-            ) : (
+            ) : isFinalRound && isLastMatchInRound ? (
               <>
                 <button type="button" className="tool-btn accent" onClick={onLaunchFinalPodium}>
                   Launch Final Podium
@@ -521,7 +865,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                     type="button"
                     className={`tool-btn ${quizStatus === 'COMPLETED' ? 'success' : ''}`}
                     disabled={quizStatus === 'COMPLETED'}
-                    onClick={onMarkQuizCompleted}
+                    onClick={requestMarkQuizCompleted}
                   >
                     {quizStatus === 'COMPLETED' ? '✓ Marked Completed' : 'Mark Quiz Completed'}
                   </button>
@@ -533,6 +877,10 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   Final Analytics
                 </button>
               </>
+            ) : (
+              <button type="button" className="tool-btn" onClick={() => onChangeScreenMode('ROUND_SUMMARY')}>
+                Show Match Summary
+              </button>
             )}
           </div>
         </div>
@@ -574,6 +922,18 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && navigator.clipboard) {
+                      navigator.clipboard.writeText(`${window.location.origin}/#BUZZER`).catch(() => {});
+                    }
+                  }}
+                  title="Copy LAN Team Buzzer URL for participant tablets/phones"
+                >
+                  Copy LAN Buzzer Link
+                </button>
                 {buzzerState.status === 'CLAIMED' && onClearBuzzer && (
                   <button type="button" className="tool-btn" disabled={isLockedByStatus} onClick={onClearBuzzer}>
                     Clear Buzz (No Penalty)
@@ -585,6 +945,47 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   </button>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* First-Class Round Match Selector (Conductor chooses which Match runs & sees live status) */}
+          {hasMultipleMatches && onSelectMatch && (
+            <div
+              data-testid="conductor-heat-selector"
+              className="quiet-well"
+              style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', padding: '7px 12px', fontSize: 'var(--text-xs)' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 700, color: 'var(--color-accent)' }}>
+                  Round {activeRound?.index ?? 1} Matches:
+                </span>
+                {roundMatches.map((m) => {
+                  const isSel = activeMatch?.id === m.id;
+                  const statusIcon = m.status === 'COMPLETED' ? '✓ ' : m.status === 'LIVE' ? '● ' : '';
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`tool-btn ${isSel ? 'accent' : m.status === 'COMPLETED' ? 'success' : ''}`}
+                      style={{ padding: '2px 9px', fontSize: '0.72rem' }}
+                      onClick={() => requestSwitchMatch(m)}
+                    >
+                      {statusIcon}{m.title} ({m.participantSlotIds.length}T · {m.questionIds.length}Q)
+                    </button>
+                  );
+                })}
+              </div>
+              {activeMatch && activeMatch.status !== 'COMPLETED' && onCompleteMatch && !isLockedByStatus && (
+                <button
+                  type="button"
+                  className="tool-btn"
+                  style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                  onClick={requestCompleteMatch}
+                  title="Mark this match completed and lock advancing winners"
+                >
+                  ✓ Finish {activeMatch.title}
+                </button>
+              )}
             </div>
           )}
 
@@ -619,8 +1020,17 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                       {formatScoreHalfPoints(teamScores[t.id] ?? 0, useDevanagariNumerals)} pts
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', gap: '4px' }}>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-start', gap: '6px' }}>
+                    <span
+                      style={{
+                        fontSize: t.teamName.length > 26 ? '0.75rem' : 'var(--text-sm)',
+                        fontWeight: 600,
+                        lineHeight: 1.25,
+                        textAlign: 'left',
+                        whiteSpace: 'normal',
+                        wordBreak: 'break-word',
+                      }}
+                    >
                       {t.teamName}
                     </span>
                     {isLockedOut && <span className="status-pill bad">Out</span>}
@@ -642,7 +1052,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   type="button"
                   className="tool-btn"
                   disabled={posInRound <= 0}
-                  onClick={() => onJumpToQuestion(roundQuestionIndices[posInRound - 1])}
+                  onClick={() => requestJumpToQuestion(roundQuestionIndices[posInRound - 1], `Q${posInRound}`)}
                 >
                   Prev
                 </button>
@@ -662,7 +1072,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   type="button"
                   className="tool-btn"
                   disabled={posInRound >= totalInRound - 1}
-                  onClick={() => onJumpToQuestion(roundQuestionIndices[posInRound + 1])}
+                  onClick={() => requestJumpToQuestion(roundQuestionIndices[posInRound + 1], `Q${posInRound + 2}`)}
                 >
                   Next
                 </button>
@@ -680,7 +1090,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                 >
                   {timerStatus === 'RUNNING' ? 'Pause' : 'Start'}
                 </button>
-                <button type="button" className="tool-btn" disabled={isLockedByStatus} onClick={onResetTimer}>
+                <button type="button" className="tool-btn" disabled={isLockedByStatus} onClick={requestResetTimer}>
                   Reset
                 </button>
               </div>
@@ -723,8 +1133,13 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
               language={language}
               useDevanagariNumerals={useDevanagariNumerals}
               isAutoEvaluated={isAutoEvaluated}
+              isTimerExpired={timerStatus === 'EXPIRED'}
               autoEvalPreview={autoEvalPreview}
               scoreTransaction={lastScoreTransaction}
+              openEndedAnswerText={openEndedAnswerText}
+              onChangeOpenEndedAnswerText={onChangeOpenEndedAnswerText}
+              showDidYouKnowOnAudience={showDidYouKnowOnAudience}
+              onToggleShowDidYouKnowOnAudience={onToggleShowDidYouKnowOnAudience}
               onSelectOption={onSelectOption}
               onLockSelection={onLockSelection}
               onRevealAndAutoScore={onRevealAndAutoScore}
@@ -735,7 +1150,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
               onRevealGrapheme={onRevealGrapheme}
               onRecordWager={onRecordWager}
               onRapidFireAttempt={onRapidFireAttempt}
-              onUndoLastAction={onUndo}
+              onUndoLastAction={requestUndoScore}
             />
           </fieldset>
         </div>
@@ -772,16 +1187,28 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div className="mode-grid">
-                {stageModes.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`tool-btn ${screenMode === m.id ? 'accent' : ''}`}
-                    onClick={() => onChangeScreenMode(m.id)}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+                {stageModes.map((m) => {
+                  const isPodiumBlocked = m.id === 'FINAL_PODIUM' && !canShowFinalPodium;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={isPodiumBlocked}
+                      title={
+                        isPodiumBlocked
+                          ? 'Final Podium unlocks only after the final round/stage completes (use Summary or Leaderboard for earlier rounds)'
+                          : undefined
+                      }
+                      className={`tool-btn ${screenMode === m.id ? 'accent' : ''}`}
+                      style={isPodiumBlocked ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+                      onClick={() => {
+                        if (!isPodiumBlocked) onChangeScreenMode(m.id);
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
               </div>
               <div style={{ borderTop: '1px solid var(--color-rule)', paddingTop: '8px' }} className="mode-grid">
                 {holdModes.map((m) => (
@@ -795,6 +1222,32 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                   </button>
                 ))}
               </div>
+              {screenMode === 'RULES_DISPLAY' && onChangeRulesViewScope && (
+                <div
+                  className="quiet-well"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '6px 8px', flexWrap: 'wrap' }}
+                >
+                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--color-muted)' }}>Rules Scope:</span>
+                  <div className="segmented-group">
+                    {(
+                      [
+                        { id: 'QUIZ' as const, label: 'Quiz' },
+                        { id: 'ROUND' as const, label: 'Round' },
+                        { id: 'MATCH' as const, label: 'Match' },
+                      ]
+                    ).map((sc) => (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        className={`segmented-btn ${rulesViewScope === sc.id ? 'active' : ''}`}
+                        onClick={() => onChangeRulesViewScope(sc.id)}
+                      >
+                        {sc.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -842,6 +1295,114 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
         </div>
         )}
       </div>
+      {/* Match-Scoped Physical Stage Table Draw Modal (Graphical Venue View + List & Swap) */}
+      <ModalDialog
+        isOpen={showTableDrawModal}
+        onClose={() => setShowTableDrawModal(false)}
+        title={`Stage Table Seating — Round ${activeRound?.index ?? 1} · ${activeMatch?.title || 'Main Match'}`}
+        maxWidth="740px"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <div className="segmented-group">
+              <button
+                type="button"
+                className={`segmented-btn ${tableModalView === 'GRAPHIC' ? 'active' : ''}`}
+                onClick={() => setTableModalView('GRAPHIC')}
+              >
+                🏛 Graphical Venue Layout
+              </button>
+              <button
+                type="button"
+                className={`segmented-btn ${tableModalView === 'LIST' ? 'active' : ''}`}
+                onClick={() => setTableModalView('LIST')}
+              >
+                🪑 Swap Tables (1–{teams.length})
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="tool-btn accent"
+                disabled={isLockedByStatus || !onShuffleMatchTables}
+                onClick={requestShuffleTables}
+              >
+                🎲 Random Draw
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => {
+                  onChangeScreenMode('STAGE_SEATING');
+                  setShowTableDrawModal(false);
+                }}
+              >
+                📺 Project Stage Seating
+              </button>
+            </div>
+          </div>
+
+          {tableModalView === 'GRAPHIC' ? (
+            <StageSeatingGraphic
+              compact={true}
+              language={language}
+              useDevanagariNumerals={useDevanagariNumerals}
+              roundAndMatchTitle={`Round ${activeRound?.index ?? 1} · ${activeMatch?.title || 'Main Match'}`}
+              teams={teams.map((t, idx) => ({
+                teamId: t.id,
+                tableNumber: t.seatingOrder ?? idx + 1,
+                teamName: t.teamName,
+                schoolName: t.schoolName,
+                scoreHalfPoints: teamScores[t.id] ?? 0,
+                isActiveTurn: idx === activeTeamIdx,
+                memberCount: t.members?.length || 2,
+              }))}
+            />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {teams.map((t, idx) => {
+                const slotId = slotIdByTeamId[t.id] || (t.fixtureSlotCode ? `SLOT_${t.fixtureSlotCode}` : t.id);
+                const currentTableNum = t.seatingOrder ?? idx + 1;
+                return (
+                  <div
+                    key={t.id}
+                    className="quiet-well"
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <span className="status-pill ok" style={{ fontWeight: 700, flexShrink: 0 }}>
+                        Table {currentTableNum}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>{t.teamName}</div>
+                        <div className="panel-subtext" style={{ fontSize: '0.72rem' }}>{t.schoolName}</div>
+                      </div>
+                    </div>
+                    {onAssignMatchSeat && (
+                      <select
+                        className="form-select"
+                        disabled={isLockedByStatus}
+                        style={{ width: 'auto', minWidth: '108px', height: '30px', fontSize: '0.75rem' }}
+                        aria-label={`Assign stage table for ${t.teamName}`}
+                        value={currentTableNum}
+                        onChange={(e) => onAssignMatchSeat(slotId, Number(e.target.value))}
+                      >
+                        {teams.map((_, nIdx) => (
+                          <option key={nIdx + 1} value={nIdx + 1}>
+                            Table {nIdx + 1}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </ModalDialog>
+
+      <RiskConfirmDialog spec={confirmSpec} onClose={() => setConfirmSpec(null)} />
     </div>
   );
 };

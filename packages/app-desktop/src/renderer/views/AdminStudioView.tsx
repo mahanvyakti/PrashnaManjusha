@@ -3,6 +3,7 @@ import {
   type QuestionRecord,
   type QuestionTypeId,
   type RoundConfig,
+  type TeamPocContact,
   type TeamRecord,
 } from '@quiz/contracts';
 import { QUESTION_TYPE_META_LIST, ModalDialog, getQuestionTypeMeta } from '@quiz/ui-kit';
@@ -144,6 +145,9 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
   const [schoolName, setSchoolName] = useState('');
   const [tableBadge, setTableBadge] = useState(`Table ${teams.length + 1}`);
   const [membersCsv, setMembersCsv] = useState('');
+  const [teamPocs, setTeamPocs] = useState<TeamPocContact[]>([
+    { id: 'POC_INIT', name: '', role: 'Teacher-in-Charge', mobile: '' },
+  ]);
   const [autoEnrollOnCreate, setAutoEnrollOnCreate] = useState(true);
   const [alsoSyncToMaster, setAlsoSyncToMaster] = useState(false);
   const [directorySearch, setDirectorySearch] = useState('');
@@ -331,6 +335,7 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
     setSchoolName('');
     setTableBadge(`Table ${enrolledTeams.length + 1}`);
     setMembersCsv('');
+    setTeamPocs([{ id: `POC_${Date.now()}`, name: '', role: 'Teacher-in-Charge', mobile: '' }]);
     setAlsoSyncToMaster(false);
   };
 
@@ -347,6 +352,15 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
       .filter(Boolean)
       .map((fullName, idx) => ({ id: `M_${Date.now()}_${idx}`, fullName, isCaptain: idx === 0 }));
 
+    const cleanPocs = teamPocs
+      .map((p, idx) => ({
+        id: p.id || `POC_${Date.now()}_${idx}`,
+        name: p.name.trim(),
+        role: p.role?.trim() || 'Coordinator',
+        mobile: p.mobile.trim(),
+      }))
+      .filter((p) => p.name || p.mobile);
+
     const record: TeamRecord = {
       id: editingTeamId ?? `TEAM_${Date.now()}`,
       teamName: teamName.trim(),
@@ -354,6 +368,9 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
       tableBadge: badge,
       checkedIn: true,
       seatingOrder: enrolledTeams.length + 1,
+      contactTeacher: cleanPocs[0]?.name || undefined,
+      contactPhone: cleanPocs[0]?.mobile || undefined,
+      pocs: cleanPocs,
       members: members.length > 0 ? members : [{ id: `M_${Date.now()}`, fullName: 'Team Captain', isCaptain: true }],
     };
 
@@ -1056,6 +1073,64 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
                   <input className="form-input" value={membersCsv} onChange={(e) => setMembersCsv(e.target.value)} placeholder="Aarav Deshmukh, Diya Kulkarni" />
                 </label>
 
+                {/* Multiple POC Contacts (Teacher-in-Charge / Coordinator + Mobile Numbers) */}
+                <div className="quiet-well" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span className="form-label">POC Contacts (Teacher / Coordinator Name &amp; Mobile)</span>
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                      onClick={() =>
+                        setTeamPocs((prev) => [
+                          ...prev,
+                          { id: `POC_${Date.now()}_${prev.length}`, name: '', role: 'Alternate POC', mobile: '' },
+                        ])
+                      }
+                    >
+                      + Add POC
+                    </button>
+                  </div>
+                  {teamPocs.map((poc, idx) => (
+                    <div key={poc.id} style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1.1fr auto', gap: '6px', alignItems: 'center' }}>
+                      <input
+                        className="form-input"
+                        placeholder="POC Full Name"
+                        value={poc.name}
+                        onChange={(e) =>
+                          setTeamPocs((prev) => prev.map((p, i) => (i === idx ? { ...p, name: e.target.value } : p)))
+                        }
+                      />
+                      <input
+                        className="form-input"
+                        placeholder="Role (e.g. Teacher)"
+                        value={poc.role || ''}
+                        onChange={(e) =>
+                          setTeamPocs((prev) => prev.map((p, i) => (i === idx ? { ...p, role: e.target.value } : p)))
+                        }
+                      />
+                      <input
+                        className="form-input"
+                        placeholder="Mobile (10 digits)"
+                        value={poc.mobile}
+                        onChange={(e) =>
+                          setTeamPocs((prev) => prev.map((p, i) => (i === idx ? { ...p, mobile: e.target.value } : p)))
+                        }
+                      />
+                      {teamPocs.length > 1 && (
+                        <button
+                          type="button"
+                          className="tool-btn danger"
+                          style={{ padding: '4px 8px' }}
+                          onClick={() => setTeamPocs((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
                 {!editingTeamId && (
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)', cursor: 'pointer' }}>
                     <input
@@ -1153,6 +1228,14 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
                                 <div className="panel-subtext">
                                   {mt.schoolName} · {mt.members?.length ?? 1} members · In {quizCount} quiz(zes)
                                 </div>
+                                {(mt.pocs && mt.pocs.length > 0) || mt.contactTeacher ? (
+                                  <div className="panel-subtext" style={{ fontSize: '0.7rem', color: 'var(--color-cool)' }}>
+                                    POC:{' '}
+                                    {mt.pocs && mt.pocs.length > 0
+                                      ? mt.pocs.map((p) => `${p.name}${p.mobile ? ` (${p.mobile})` : ''}`).join(' · ')
+                                      : `${mt.contactTeacher || ''}${mt.contactPhone ? ` (${mt.contactPhone})` : ''}`}
+                                  </div>
+                                ) : null}
                               </div>
                               <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
                                 {isEnrolled ? (
@@ -1193,6 +1276,13 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
                                     setSchoolName(mt.schoolName);
                                     setTableBadge(mt.tableBadge ?? '');
                                     setMembersCsv((mt.members ?? []).map((m) => m.fullName).join(', '));
+                                setTeamPocs(
+                                  mt.pocs && mt.pocs.length > 0
+                                    ? mt.pocs
+                                    : mt.contactTeacher || mt.contactPhone
+                                    ? [{ id: `POC_${mt.id}`, name: mt.contactTeacher || '', role: 'Teacher-in-Charge', mobile: mt.contactPhone || '' }]
+                                    : [{ id: `POC_${Date.now()}`, name: '', role: 'Teacher-in-Charge', mobile: '' }]
+                                );
                                   }}
                                 >
                                   Edit
@@ -1317,6 +1407,13 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
                                     setSchoolName(t.schoolName);
                                     setTableBadge(t.tableBadge ?? '');
                                     setMembersCsv((t.members ?? []).map((m) => m.fullName).join(', '));
+                                  setTeamPocs(
+                                    t.pocs && t.pocs.length > 0
+                                      ? t.pocs
+                                      : t.contactTeacher || t.contactPhone
+                                      ? [{ id: `POC_${t.id}`, name: t.contactTeacher || '', role: 'Teacher-in-Charge', mobile: t.contactPhone || '' }]
+                                      : [{ id: `POC_${Date.now()}`, name: '', role: 'Teacher-in-Charge', mobile: '' }]
+                                  );
                                     setAlsoSyncToMaster(false);
                                   }}
                                 >

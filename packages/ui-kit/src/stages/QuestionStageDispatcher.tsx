@@ -14,6 +14,8 @@ import {
 export interface QuestionStageDispatcherProps {
   stage: PublicQuestionStageView;
   stageTemplate?: StageTemplateConfig;
+  timerRemainingMs?: number;
+  timerTotalDurationMs?: number;
   language?: LanguageCode;
   secondaryLanguage?: LanguageCode;
   useDevanagariNumerals?: boolean;
@@ -23,6 +25,8 @@ export interface QuestionStageDispatcherProps {
 export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = ({
   stage,
   stageTemplate,
+  timerRemainingMs,
+  timerTotalDurationMs,
   language = 'mr',
   secondaryLanguage,
   useDevanagariNumerals = false,
@@ -237,9 +241,9 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                 >
                   {opt.displayKey}
                 </span>
-                <span style={{ fontSize: compact ? '2.2vh' : '3.2vh', fontWeight: 700, lineHeight: 1.3 }}>
+                <span style={{ fontSize: adaptivePrimaryVh, fontWeight: 700, lineHeight: 1.3 }}>
                   {optText.primary}
-                  {optText.secondary ? ` / ${optText.secondary}` : ''}
+                  {showSecondary ? ` / ${optText.secondary}` : ''}
                 </span>
               </div>
 
@@ -344,23 +348,94 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
               </div>
             )}
             {stage.options && stage.options.length > 0 && renderOptionsGrid()}
-            {stage.phase === 'REVEALED' && stage.revealedAnswerDisplay && (
-              <div
-                data-testid="revealed-official-answer"
-                style={{
-                  marginTop: '2vh',
-                  backgroundColor: theme.correctTileBgHex,
-                  border: `4px solid ${theme.correctTileBorderHex}`,
-                  color: theme.correctTileTextHex,
-                  padding: '2vh 2vw',
-                  borderRadius: '1.4vh',
-                  fontSize: '3.6vh',
-                  fontWeight: 900,
-                }}
-              >
-                {strings.statusCorrect}:{' '}
-                {resolveLocalizedText(stage.revealedAnswerDisplay, language, secondaryLanguage).primary}
-              </div>
+            {stage.phase === 'REVEALED' && (stage.revealedAnswerDisplay || stage.submittedTeamAnswerText) && (
+              stage.submittedTeamAnswerText || stage.submittedTeamOutcome ? (
+                <div
+                  data-testid="revealed-open-ended-comparison"
+                  style={{
+                    marginTop: '2vh',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '2vw',
+                  }}
+                >
+                  {/* Team's Answer Box (Green if Correct, Red if Wrong) */}
+                  <div
+                    data-testid="revealed-team-answer-box"
+                    data-outcome={stage.submittedTeamOutcome || 'WRONG'}
+                    style={{
+                      backgroundColor:
+                        stage.submittedTeamOutcome === 'CORRECT' || stage.submittedTeamOutcome === 'PARTIAL'
+                          ? theme.correctTileBgHex
+                          : theme.wrongTileBgHex,
+                      border: `4px solid ${
+                        stage.submittedTeamOutcome === 'CORRECT' || stage.submittedTeamOutcome === 'PARTIAL'
+                          ? theme.correctTileBorderHex
+                          : theme.wrongTileBorderHex
+                      }`,
+                      color:
+                        stage.submittedTeamOutcome === 'CORRECT' || stage.submittedTeamOutcome === 'PARTIAL'
+                          ? theme.correctTileTextHex
+                          : theme.wrongTileTextHex,
+                      padding: '2vh 2vw',
+                      borderRadius: '1.4vh',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.8vh',
+                    }}
+                  >
+                    <div style={{ fontSize: '2.1vh', fontWeight: 800, opacity: 0.9, textTransform: 'uppercase' }}>
+                      {language === 'mr' ? 'संघाचे उत्तर' : language === 'hi' ? 'टीम का उत्तर' : "Team's Answer"}{' '}
+                      ({stage.submittedTeamOutcome === 'CORRECT' || stage.submittedTeamOutcome === 'PARTIAL' ? '✓' : '✗'})
+                    </div>
+                    <div style={{ fontSize: '3.4vh', fontWeight: 900, lineHeight: 1.25, wordBreak: 'break-word' }}>
+                      {stage.submittedTeamAnswerText?.trim() ||
+                        (language === 'mr' ? 'उत्तर नोंदवले नाही' : language === 'hi' ? 'उत्तर दर्ज नहीं' : 'No spoken answer recorded')}
+                    </div>
+                  </div>
+
+                  {/* Official Correct Answer Box (Always Green) */}
+                  <div
+                    data-testid="revealed-official-answer"
+                    style={{
+                      backgroundColor: theme.correctTileBgHex,
+                      border: `4px solid ${theme.correctTileBorderHex}`,
+                      color: theme.correctTileTextHex,
+                      padding: '2vh 2vw',
+                      borderRadius: '1.4vh',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.8vh',
+                    }}
+                  >
+                    <div style={{ fontSize: '2.1vh', fontWeight: 800, opacity: 0.9, textTransform: 'uppercase' }}>
+                      {strings.statusCorrect} ✓
+                    </div>
+                    <div style={{ fontSize: '3.4vh', fontWeight: 900, lineHeight: 1.25, wordBreak: 'break-word' }}>
+                      {stage.revealedAnswerDisplay
+                        ? resolveLocalizedText(stage.revealedAnswerDisplay, language, secondaryLanguage).primary
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  data-testid="revealed-official-answer"
+                  style={{
+                    marginTop: '2vh',
+                    backgroundColor: theme.correctTileBgHex,
+                    border: `4px solid ${theme.correctTileBorderHex}`,
+                    color: theme.correctTileTextHex,
+                    padding: '2vh 2vw',
+                    borderRadius: '1.4vh',
+                    fontSize: '3.6vh',
+                    fontWeight: 900,
+                  }}
+                >
+                  {strings.statusCorrect}:{' '}
+                  {resolveLocalizedText(stage.revealedAnswerDisplay, language, secondaryLanguage).primary}
+                </div>
+              )
             )}
           </div>
         );
@@ -677,47 +752,76 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
       {/* Question Stem Bento Tile (KBC Double-Rimmed Pointed Hexagon OR Standard Bento Tile) */}
       {isKbcHex ? (
         <div style={{ gridColumn: 'span 12', display: 'flex', flexDirection: 'column', gap: '0.8vh' }}>
-          {/* KBC Horizontal Green-Gold-Red LED Progress Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.55vw', paddingInline: '6vw' }}>
-            {Array.from({ length: 14 }).map((_, i) => (
-              <span
-                key={`l-${i}`}
-                style={{
-                  width: '1.1vh',
-                  height: '1.1vh',
-                  borderRadius: '999px',
-                  backgroundColor: i < 4 ? '#22c55e' : i < 10 ? '#facc15' : '#ef4444',
-                  opacity: 0.85,
-                }}
-              />
-            ))}
-            <span
-              style={{
-                padding: '0.2vh 1.4vw',
-                borderRadius: '999px',
-                border: `2px solid ${theme.cardBorderHex}`,
-                backgroundColor: theme.cardSurfaceHex,
-                color: theme.accentBrandHex,
-                fontSize: '1.8vh',
-                fontWeight: 800,
-                letterSpacing: '0.06em',
-              }}
-            >
-              PRASHNA
-            </span>
-            {Array.from({ length: 14 }).map((_, i) => (
-              <span
-                key={`r-${i}`}
-                style={{
-                  width: '1.1vh',
-                  height: '1.1vh',
-                  borderRadius: '999px',
-                  backgroundColor: i < 4 ? '#ef4444' : i < 10 ? '#facc15' : '#22c55e',
-                  opacity: 0.85,
-                }}
-              />
-            ))}
-          </div>
+          {/* KBC Horizontal Green-Gold-Red LED Progress Bar (Dynamically depletes with timer) */}
+          {(() => {
+            const totalDots = 14;
+            const totalMs = timerTotalDurationMs && timerTotalDurationMs > 0 ? timerTotalDurationMs : 30000;
+            const remMs = typeof timerRemainingMs === 'number' ? Math.max(0, timerRemainingMs) : totalMs;
+            const timerRatio = Math.max(0, Math.min(1, remMs / totalMs));
+            const litCount = remMs <= 0 ? 0 : Math.ceil(timerRatio * totalDots);
+            return (
+              <div
+                data-testid="kbc-horizontal-led-bar"
+                data-lit-dots={litCount}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.55vw', paddingInline: '6vw' }}
+              >
+                {Array.from({ length: totalDots }).map((_, i) => {
+                  // Deplete from outer left (green, i=0) inward toward center (red, i=13)
+                  const isLit = i >= totalDots - litCount;
+                  const dotColor = i < 4 ? '#22c55e' : i < 10 ? '#facc15' : '#ef4444';
+                  return (
+                    <span
+                      key={`l-${i}`}
+                      data-led-lit={isLit ? 'true' : 'false'}
+                      style={{
+                        width: '1.1vh',
+                        height: '1.1vh',
+                        borderRadius: '999px',
+                        backgroundColor: isLit ? dotColor : 'rgba(255,255,255,0.14)',
+                        boxShadow: isLit ? `0 0 6px ${dotColor}` : 'none',
+                        opacity: isLit ? 0.95 : 0.35,
+                        transition: 'background-color 180ms ease, opacity 180ms ease',
+                      }}
+                    />
+                  );
+                })}
+                <span
+                  style={{
+                    padding: '0.2vh 1.4vw',
+                    borderRadius: '999px',
+                    border: `2px solid ${theme.cardBorderHex}`,
+                    backgroundColor: theme.cardSurfaceHex,
+                    color: theme.accentBrandHex,
+                    fontSize: '1.8vh',
+                    fontWeight: 800,
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  PRASHNA
+                </span>
+                {Array.from({ length: totalDots }).map((_, i) => {
+                  // Mirror symmetrically: deplete from outer right (green, i=13) inward toward center (red, i=0)
+                  const isLit = i < litCount;
+                  const dotColor = i < 4 ? '#ef4444' : i < 10 ? '#facc15' : '#22c55e';
+                  return (
+                    <span
+                      key={`r-${i}`}
+                      data-led-lit={isLit ? 'true' : 'false'}
+                      style={{
+                        width: '1.1vh',
+                        height: '1.1vh',
+                        borderRadius: '999px',
+                        backgroundColor: isLit ? dotColor : 'rgba(255,255,255,0.14)',
+                        boxShadow: isLit ? `0 0 6px ${dotColor}` : 'none',
+                        opacity: isLit ? 0.95 : 0.35,
+                        transition: 'background-color 180ms ease, opacity 180ms ease',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            );
+          })()}
 
           <section
             data-testid="question-stem-tile"
@@ -783,6 +887,44 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
 
       {/* Type-Specific Interactive Stage */}
       {renderTypeSpecificStage(stage.typeId)}
+
+      {/* Optional Post-Reveal "Did You Know?" Knowledge Strip (Strictly gated on phase === 'REVEALED' && showDidYouKnow) */}
+      {stage.phase === 'REVEALED' && stage.showDidYouKnow && stage.revealedDidYouKnow && (() => {
+        const factResolved = resolveLocalizedText(stage.revealedDidYouKnow, language, secondaryLanguage);
+        if (!factResolved.primary) return null;
+        return (
+          <div
+            data-testid="audience-did-you-know-banner"
+            style={{
+              gridColumn: 'span 12',
+              backgroundColor: theme.cardSurfaceHex,
+              border: `2px solid ${theme.accentBrandHex}`,
+              borderRadius: '1.4vh',
+              padding: '1.4vh 2vw',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '1.2vw',
+            }}
+          >
+            <span
+              style={{
+                backgroundColor: theme.accentBrandHex,
+                color: '#111827',
+                fontWeight: 900,
+                fontSize: '2vh',
+                padding: '0.4vh 1vw',
+                borderRadius: '999px',
+                flexShrink: 0,
+              }}
+            >
+              {language === 'mr' ? 'अधिक माहिती' : language === 'hi' ? 'क्या आप जानते हैं?' : 'DID YOU KNOW?'}
+            </span>
+            <div style={{ fontSize: factResolved.primary.length > 110 ? '2.2vh' : '2.7vh', fontWeight: 700, lineHeight: 1.35, color: theme.primaryTextHex }}>
+              {factResolved.primary}
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 };
