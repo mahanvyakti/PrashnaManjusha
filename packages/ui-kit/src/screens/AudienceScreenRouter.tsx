@@ -209,6 +209,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
         return projection.questionStage ? (
           <QuestionStageDispatcher
             stage={projection.questionStage}
+            stageTemplate={projection.stageTemplate}
             language={language}
             secondaryLanguage={secondaryLanguage}
             useDevanagariNumerals={useDevanagariNumerals}
@@ -337,6 +338,9 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
   return (
     <AudienceViewportShell
       themeMode={themeMode}
+      stageTemplate={projection.stageTemplate}
+      stageBranding={projection.stageBranding}
+      buzzerState={projection.buzzerState}
       language={language}
       useDevanagariNumerals={useDevanagariNumerals}
       washedOutSimulatorEnabled={washedOutSimulatorEnabled}

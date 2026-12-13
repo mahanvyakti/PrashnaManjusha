@@ -1,4 +1,5 @@
 export * from './bento/ContrastValidator';
+export * from './bento/StageTemplates';
 export * from './bento/AudienceViewportShell';
 export * from './bento/ProjectorStageScaler';
 export * from './i18n/translations';

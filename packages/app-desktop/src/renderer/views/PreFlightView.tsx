@@ -36,6 +36,49 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
   const [lastScanTime, setLastScanTime] = useState<string>(() => new Date().toLocaleTimeString());
   const [scanDurationMs, setScanDurationMs] = useState<number>(42);
   const [audioTested, setAudioTested] = useState<boolean>(false);
+  const [hdmiDetected, setHdmiDetected] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && typeof (window.screen as any)?.isExtended === 'boolean') {
+      return Boolean((window.screen as any).isExtended);
+    }
+    return false;
+  });
+  const [hdmiDetail, setHdmiDetail] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const ext = (window.screen as any)?.isExtended;
+      const res = `${window.screen.width}×${window.screen.height}`;
+      if (ext === true) return `Extended HDMI / secondary display detected! Primary: ${res}`;
+      if (ext === false) return `Only 1 display detected (${res}). Connect HDMI projector in Extend mode (Win+P).`;
+      return `Primary display: ${res}. Click "Detect HDMI Displays" to scan secondary projector.`;
+    }
+    return 'Display API unavailable in headless mode.';
+  });
+
+  const handleScanHdmiDisplays = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (typeof (window as any).getScreenDetails === 'function') {
+        const details = await (window as any).getScreenDetails();
+        const screens = details?.screens || [];
+        const hasSecondary = screens.length > 1;
+        setHdmiDetected(hasSecondary);
+        setHdmiDetail(
+          hasSecondary
+            ? `${screens.length} displays connected: ${screens.map((s: any) => `${s.label || 'Display'} (${s.width}×${s.height})`).join(' · ')}`
+            : `1 display detected (${screens[0]?.width ?? window.screen.width}×${screens[0]?.height ?? window.screen.height}). Connect HDMI in Extend mode (Win+P).`
+        );
+        return;
+      }
+    } catch {
+      // Fallback to screen.isExtended
+    }
+    const ext = Boolean((window.screen as any)?.isExtended);
+    setHdmiDetected(ext);
+    setHdmiDetail(
+      ext
+        ? `Extended HDMI / secondary display detected! Primary: ${window.screen.width}×${window.screen.height}`
+        : `Only 1 display detected (${window.screen.width}×${window.screen.height}). Connect HDMI projector in Extend mode (Win+P).`
+    );
+  };
 
   const validator = new PreFlightValidator();
   const qMap = Object.fromEntries(questions.map((q) => [q.id, q]));
@@ -43,7 +86,7 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
     teams,
     rounds,
     questionsById: qMap,
-    externalDisplayConnected: true,
+    externalDisplayConnected: hdmiDetected,
     usbBackupConfigured: true,
     paperFallbackExported: true,
   });
@@ -85,6 +128,14 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
     },
     {
       id: 5,
+      category: 'Hardware',
+      label: 'HDMI / Secondary Projector Display Connected',
+      detail: hdmiDetail,
+      metric: hdmiDetected ? 'HDMI Ready' : '1 Screen',
+      pass: hdmiDetected,
+    },
+    {
+      id: 50,
       category: 'Hardware',
       label: '16:9 Stage Scaler & 5% Overscan Margin',
       detail: 'Zoom-proof auto-scaling verified for non-fullscreen and HDMI 1080p',
@@ -242,6 +293,16 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
                   }}
                 >
                   {audioTested ? 'Audio Cue Verified' : 'Test Hall Audio Cue'}
+                </button>
+                <button type="button" className="tool-btn" onClick={handleScanHdmiDisplays}>
+                  Detect HDMI Displays
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => window.open(`${window.location.origin}/#FULL_PROJECTOR`, '_blank', 'noopener')}
+                >
+                  Open Projector Window ↗
                 </button>
                 <button type="button" className="tool-btn" onClick={onLaunchProjectorTab}>
                   Inspect 16:9 Projector

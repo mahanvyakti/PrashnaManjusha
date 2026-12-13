@@ -1,5 +1,5 @@
 import React from 'react';
-import type { LanguageCode, PublicQuestionStageView, QuestionTypeId } from '@quiz/contracts';
+import type { LanguageCode, PublicQuestionStageView, QuestionTypeId, StageTemplateConfig } from '@quiz/contracts';
 import {
   HIGH_CONTRAST_DARK_THEME,
   HIGH_CONTRAST_LIGHT_THEME,
@@ -13,6 +13,7 @@ import {
 
 export interface QuestionStageDispatcherProps {
   stage: PublicQuestionStageView;
+  stageTemplate?: StageTemplateConfig;
   language?: LanguageCode;
   secondaryLanguage?: LanguageCode;
   useDevanagariNumerals?: boolean;
@@ -21,13 +22,36 @@ export interface QuestionStageDispatcherProps {
 
 export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = ({
   stage,
+  stageTemplate,
   language = 'mr',
   secondaryLanguage,
   useDevanagariNumerals = false,
   themeMode = 'HIGH_CONTRAST_DARK',
 }) => {
-  const theme: BentoThemeTokens =
+  const baseTheme: BentoThemeTokens =
     themeMode === 'HIGH_CONTRAST_LIGHT' ? HIGH_CONTRAST_LIGHT_THEME : HIGH_CONTRAST_DARK_THEME;
+  const isCustomOrKbc = Boolean(stageTemplate && stageTemplate.visualPreset !== 'SCHOOL_CLASSIC');
+  const isKbcHex = stageTemplate?.optionShape === 'KBC_HEX';
+  const theme: BentoThemeTokens = isCustomOrKbc && stageTemplate
+    ? {
+        ...baseTheme,
+        backgroundHex: stageTemplate.backgroundHex,
+        cardSurfaceHex: stageTemplate.surfaceHex,
+        cardBorderHex: stageTemplate.borderHex,
+        accentBrandHex: stageTemplate.accentHex,
+        primaryTextHex: stageTemplate.textHex,
+        secondaryTextHex: stageTemplate.mutedTextHex,
+        selectedTileBgHex: stageTemplate.optionLockedHex,
+        selectedTileBorderHex: stageTemplate.accentHex,
+        selectedTileTextHex: '#0b0e18',
+        correctTileBgHex: stageTemplate.optionCorrectHex,
+        correctTileBorderHex: '#86efac',
+        correctTileTextHex: '#ffffff',
+        wrongTileBgHex: stageTemplate.optionWrongHex,
+        wrongTileBorderHex: '#fca5a5',
+        wrongTileTextHex: '#ffffff',
+      }
+    : baseTheme;
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
   const promptResolved = resolveLocalizedText(stage.prompt, language, secondaryLanguage);
 
@@ -80,6 +104,97 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
           }
 
           const optText = resolveLocalizedText(opt.label, language, secondaryLanguage);
+          const showSecondary = Boolean(
+            optText.secondary && optText.secondary.trim().toLowerCase() !== optText.primary.trim().toLowerCase()
+          );
+          const primaryLen = optText.primary.length;
+          const adaptivePrimaryVh = compact
+            ? primaryLen <= 20
+              ? '2.8vh'
+              : '2.2vh'
+            : primaryLen <= 16
+            ? '4.8vh'
+            : primaryLen <= 36
+            ? '3.8vh'
+            : '2.9vh';
+          const adaptiveKeyVh = compact ? '2.8vh' : primaryLen <= 16 ? '4.8vh' : '3.8vh';
+
+          if (isKbcHex) {
+            const hexClip = 'polygon(3.2% 0%, 96.8% 0%, 100% 50%, 96.8% 100%, 3.2% 100%, 0% 50%)';
+            const outerRimColor = isCorrectRevealed
+              ? '#86efac'
+              : isWrongRevealed
+              ? '#fca5a5'
+              : isLocked || isSelected
+              ? '#fde047'
+              : theme.cardBorderHex;
+            return (
+              <div
+                key={opt.optionId}
+                data-testid={`option-tile-${opt.optionId}`}
+                data-status={
+                  isCorrectRevealed
+                    ? 'CORRECT'
+                    : isWrongRevealed
+                    ? 'WRONG'
+                    : isLocked
+                    ? 'LOCKED'
+                    : isSelected
+                    ? 'SELECTED'
+                    : 'IDLE'
+                }
+                style={{
+                  position: 'relative',
+                  padding: '2.5px',
+                  backgroundColor: outerRimColor,
+                  clipPath: hexClip,
+                  height: compact ? 'auto' : '13.5vh',
+                  alignSelf: 'center',
+                  display: 'flex',
+                }}
+              >
+                <div
+                  style={{
+                    flex: 1,
+                    backgroundColor: bg,
+                    color,
+                    clipPath: hexClip,
+                    padding: compact ? '1vh 2.2vw' : '1.4vh 2.8vw',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '1vw',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1.1vw', minWidth: 0 }}>
+                    <span
+                      style={{
+                        fontSize: adaptiveKeyVh,
+                        fontWeight: 900,
+                        color: !isSelected && !isCorrectRevealed && !isWrongRevealed ? theme.accentBrandHex : color,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {opt.displayKey}:
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: adaptivePrimaryVh, fontWeight: 700, lineHeight: 1.25 }}>
+                        {optText.primary}
+                      </div>
+                      {showSecondary && (
+                        <div style={{ fontSize: compact ? '1.8vh' : '2.5vh', opacity: 0.85, marginTop: '0.2vh' }}>
+                          {optText.secondary}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {badgeText && (
+                    <span style={{ fontSize: '2.3vh', fontWeight: 900, flexShrink: 0 }}>{badgeText}</span>
+                  )}
+                </div>
+              </div>
+            );
+          }
 
           return (
             <div
@@ -100,8 +215,8 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                 backgroundColor: bg,
                 border,
                 color,
-                borderRadius: compact ? '1.2vh' : '1.6vh',
-                padding: compact ? '1.1vh 1.4vw' : '2vh 2vw',
+                borderRadius: isKbcHex ? '999px' : stageTemplate?.optionShape === 'SHARP' ? '0.4vh' : compact ? '1.2vh' : '1.6vh',
+                padding: compact ? '1.1vh 1.6vw' : isKbcHex ? '1.8vh 2.8vw' : '2vh 2vw',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -114,8 +229,9 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
                     fontSize: compact ? '2.2vh' : '3.2vh',
                     fontWeight: 900,
                     padding: compact ? '0.25vh 0.7vw' : '0.4vh 1vw',
-                    borderRadius: '0.8vh',
-                    backgroundColor: 'rgba(255,255,255,0.1)',
+                    borderRadius: isKbcHex ? '999px' : '0.8vh',
+                    backgroundColor: isKbcHex ? 'rgba(245, 197, 66, 0.18)' : 'rgba(255,255,255,0.1)',
+                    color: isKbcHex && !isSelected && !isCorrectRevealed && !isWrongRevealed ? theme.accentBrandHex : color,
                     flexShrink: 0,
                   }}
                 >
@@ -558,39 +674,112 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
 
   return (
     <>
-      {/* Question Stem Bento Tile (Minimum 4vh font floor per FR-U-002) */}
-      <section
-        data-testid="question-stem-tile"
-        style={{
-          gridColumn: 'span 12',
-          backgroundColor: theme.cardSurfaceHex,
-          border: `2px solid ${theme.cardBorderHex}`,
-          borderRadius: '1.8vh',
-          padding: '2.4vh 2.4vw',
-        }}
-      >
-        <div
-          style={{
-            fontSize: '4.2vh', // Exceeds 4vh stem minimum
-            fontWeight: 800,
-            lineHeight: 1.48,
-          }}
-        >
-          {promptResolved.primary}
-        </div>
-        {promptResolved.secondary && (
-          <div
+      {/* Question Stem Bento Tile (KBC Double-Rimmed Pointed Hexagon OR Standard Bento Tile) */}
+      {isKbcHex ? (
+        <div style={{ gridColumn: 'span 12', display: 'flex', flexDirection: 'column', gap: '0.8vh' }}>
+          {/* KBC Horizontal Green-Gold-Red LED Progress Bar */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.55vw', paddingInline: '6vw' }}>
+            {Array.from({ length: 14 }).map((_, i) => (
+              <span
+                key={`l-${i}`}
+                style={{
+                  width: '1.1vh',
+                  height: '1.1vh',
+                  borderRadius: '999px',
+                  backgroundColor: i < 4 ? '#22c55e' : i < 10 ? '#facc15' : '#ef4444',
+                  opacity: 0.85,
+                }}
+              />
+            ))}
+            <span
+              style={{
+                padding: '0.2vh 1.4vw',
+                borderRadius: '999px',
+                border: `2px solid ${theme.cardBorderHex}`,
+                backgroundColor: theme.cardSurfaceHex,
+                color: theme.accentBrandHex,
+                fontSize: '1.8vh',
+                fontWeight: 800,
+                letterSpacing: '0.06em',
+              }}
+            >
+              PRASHNA
+            </span>
+            {Array.from({ length: 14 }).map((_, i) => (
+              <span
+                key={`r-${i}`}
+                style={{
+                  width: '1.1vh',
+                  height: '1.1vh',
+                  borderRadius: '999px',
+                  backgroundColor: i < 4 ? '#ef4444' : i < 10 ? '#facc15' : '#22c55e',
+                  opacity: 0.85,
+                }}
+              />
+            ))}
+          </div>
+
+          <section
+            data-testid="question-stem-tile"
             style={{
-              fontSize: '3.2vh',
-              fontWeight: 600,
-              color: theme.secondaryTextHex,
-              marginTop: '0.8vh',
+              padding: '3px',
+              backgroundColor: theme.cardBorderHex,
+              clipPath: 'polygon(2.2% 0%, 97.8% 0%, 100% 50%, 97.8% 100%, 2.2% 100%, 0% 50%)',
             }}
           >
-            {promptResolved.secondary}
+            <div
+              style={{
+                backgroundColor: theme.cardSurfaceHex,
+                clipPath: 'polygon(2.2% 0%, 97.8% 0%, 100% 50%, 97.8% 100%, 2.2% 100%, 0% 50%)',
+                padding: '2.2vh 4vw',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: promptResolved.primary.length <= 55 ? '5.2vh' : promptResolved.primary.length <= 105 ? '4.4vh' : '3.6vh', fontWeight: 800, lineHeight: 1.38, color: theme.primaryTextHex }}>
+                {promptResolved.primary}
+              </div>
+              {promptResolved.secondary && promptResolved.secondary.trim().toLowerCase() !== promptResolved.primary.trim().toLowerCase() && (
+                <div style={{ fontSize: promptResolved.secondary.length <= 65 ? '3.4vh' : '2.8vh', fontWeight: 600, color: theme.secondaryTextHex, marginTop: '0.6vh' }}>
+                  {promptResolved.secondary}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <section
+          data-testid="question-stem-tile"
+          style={{
+            gridColumn: 'span 12',
+            backgroundColor: theme.cardSurfaceHex,
+            border: `2px solid ${theme.cardBorderHex}`,
+            borderRadius: stageTemplate?.optionShape === 'SHARP' ? '0.6vh' : '1.8vh',
+            padding: '2.4vh 2.4vw',
+          }}
+        >
+          <div
+            style={{
+              fontSize: '4.2vh', // Exceeds 4vh stem minimum
+              fontWeight: 800,
+              lineHeight: 1.48,
+            }}
+          >
+            {promptResolved.primary}
           </div>
-        )}
-      </section>
+          {promptResolved.secondary && (
+            <div
+              style={{
+                fontSize: '3.2vh',
+                fontWeight: 600,
+                color: theme.secondaryTextHex,
+                marginTop: '0.8vh',
+              }}
+            >
+              {promptResolved.secondary}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Type-Specific Interactive Stage */}
       {renderTypeSpecificStage(stage.typeId)}

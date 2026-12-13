@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import type {
+  BuzzerState,
+  ConductorLayoutMode,
   LanguageCode,
   PrivateConductorProjection,
   PublicAudienceProjection,
@@ -79,6 +81,15 @@ export interface LiveConductorViewProps {
   quizStatus?: 'OPEN' | 'LIVE' | 'PAUSED' | 'COMPLETED';
   onChangeQuizStatus?: (status: 'OPEN' | 'LIVE' | 'PAUSED' | 'COMPLETED') => void;
   onMarkQuizCompleted?: () => void;
+  conductorLayout?: ConductorLayoutMode;
+  onChangeConductorLayout?: (layout: ConductorLayoutMode) => void;
+  buzzerState?: BuzzerState;
+  onClaimBuzzerTeam?: (teamId: string) => void;
+  onClearBuzzer?: () => void;
+  onReopenBuzzer?: () => void;
+  soundCueToggles?: Record<string, boolean>;
+  onToggleSoundCue?: (cueId: string, enabled: boolean) => void;
+  onTestSoundCue?: (cueId: string) => void;
 }
 
 export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
@@ -132,13 +143,35 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
   onRapidFireAttempt,
   onUndo,
   onChangeScreenMode,
+  conductorLayout = 'STANDARD',
+  onChangeConductorLayout,
+  buzzerState,
+  onClaimBuzzerTeam,
+  onClearBuzzer,
+  onReopenBuzzer,
+  soundCueToggles = {},
+  onToggleSoundCue,
+  onTestSoundCue,
 }) => {
-  const [showRoundsDeck, setShowRoundsDeck] = useState(true);
-  const [showMirrorColumn, setShowMirrorColumn] = useState(true);
+  const [showRoundsDeck, setShowRoundsDeck] = useState(false);
+  const [showMirrorColumn, setShowMirrorColumn] = useState(conductorLayout !== 'SIMPLIFIED');
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showSoundDrawer, setShowSoundDrawer] = useState(false);
+
+  React.useEffect(() => {
+    if (conductorLayout === 'SIMPLIFIED') {
+      setShowRoundsDeck(false);
+      setShowMirrorColumn(false);
+      setShowShortcuts(false);
+    } else {
+      setShowMirrorColumn(true);
+    }
+  }, [conductorLayout]);
 
   const activeQuestion = questions[currentQuestionIdx] || questions[0];
   const activeRound = rounds[activeRoundIdx] || rounds[0];
+  const isBuzzerRound = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+  const isBuzzerWaitingForClaim = isBuzzerRound && buzzerState?.status === 'OPEN';
   const posInRound = Math.max(0, roundQuestionIndices.indexOf(currentQuestionIdx));
   const totalInRound = Math.max(1, roundQuestionIndices.length);
   const isLastInRound = posInRound >= totalInRound - 1;
@@ -256,10 +289,38 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
               </span>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span className="num" style={{ fontSize: 'var(--text-xs)', color: 'var(--color-muted)' }}>
               {attemptLog.length} / {questions.length} scored
             </span>
+            {onChangeConductorLayout && (
+              <div className="segmented-group" role="group" aria-label="Conductor View Mode">
+                <button
+                  type="button"
+                  className={`segmented-btn ${conductorLayout === 'STANDARD' ? 'active' : ''}`}
+                  onClick={() => onChangeConductorLayout('STANDARD')}
+                >
+                  Standard
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-btn ${conductorLayout === 'SIMPLIFIED' ? 'active' : ''}`}
+                  onClick={() => onChangeConductorLayout('SIMPLIFIED')}
+                >
+                  Simplified
+                </button>
+              </div>
+            )}
+            {onToggleSoundCue && (
+              <button
+                type="button"
+                className={`tool-btn ${showSoundDrawer ? 'accent' : ''}`}
+                style={{ padding: '3px 8px' }}
+                onClick={() => setShowSoundDrawer((p) => !p)}
+              >
+                {showSoundDrawer ? '▾ Sounds' : '▸ Sounds'}
+              </button>
+            )}
             <button
               type="button"
               className="tool-btn"
@@ -270,6 +331,61 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
             </button>
           </div>
         </div>
+
+        {showSoundDrawer && onToggleSoundCue && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 14px', borderTop: '1px solid var(--color-rule)', paddingTop: '8px', alignItems: 'center' }}>
+            <span className="panel-subtext" style={{ fontWeight: 600 }}>Live Sound Cues:</span>
+            {[
+              { id: 'round_intro', label: 'Round Intro' },
+              { id: 'question_display', label: 'Question Show' },
+              { id: 'drumroll', label: 'Suspense Bed' },
+              { id: 'option_lock', label: 'Option Lock' },
+              { id: 'timer_tick', label: 'Clock Tick' },
+              { id: 'time_up', label: 'Time Up' },
+              { id: 'correct_answer', label: 'Correct' },
+              { id: 'wrong_answer', label: 'Wrong' },
+              { id: 'rapid_fire_start', label: 'Fastest Finger' },
+              { id: 'round_end', label: 'Round End' },
+              { id: 'podium_fanfare', label: 'Winning Song' },
+            ].map((c) => {
+              const enabled = soundCueToggles[c.id] !== false;
+              return (
+                <div key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => onToggleSoundCue(c.id, e.target.checked)}
+                    />
+                    <span>{c.label}</span>
+                  </label>
+                  {onTestSoundCue && (
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      style={{ padding: '1px 5px', fontSize: '0.66rem' }}
+                      onClick={() => onTestSoundCue(c.id)}
+                      title={`Test ${c.label} sound`}
+                    >
+                      ▶
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {onTestSoundCue && (
+              <button
+                type="button"
+                className="tool-btn"
+                style={{ padding: '2px 8px', fontSize: '0.7rem', marginLeft: 'auto' }}
+                onClick={() => onTestSoundCue('__STOP__')}
+                title="Stop currently playing audio"
+              >
+                ■ Stop Audio
+              </button>
+            )}
+          </div>
+        )}
 
         {showRoundsDeck && (
           <>
@@ -422,22 +538,78 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
         </div>
       )}
 
-      {/* Main 2-Column Broadcast Desk (Mirror Column Collapsible) */}
-      <div className={`conductor-split ${showMirrorColumn ? '' : 'mirror-collapsed'}`}>
+      {/* Main 2-Column Broadcast Desk (Simplified centers single column; Mirror Column Collapsible) */}
+      <div
+        className={`conductor-split ${showMirrorColumn ? '' : 'mirror-collapsed'}`}
+        style={!showMirrorColumn && conductorLayout === 'SIMPLIFIED' ? { maxWidth: '940px', marginInline: 'auto', width: '100%' } : undefined}
+      >
         {/* Left Column: Active Command Desk */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
-          {/* Team Podium Turn Selector */}
+          {/* Buzzer Round Control Strip */}
+          {isBuzzerRound && buzzerState && (
+            <div
+              role="status"
+              className="panel-card"
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '8px',
+                padding: '10px 14px',
+                borderColor: buzzerState.status === 'OPEN' ? 'var(--color-accent)' : 'var(--color-ok)',
+                backgroundColor: buzzerState.status === 'OPEN' ? 'var(--color-accent-soft)' : 'var(--color-ok-soft)',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
+                  {buzzerState.status === 'OPEN'
+                    ? 'BUZZER OPEN — Click the team that buzzed first (or wait for LAN /#BUZZER)'
+                    : `BUZZER CLAIMED: ${buzzerState.claimedTeamName || buzzerState.claimedTeamId}`}
+                </div>
+                <div className="panel-subtext">
+                  {buzzerState.lockedOutTeamIds.length > 0
+                    ? `Locked out (${buzzerState.lockedOutTeamIds.length}): ${buzzerState.lockedOutTeamIds.map((id) => teams.find((t) => t.id === id)?.teamName || id).join(', ')}`
+                    : 'All enrolled teams are eligible to buzz. Share /#BUZZER on LAN for mobile buzzers.'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {buzzerState.status === 'CLAIMED' && onClearBuzzer && (
+                  <button type="button" className="tool-btn" disabled={isLockedByStatus} onClick={onClearBuzzer}>
+                    Clear Buzz (No Penalty)
+                  </button>
+                )}
+                {buzzerState.lockedOutTeamIds.length > 0 && buzzerState.lockedOutTeamIds.length < teams.length && onReopenBuzzer && (
+                  <button type="button" className="tool-btn accent" disabled={isLockedByStatus} onClick={onReopenBuzzer}>
+                    Re-Open Buzzer ({teams.length - buzzerState.lockedOutTeamIds.length} Left)
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Team Podium Turn Selector (or Buzzer Claim Selector in Buzzer Rounds) */}
           <div className="team-turn-grid">
             {teams.map((t, idx) => {
-              const isDirect = activeTeamIdx === idx && passedToTeamIdx === null;
-              const isPassed = passedToTeamIdx === idx;
+              const isLockedOut = Boolean(isBuzzerRound && buzzerState?.lockedOutTeamIds.includes(t.id));
+              const isBuzzerClaimed = Boolean(isBuzzerRound && buzzerState?.status === 'CLAIMED' && buzzerState.claimedTeamId === t.id);
+              const isDirect = isBuzzerRound ? isBuzzerClaimed : activeTeamIdx === idx && passedToTeamIdx === null;
+              const isPassed = !isBuzzerRound && passedToTeamIdx === idx;
               const isActive = isDirect || isPassed;
               return (
                 <button
                   key={t.id}
                   type="button"
+                  disabled={isLockedOut}
                   className={`team-turn-card ${isActive ? 'active' : ''}`}
-                  onClick={() => onSelectTeam(idx)}
+                  style={isLockedOut ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
+                  onClick={() => {
+                    if (isBuzzerRound && onClaimBuzzerTeam) {
+                      if (!isLockedOut && !isLockedByStatus) onClaimBuzzerTeam(t.id);
+                    } else {
+                      onSelectTeam(idx);
+                    }
+                  }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', gap: '6px' }}>
                     <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-muted)' }}>
@@ -451,8 +623,11 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                     <span style={{ fontSize: 'var(--text-sm)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {t.teamName}
                     </span>
-                    {isDirect && <span className="status-pill ok">Turn</span>}
-                    {isPassed && <span className="status-pill warn">Pass</span>}
+                    {isLockedOut && <span className="status-pill bad">Out</span>}
+                    {!isLockedOut && isBuzzerClaimed && <span className="status-pill ok">Buzzed</span>}
+                    {!isLockedOut && isBuzzerRound && buzzerState?.status === 'OPEN' && <span className="status-pill cool">Buzz</span>}
+                    {!isBuzzerRound && isDirect && <span className="status-pill ok">Turn</span>}
+                    {!isBuzzerRound && isPassed && <span className="status-pill warn">Pass</span>}
                   </div>
                 </button>
               );
@@ -531,16 +706,16 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
             </div>
           </div>
 
-          {/* Conductor Control Dispatcher (Strictly Disabled When Quiz Is Not LIVE) */}
+          {/* Conductor Control Dispatcher (Strictly Disabled When Quiz Is Not LIVE or Buzzer Unclaimed) */}
           <fieldset
-            disabled={isLockedByStatus}
+            disabled={isLockedByStatus || isBuzzerWaitingForClaim}
             style={{
               border: 'none',
               padding: 0,
               margin: 0,
               minWidth: 0,
-              opacity: isLockedByStatus ? 0.55 : 1,
-              pointerEvents: isLockedByStatus ? 'none' : 'auto',
+              opacity: isLockedByStatus || isBuzzerWaitingForClaim ? 0.55 : 1,
+              pointerEvents: isLockedByStatus || isBuzzerWaitingForClaim ? 'none' : 'auto',
             }}
           >
             <ConductorControlDispatcher

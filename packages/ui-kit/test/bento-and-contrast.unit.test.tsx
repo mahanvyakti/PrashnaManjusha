@@ -138,9 +138,9 @@ describe('[PHASE 3 UI-KIT] Projector-Grade Bento UI, WCAG AAA 7:1 Contrast, Deva
     expect(conductorHtml).toContain('rapid-fire-zero-scroll-console');
   });
 
-  it('manages all 15 competition sound cues and honors single-click Master Mute (FR-U-014)', () => {
+  it('manages all 17 competition sound cues and honors single-click Master Mute (FR-U-014)', () => {
     const sound = new SoundManager();
-    expect(ALL_SOUND_CUE_IDS).toHaveLength(15);
+    expect(ALL_SOUND_CUE_IDS).toHaveLength(17);
 
     expect(sound.playCue('buzzer_hit', 1000)).toBe(true);
     sound.toggleMasterMute();

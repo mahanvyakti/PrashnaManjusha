@@ -67,6 +67,11 @@ db.exec(`
     team_json TEXT NOT NULL,
     updated_at_iso TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS stage_templates (
+    id TEXT PRIMARY KEY,
+    template_json TEXT NOT NULL,
+    updated_at_iso TEXT NOT NULL
+  );
 `);
 
 const DEFAULT_SESSION_ID = 'active_competition';
@@ -540,6 +545,84 @@ app.delete('/api/v1/teams/:id', async (req) => {
   const { id } = req.params;
   db.prepare('DELETE FROM team_registry WHERE id = ?').run(String(id));
   return { ok: true };
+});
+
+// Audience Stage Templates CRUD (Custom + KBC + Heritage templates persisted in SQLite)
+app.get('/api/v1/stage-templates', async () => {
+  const rows = db.prepare('SELECT id, template_json, updated_at_iso FROM stage_templates ORDER BY updated_at_iso DESC').all();
+  return {
+    ok: true,
+    templates: rows.map((r) => ({ ...JSON.parse(r.template_json), id: r.id, updatedAtIso: r.updated_at_iso })),
+  };
+});
+
+app.put('/api/v1/stage-templates/:id', async (req, reply) => {
+  const { id } = req.params;
+  const body = req.body;
+  if (!body || typeof body !== 'object') {
+    return reply.status(400).send({ ok: false, error: 'Invalid stage template payload' });
+  }
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO stage_templates (id, template_json, updated_at_iso)
+     VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       template_json = excluded.template_json,
+       updated_at_iso = excluded.updated_at_iso`
+  ).run(String(id), JSON.stringify({ ...body, id: String(id) }), nowIso);
+  return { ok: true, id: String(id), updatedAtIso: nowIso };
+});
+
+app.delete('/api/v1/stage-templates/:id', async (req) => {
+  const { id } = req.params;
+  db.prepare('DELETE FROM stage_templates WHERE id = ?').run(String(id));
+  return { ok: true };
+});
+
+// LAN Team Buzzer First-Come-First-Served Atomic Lock
+let liveBuzzerState = { status: 'OPEN', claimedTeamId: null, claimedTeamName: null, claimedAtMs: null, lockedOutTeamIds: [] };
+
+app.get('/api/v1/live/buzzer/state', async () => {
+  return { ok: true, buzzer: liveBuzzerState };
+});
+
+app.post('/api/v1/live/buzzer/press', async (req, reply) => {
+  const { teamId, teamName } = req.body || {};
+  if (!teamId) return reply.status(400).send({ ok: false, error: 'teamId required' });
+  if (liveBuzzerState.status !== 'OPEN') {
+    return reply.status(409).send({ ok: false, error: 'Buzzer already claimed or closed', buzzer: liveBuzzerState });
+  }
+  if (liveBuzzerState.lockedOutTeamIds.includes(teamId)) {
+    return reply.status(403).send({ ok: false, error: 'Team is locked out for this question', buzzer: liveBuzzerState });
+  }
+  liveBuzzerState = {
+    ...liveBuzzerState,
+    status: 'CLAIMED',
+    claimedTeamId: String(teamId),
+    claimedTeamName: String(teamName || teamId),
+    claimedAtMs: Date.now(),
+  };
+  const frame = JSON.stringify({ frameType: 'BUZZER_UPDATE', buzzer: liveBuzzerState });
+  for (const sock of wsClients) {
+    if (sock.readyState === 1) sock.send(frame);
+  }
+  return { ok: true, buzzer: liveBuzzerState };
+});
+
+app.post('/api/v1/live/buzzer/reset', async (req) => {
+  const { status = 'OPEN', lockedOutTeamIds = [], claimedTeamId = null, claimedTeamName = null } = req.body || {};
+  liveBuzzerState = {
+    status,
+    claimedTeamId,
+    claimedTeamName,
+    claimedAtMs: claimedTeamId ? Date.now() : null,
+    lockedOutTeamIds: Array.isArray(lockedOutTeamIds) ? lockedOutTeamIds : [],
+  };
+  const frame = JSON.stringify({ frameType: 'BUZZER_UPDATE', buzzer: liveBuzzerState });
+  for (const sock of wsClients) {
+    if (sock.readyState === 1) sock.send(frame);
+  }
+  return { ok: true, buzzer: liveBuzzerState };
 });
 
 app.get('/ws/v1/live', { websocket: true }, (socket) => {

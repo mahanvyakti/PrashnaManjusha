@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { QuestionRecord, RoundConfig, TeamRecord } from '@quiz/contracts';
+import type { ConductorLayoutMode, QuestionRecord, QuizStageBranding, RoundConfig, TeamRecord, TournamentConfig } from '@quiz/contracts';
 import type { AttemptRecord } from './LiveConductorView';
 
 export type QuizLifecycleStatus = 'OPEN' | 'LIVE' | 'PAUSED' | 'COMPLETED';
@@ -11,6 +11,11 @@ export interface StoredQuizRecord {
   year: number;
   quizType: 'LIVE' | 'PRACTICE';
   status?: QuizLifecycleStatus;
+  stageTemplateId?: string;
+  stageBranding?: QuizStageBranding;
+  conductorLayout?: ConductorLayoutMode;
+  soundCueToggles?: Record<string, boolean>;
+  tournament?: TournamentConfig;
   teams: TeamRecord[];
   rounds: RoundConfig[];
   questions: QuestionRecord[];
@@ -30,12 +35,20 @@ export interface QuizzesHubViewProps {
     year: number;
     quizType: 'LIVE' | 'PRACTICE';
     status: QuizLifecycleStatus;
+    soundCueToggles?: Record<string, boolean>;
     cloneFromQuizId?: string;
     initialTeams?: TeamRecord[];
   }) => void;
   onUpdateQuizMeta: (
     quizId: string,
-    patch: { title: string; organizationName: string; year: number; quizType: 'LIVE' | 'PRACTICE'; status: QuizLifecycleStatus }
+    patch: {
+      title: string;
+      organizationName: string;
+      year: number;
+      quizType: 'LIVE' | 'PRACTICE';
+      status: QuizLifecycleStatus;
+      soundCueToggles?: Record<string, boolean>;
+    }
   ) => void;
   onChangeQuizStatus: (quizId: string, status: QuizLifecycleStatus) => void;
   onDuplicateQuiz: (quizId: string) => void;
@@ -73,6 +86,17 @@ export const QuizzesHubView: React.FC<QuizzesHubViewProps> = ({
   const [year, setYear] = useState(2026);
   const [quizType, setQuizType] = useState<'LIVE' | 'PRACTICE'>('LIVE');
   const [quizStatus, setQuizStatus] = useState<QuizLifecycleStatus>('OPEN');
+  const [soundToggles, setSoundToggles] = useState<Record<string, boolean>>({
+    question_display: true,
+    round_intro: true,
+    round_end: true,
+    option_lock: true,
+    timer_tick: true,
+    last_5_sec: true,
+    correct_answer: true,
+    wrong_answer: true,
+    buzzer_hit: true,
+  });
   const [cloneFromId, setCloneFromId] = useState<string>(activeQuizId);
   const [teamEnrollMode, setTeamEnrollMode] = useState<'ALL_MASTER' | 'CLONE_SOURCE' | 'CUSTOM' | 'EMPTY'>('ALL_MASTER');
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(() => masterTeams.map((t) => t.id));
@@ -108,7 +132,14 @@ export const QuizzesHubView: React.FC<QuizzesHubViewProps> = ({
       return;
     }
     if (editingId) {
-      onUpdateQuizMeta(editingId, { title: title.trim(), organizationName: org.trim(), year, quizType, status: quizStatus });
+      onUpdateQuizMeta(editingId, {
+        title: title.trim(),
+        organizationName: org.trim(),
+        year,
+        quizType,
+        status: quizStatus,
+        soundCueToggles: soundToggles,
+      });
       setFeedback({ kind: 'ok', text: `Updated quiz "${title.trim()}".` });
     } else {
       let initialTeams: TeamRecord[] | undefined;
@@ -127,6 +158,7 @@ export const QuizzesHubView: React.FC<QuizzesHubViewProps> = ({
         year,
         quizType,
         status: quizStatus,
+        soundCueToggles: soundToggles,
         cloneFromQuizId: cloneFromId || undefined,
         initialTeams,
       });
@@ -293,6 +325,32 @@ export const QuizzesHubView: React.FC<QuizzesHubViewProps> = ({
             </>
           )}
 
+          <div className="quiet-well" style={{ padding: '8px 10px', gap: '6px' }}>
+            <span className="form-label">Quiz Sound Settings (Enable / Disable Per Cue)</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '4px 10px' }}>
+              {[
+                { id: 'round_intro', label: 'Round Intro' },
+                { id: 'question_display', label: 'Question Show' },
+                { id: 'option_lock', label: 'Option Lock' },
+                { id: 'timer_tick', label: 'Timer Tick' },
+                { id: 'last_5_sec', label: 'Last 5s Alert' },
+                { id: 'correct_answer', label: 'Correct Answer' },
+                { id: 'wrong_answer', label: 'Wrong Answer' },
+                { id: 'round_end', label: 'Round End' },
+                { id: 'buzzer_hit', label: 'Buzzer Hit' },
+              ].map((c) => (
+                <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={soundToggles[c.id] !== false}
+                    onChange={(e) => setSoundToggles((prev) => ({ ...prev, [c.id]: e.target.checked }))}
+                  />
+                  <span>{c.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           <button type="submit" className="tool-btn accent" style={{ alignSelf: 'flex-start' }}>
             {editingId ? 'Save Quiz Changes' : 'Create & Open Quiz'}
           </button>
@@ -412,6 +470,18 @@ export const QuizzesHubView: React.FC<QuizzesHubViewProps> = ({
                           setYear(q.year);
                           setQuizType(q.quizType);
                           setQuizStatus(currentStatus);
+                          setSoundToggles({
+                            question_display: true,
+                            round_intro: true,
+                            round_end: true,
+                            option_lock: true,
+                            timer_tick: true,
+                            last_5_sec: true,
+                            correct_answer: true,
+                            wrong_answer: true,
+                            buzzer_hit: true,
+                            ...(q.soundCueToggles || {}),
+                          });
                         }}
                       >
                         Edit

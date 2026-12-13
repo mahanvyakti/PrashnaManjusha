@@ -1,15 +1,20 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
 import type {
+  BuzzerState,
+  ConductorLayoutMode,
   LanguageCode,
   PublicAudienceProjection,
   PrivateConductorProjection,
   PublicQuestionStageView,
   QuestionRecord,
+  QuizStageBranding,
   RoundConfig,
   ScreenMode,
+  StageTemplateConfig,
   TeamRecord,
   TimerStatus,
+  TournamentConfig,
 } from '@quiz/contracts';
 import {
   AudienceScreenRouter,
@@ -19,6 +24,7 @@ import {
   evaluateObjectiveSelection,
   isObjectiveOptionQuestion,
   resolveLocalizedText,
+  resolveStageTemplate,
 } from '@quiz/ui-kit';
 import { createBuiltInDemoQuizSeed } from '../seed/DemoQuizSeed';
 import { BackendClient } from './api/BackendClient';
@@ -30,6 +36,10 @@ import { PrintCenterView } from './views/PrintCenterView';
 import { LanSessionModal, type LanLeaseInfo, type UserRole } from './views/LanSessionModal';
 import { AudioStudioModal } from './views/AudioStudioModal';
 import { QuizzesHubView, type QuizLifecycleStatus, type StoredQuizRecord } from './views/QuizzesHubView';
+import { StageTemplateStudioView } from './views/StageTemplateStudioView';
+import { TournamentBracketView } from './views/TournamentBracketView';
+import { TeamBuzzerView } from './views/TeamBuzzerView';
+import { TeacherTutorialModal } from './views/TeacherTutorialModal';
 import './app.css';
 
 const sound = new SoundManager();
@@ -39,11 +49,14 @@ type AppTab =
   | 'QUIZZES'
   | 'LIVE_CONDUCTOR'
   | 'FULL_PROJECTOR'
+  | 'BUZZER'
   | 'PRE_FLIGHT'
   | 'QUESTION_BANK'
   | 'QUESTIONS'
   | 'TEAMS'
   | 'ROUNDS'
+  | 'STAGE_THEMES'
+  | 'TOURNAMENT'
   | 'IMPORT_BACKUP'
   | 'PRINT_CENTER'
   | 'ANALYTICS';
@@ -52,11 +65,14 @@ const VALID_TABS: readonly AppTab[] = [
   'QUIZZES',
   'LIVE_CONDUCTOR',
   'FULL_PROJECTOR',
+  'BUZZER',
   'PRE_FLIGHT',
   'QUESTION_BANK',
   'QUESTIONS',
   'TEAMS',
   'ROUNDS',
+  'STAGE_THEMES',
+  'TOURNAMENT',
   'IMPORT_BACKUP',
   'PRINT_CENTER',
   'ANALYTICS',
@@ -219,6 +235,23 @@ export const PrashnaManjushaApp: React.FC = () => {
   const [eventTitle, setEventTitle] = useState(defaultQuizRecord.title);
   const [activeQuizType, setActiveQuizType] = useState<'LIVE' | 'PRACTICE'>('LIVE');
   const [activeQuizStatus, setActiveQuizStatus] = useState<QuizLifecycleStatus>('LIVE');
+  const [customStageTemplates, setCustomStageTemplates] = useState<StageTemplateConfig[]>([]);
+  const [activeStageTemplateId, setActiveStageTemplateId] = useState<string>('tpl-school-classic');
+  const [stageBranding, setStageBranding] = useState<QuizStageBranding>({});
+  const [conductorLayout, setConductorLayout] = useState<ConductorLayoutMode>('STANDARD');
+  const [soundCueToggles, setSoundCueToggles] = useState<Record<string, boolean>>({
+    question_display: true,
+    round_intro: true,
+    round_end: true,
+    option_lock: true,
+    timer_tick: true,
+    last_5_sec: true,
+    correct_answer: true,
+    wrong_answer: true,
+    buzzer_hit: true,
+  });
+  const [tournament, setTournament] = useState<TournamentConfig>({ enabled: false, stages: [] });
+  const [buzzerState, setBuzzerState] = useState<BuzzerState>({ status: 'OPEN', lockedOutTeamIds: [] });
   const [teams, setTeams] = useState<TeamRecord[]>(() => initialSeed.teams);
   const [rounds, setRounds] = useState<RoundConfig[]>(() => initialSeed.rounds);
   const [questions, setQuestions] = useState<QuestionRecord[]>(() => initialSeed.questions);
@@ -227,6 +260,8 @@ export const PrashnaManjushaApp: React.FC = () => {
   const [activeRoundIdx, setActiveRoundIdx] = useState(0);
   const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
   const [audioStudioOpen, setAudioStudioOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [language, setLanguage] = useState<LanguageCode>('mr');
   const [secondaryLanguage] = useState<LanguageCode>('en');
   const [useDevanagariNumerals, setUseDevanagariNumerals] = useState(true);
@@ -372,14 +407,38 @@ export const PrashnaManjushaApp: React.FC = () => {
   const passedToTeamId =
     passedToTeamIdx !== null && passedToTeamIdx < teams.length ? teams[passedToTeamIdx]?.id : undefined;
 
-  const buildSnapshotJson = (s: {
-    currentQuestionIdx: number;
-    activeTeamIdx: number;
-    passedToTeamIdx: number | null;
-    screenMode: string;
-    teamScores: Record<string, number>;
-    attemptLog: AttemptRecord[];
-  }) => JSON.stringify(s);
+  const activeStageTemplate = useMemo(
+    () => resolveStageTemplate(activeStageTemplateId, customStageTemplates),
+    [activeStageTemplateId, customStageTemplates]
+  );
+
+  // Sync template audio pack, custom cue overrides, looping beds, & per-quiz cue toggles into SoundManager
+  useEffect(() => {
+    sound.setAudioPack(activeStageTemplate.audioPack);
+    sound.setTemplateCueOverrides(activeStageTemplate.customCueUrls);
+    sound.setTimerLoopUrl(activeStageTemplate.timerLoopUrl);
+    sound.setSuspenseBedUrl(activeStageTemplate.suspenseBedUrl);
+    Object.entries(soundCueToggles).forEach(([cueId, enabled]) => {
+      sound.setCueEnabled(cueId as any, enabled !== false);
+    });
+  }, [activeStageTemplate, soundCueToggles]);
+
+  // Load saved custom stage templates from SQLite on startup
+  useEffect(() => {
+    fetch('/api/v1/stage-templates')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.templates)) {
+          setCustomStageTemplates(data.templates);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const isReadOnlyReceiverTab = activeTab === 'FULL_PROJECTOR' || activeTab === 'BUZZER';
+  const latestSnapshotRef = useRef<any>(null);
+
+  const buildSnapshotJson = (s: Record<string, any>) => JSON.stringify(s);
 
   const buildCatalogJson = (c: {
     organizationName: string;
@@ -389,25 +448,59 @@ export const PrashnaManjushaApp: React.FC = () => {
     questions: QuestionRecord[];
   }) => JSON.stringify(c);
 
-  // Hydrate SQLite Live State & Authoring Catalog + Subscribe to Live WebSocket Sync
+  // Hydrate SQLite Live State & Authoring Catalog + Subscribe to Dual-Channel Sync (WebSocket + BroadcastChannel)
   useEffect(() => {
     let active = true;
 
     const applyRemoteState = (remote: any) => {
       isApplyingRemoteRef.current = true;
       const next = {
+        activeRoundIdx: typeof remote.activeRoundIdx === 'number' ? remote.activeRoundIdx : undefined,
         currentQuestionIdx: typeof remote.currentQuestionIdx === 'number' ? remote.currentQuestionIdx : 0,
         activeTeamIdx: typeof remote.activeTeamIdx === 'number' ? remote.activeTeamIdx : 0,
         passedToTeamIdx: remote.passedToTeamIdx !== undefined ? remote.passedToTeamIdx : null,
         screenMode: (remote.screenMode as ScreenMode) || 'QUESTION_STAGE',
+        selectedOptionIds: Array.isArray(remote.selectedOptionIds) ? remote.selectedOptionIds : undefined,
+        isSelectionLocked: typeof remote.isSelectionLocked === 'boolean' ? remote.isSelectionLocked : undefined,
+        revealedPhase: remote.revealedPhase as 'SHOWN' | 'LOCKED' | 'REVEALED' | undefined,
+        timerRemainingMs: typeof remote.timerRemainingMs === 'number' ? remote.timerRemainingMs : undefined,
+        timerStatus: remote.timerStatus as TimerStatus | undefined,
+        revealedCluesCount: typeof remote.revealedCluesCount === 'number' ? remote.revealedCluesCount : undefined,
+        revealedTiles: Array.isArray(remote.revealedTiles) ? remote.revealedTiles : undefined,
+        revealedGraphemes: Array.isArray(remote.revealedGraphemes) ? remote.revealedGraphemes : undefined,
+        wageredHalfPoints: typeof remote.wageredHalfPoints === 'number' ? remote.wageredHalfPoints : undefined,
+        language: remote.language as LanguageCode | undefined,
+        useDevanagariNumerals: typeof remote.useDevanagariNumerals === 'boolean' ? remote.useDevanagariNumerals : undefined,
+        themeMode: remote.themeMode as 'HIGH_CONTRAST_DARK' | 'HIGH_CONTRAST_LIGHT' | undefined,
+        projectorScoreBadge: remote.projectorScoreBadge !== undefined ? remote.projectorScoreBadge : undefined,
+        buzzerState: remote.buzzerState as BuzzerState | undefined,
+        stageTemplate: remote.stageTemplate as StageTemplateConfig | undefined,
+        stageBranding: remote.stageBranding as QuizStageBranding | undefined,
         teamScores: remote.teamScores || { DEMO_T1: 40, DEMO_T2: 30, DEMO_T3: 20, DEMO_T4: 10 },
         attemptLog: Array.isArray(remote.attemptLog) ? remote.attemptLog : [],
       };
       lastSyncedJsonRef.current = buildSnapshotJson(next);
+      if (next.activeRoundIdx !== undefined) setActiveRoundIdx(next.activeRoundIdx);
       setCurrentQuestionIdx(next.currentQuestionIdx);
       setActiveTeamIdx(next.activeTeamIdx);
       setPassedToTeamIdx(next.passedToTeamIdx);
       setScreenMode(next.screenMode);
+      if (next.selectedOptionIds !== undefined) setSelectedOptionIds(next.selectedOptionIds);
+      if (next.isSelectionLocked !== undefined) setIsSelectionLocked(next.isSelectionLocked);
+      if (next.revealedPhase !== undefined) setRevealedPhase(next.revealedPhase);
+      if (next.timerRemainingMs !== undefined) setTimerRemainingMs(next.timerRemainingMs);
+      if (next.timerStatus !== undefined) setTimerStatus(next.timerStatus);
+      if (next.revealedCluesCount !== undefined) setRevealedCluesCount(next.revealedCluesCount);
+      if (next.revealedTiles !== undefined) setRevealedTiles(next.revealedTiles);
+      if (next.revealedGraphemes !== undefined) setRevealedGraphemes(next.revealedGraphemes);
+      if (next.wageredHalfPoints !== undefined) setWageredHalfPoints(next.wageredHalfPoints);
+      if (next.language !== undefined) setLanguage(next.language);
+      if (next.useDevanagariNumerals !== undefined) setUseDevanagariNumerals(next.useDevanagariNumerals);
+      if (next.themeMode !== undefined) setThemeMode(next.themeMode);
+      if (next.projectorScoreBadge !== undefined) setProjectorScoreBadge(next.projectorScoreBadge);
+      if (next.buzzerState !== undefined) setBuzzerState(next.buzzerState);
+      if (next.stageTemplate?.id) setActiveStageTemplateId(next.stageTemplate.id);
+      if (next.stageBranding) setStageBranding(next.stageBranding);
       setTeamScores(next.teamScores);
       setAttemptLog(next.attemptLog);
     };
@@ -471,8 +564,25 @@ export const PrashnaManjushaApp: React.FC = () => {
         if (!active) return;
         if (remoteCat?.quizId && remoteCat.quizId !== activeQuizIdRef.current) return;
         applyRemoteCatalog(remoteCat);
+      },
+      (remoteBuzzer) => {
+        if (!active) return;
+        setBuzzerState(remoteBuzzer);
+        if (remoteBuzzer.status === 'CLAIMED' && remoteBuzzer.claimedTeamId) {
+          sound.playCue('buzzer_hit');
+        }
+      },
+      () => {
+        // Another tab (e.g. Audience Projector) just opened and requested immediate full state
+        if (latestSnapshotRef.current && !isReadOnlyReceiverTab) {
+          backendClient.saveSnapshot(latestSnapshotRef.current);
+        }
       }
     );
+
+    if (isReadOnlyReceiverTab) {
+      backendClient.requestSyncFromPeers();
+    }
 
     return () => {
       active = false;
@@ -480,18 +590,39 @@ export const PrashnaManjushaApp: React.FC = () => {
     };
   }, [initialSeed]);
 
-  // Persist Live Snapshot to SQLite WAL on genuine local changes
+  const lastStructuralSnapRef = useRef<string>('');
+
+  // Persist & Broadcast Complete Live Snapshot to Audience Tabs & SQLite WAL
+  // Timer-only ticks broadcast instantaneously via BroadcastChannel without hammering SQLite disk writes
   useEffect(() => {
-    if (!hasHydratedBackend || !hasHydratedQuizzes || !backendConnected) return;
     const snap = {
       quizId: activeQuizId,
+      activeRoundIdx,
       currentQuestionIdx,
       activeTeamIdx,
       passedToTeamIdx,
       screenMode,
+      selectedOptionIds,
+      isSelectionLocked,
+      revealedPhase,
+      timerRemainingMs,
+      timerStatus,
+      revealedCluesCount,
+      revealedTiles,
+      revealedGraphemes,
+      wageredHalfPoints,
+      language,
+      useDevanagariNumerals,
+      themeMode,
+      projectorScoreBadge,
+      buzzerState,
+      stageTemplate: activeStageTemplate,
+      stageBranding,
       teamScores,
       attemptLog,
     };
+    latestSnapshotRef.current = snap;
+    if (!hasHydratedBackend || !hasHydratedQuizzes || isReadOnlyReceiverTab) return;
     const nextJson = buildSnapshotJson(snap);
     if (isApplyingRemoteRef.current) {
       isApplyingRemoteRef.current = false;
@@ -500,8 +631,53 @@ export const PrashnaManjushaApp: React.FC = () => {
     }
     if (nextJson === lastSyncedJsonRef.current) return;
     lastSyncedJsonRef.current = nextJson;
-    backendClient.saveSnapshot(snap);
-  }, [hasHydratedBackend, hasHydratedQuizzes, backendConnected, activeQuizId, currentQuestionIdx, activeTeamIdx, passedToTeamIdx, screenMode, teamScores, attemptLog]);
+
+    const structuralKey = JSON.stringify({
+      quizId: activeQuizId,
+      activeRoundIdx,
+      currentQuestionIdx,
+      activeTeamIdx,
+      passedToTeamIdx,
+      screenMode,
+      selectedOptionIds,
+      isSelectionLocked,
+      revealedPhase,
+      timerStatus,
+      teamScores,
+      attemptLog,
+    });
+    const isTimerTickOnly = structuralKey === lastStructuralSnapRef.current;
+    lastStructuralSnapRef.current = structuralKey;
+    backendClient.saveSnapshot(snap, isTimerTickOnly);
+  }, [
+    hasHydratedBackend,
+    hasHydratedQuizzes,
+    isReadOnlyReceiverTab,
+    activeQuizId,
+    activeRoundIdx,
+    currentQuestionIdx,
+    activeTeamIdx,
+    passedToTeamIdx,
+    screenMode,
+    selectedOptionIds,
+    isSelectionLocked,
+    revealedPhase,
+    timerRemainingMs,
+    timerStatus,
+    revealedCluesCount,
+    revealedTiles,
+    revealedGraphemes,
+    wageredHalfPoints,
+    language,
+    useDevanagariNumerals,
+    themeMode,
+    projectorScoreBadge,
+    buzzerState,
+    activeStageTemplate,
+    stageBranding,
+    teamScores,
+    attemptLog,
+  ]);
 
   // Persist Authoring Catalog to SQLite WAL on genuine local changes
   useEffect(() => {
@@ -528,6 +704,23 @@ export const PrashnaManjushaApp: React.FC = () => {
     setOrganizationName(q.organizationName);
     setActiveQuizType(q.quizType);
     setActiveQuizStatus(q.status || 'OPEN');
+    setActiveStageTemplateId(q.stageTemplateId || 'tpl-school-classic');
+    setStageBranding(q.stageBranding || {});
+    setConductorLayout(q.conductorLayout || 'STANDARD');
+    setSoundCueToggles({
+      question_display: true,
+      round_intro: true,
+      round_end: true,
+      option_lock: true,
+      timer_tick: true,
+      last_5_sec: true,
+      correct_answer: true,
+      wrong_answer: true,
+      buzzer_hit: true,
+      ...(q.soundCueToggles || {}),
+    });
+    setTournament(q.tournament || { enabled: false, stages: [] });
+    setBuzzerState({ status: 'OPEN', lockedOutTeamIds: [] });
     setTeams(q.teams);
     setRounds(q.rounds);
     setQuestions(q.questions);
@@ -678,6 +871,10 @@ export const PrashnaManjushaApp: React.FC = () => {
             year: lq.year,
             quizType: lq.quizType,
             status: lq.status || 'OPEN',
+            stageTemplateId: lq.stageTemplateId || 'tpl-school-classic',
+            stageBranding: lq.stageBranding || {},
+            conductorLayout: lq.conductorLayout || 'STANDARD',
+            tournament: lq.tournament || { enabled: false, stages: [] },
             teams: lq.teams,
             rounds: lq.rounds,
             questions: lq.questions,
@@ -685,19 +882,9 @@ export const PrashnaManjushaApp: React.FC = () => {
             attemptLog: lq.attemptLog || [],
           });
         });
-        // Ensure historical completed demo quizzes are available for cross-quiz analytics
-        const missingHist = historicalDemoQuizzes.filter((hq) => !loadedQuizzes.some((lq) => lq.id === hq.id));
-        const combined = [...loadedQuizzes, ...missingHist];
-        setQuizzes(combined);
-        missingHist.forEach((hq) => {
-          fetch(`/api/v1/quizzes/${encodeURIComponent(hq.id)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(hq),
-          }).catch(() => {});
-        });
+        setQuizzes(loadedQuizzes);
         // Hydrate workspace directly from authoritative per-quiz SQLite record
-        const target = combined.find((q) => q.id === activeQuizIdRef.current) || combined[0];
+        const target = loadedQuizzes.find((q) => q.id === activeQuizIdRef.current) || loadedQuizzes[0];
         if (target) {
           loadQuizIntoWorkspace(target);
         }
@@ -765,6 +952,11 @@ export const PrashnaManjushaApp: React.FC = () => {
       year: current?.year ?? 2026,
       quizType: activeQuizType,
       status: activeQuizStatus,
+      stageTemplateId: activeStageTemplateId,
+      stageBranding,
+      conductorLayout,
+      soundCueToggles,
+      tournament,
       teams,
       rounds,
       questions,
@@ -779,7 +971,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       const exists = prev.some((q) => q.id === activeQuizId);
       return exists ? prev.map((q) => (q.id === activeQuizId ? updated : q)) : [updated, ...prev];
     });
-  }, [hasHydratedBackend, hasHydratedQuizzes, activeQuizId, eventTitle, organizationName, activeQuizType, activeQuizStatus, teams, rounds, questions, teamScores, attemptLog]);
+  }, [hasHydratedBackend, hasHydratedQuizzes, activeQuizId, eventTitle, organizationName, activeQuizType, activeQuizStatus, activeStageTemplateId, stageBranding, conductorLayout, soundCueToggles, tournament, teams, rounds, questions, teamScores, attemptLog]);
 
   // Auto-fade projector score badge after 4.5s
   useEffect(() => {
@@ -788,28 +980,62 @@ export const PrashnaManjushaApp: React.FC = () => {
     return () => clearTimeout(timer);
   }, [projectorScoreBadge]);
 
-  // Timer countdown hook (strictly requires LIVE quiz status)
+  // Timer countdown hook (strictly runs ONLY on Conductor tab while quiz is LIVE — prevents multi-tab double-ticking!)
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | undefined;
-    if (timerStatus === 'RUNNING' && activeQuizStatus === 'LIVE') {
+    if (timerStatus === 'RUNNING' && activeQuizStatus === 'LIVE' && !isReadOnlyReceiverTab) {
+      const useLoopClock = sound.hasTimerLoop() && soundCueToggles.timer_tick !== false;
+      if (useLoopClock) {
+        sound.stopSuspenseBed();
+        sound.startTimerLoop();
+      }
       interval = setInterval(() => {
         setTimerRemainingMs((prev) => {
           if (prev <= 1000) {
+            sound.stopTimerLoop();
             sound.playCue('time_up');
             setTimerStatus('EXPIRED');
             return 0;
           }
-          if (prev <= 5500 && prev > 1000) {
-            sound.playCue('last_5_sec');
-          } else {
-            sound.playCue('timer_tick');
+          if (!useLoopClock) {
+            if (prev <= 5500 && prev > 1000) {
+              sound.playCue('last_5_sec');
+            } else {
+              sound.playCue('timer_tick');
+            }
           }
           return prev - 1000;
         });
       }, 1000);
+    } else {
+      sound.stopTimerLoop();
     }
-    return () => clearInterval(interval);
-  }, [timerStatus, activeQuizStatus]);
+    return () => {
+      clearInterval(interval);
+      sound.stopTimerLoop();
+    };
+  }, [timerStatus, activeQuizStatus, isReadOnlyReceiverTab, activeStageTemplate.timerLoopUrl, soundCueToggles.timer_tick]);
+
+  // Optional KBC / Template Suspense Bed (plays softly on Conductor while question is open & timer is idle)
+  useEffect(() => {
+    const shouldPlaySuspense =
+      activeTab === 'LIVE_CONDUCTOR' &&
+      activeQuizStatus === 'LIVE' &&
+      screenMode === 'QUESTION_STAGE' &&
+      revealedPhase === 'SHOWN' &&
+      timerStatus !== 'RUNNING' &&
+      Boolean(activeStageTemplate.playSuspenseBed) &&
+      sound.hasSuspenseBed() &&
+      soundCueToggles.drumroll !== false;
+    if (shouldPlaySuspense) {
+      sound.startSuspenseBed();
+    } else {
+      sound.stopSuspenseBed();
+    }
+    return () => {
+      sound.stopSuspenseBed();
+    };
+  }, [activeTab, activeQuizStatus, screenMode, revealedPhase, timerStatus, activeStageTemplate.playSuspenseBed, activeStageTemplate.suspenseBedUrl, soundCueToggles.drumroll]);
 
   // Live Quiz Handlers (strictly guarded: only mutable while activeQuizStatus === 'LIVE')
   const isLiveMutable = activeQuizStatus === 'LIVE';
@@ -822,13 +1048,18 @@ export const PrashnaManjushaApp: React.FC = () => {
     } else {
       setSelectedOptionIds([optId]);
     }
-    sound.playCue('option_lock');
+    // Avoid double-triggering long KBC Lock MP3 on highlight; play Lock cue on actual Lock click
+    if (!activeStageTemplate.customCueUrls?.option_lock) {
+      sound.playCue('option_lock');
+    }
   };
 
   const handleLockSelection = () => {
     if (!isLiveMutable || revealedPhase === 'REVEALED') return;
     setIsSelectionLocked(true);
     setRevealedPhase('LOCKED');
+    sound.stopTimerLoop();
+    sound.stopSuspenseBed();
     sound.playCue('option_lock');
   };
 
@@ -867,7 +1098,34 @@ export const PrashnaManjushaApp: React.FC = () => {
       }));
     }
 
+    sound.stopTimerLoop();
+    sound.stopSuspenseBed();
     sound.playCue(params.outcome === 'CORRECT' || params.outcome === 'PARTIAL' ? 'correct_answer' : 'wrong_answer');
+
+    // Optional Round-End sound when the final question of the current round is revealed
+    const isLastQInCurrentRound = posInRound >= Math.max(0, roundQuestionIndices.length - 1);
+    if (isLastQInCurrentRound && (activeStageTemplate.playRoundEndSound || soundCueToggles.round_end) && soundCueToggles.round_end !== false) {
+      setTimeout(() => sound.playCue('round_end'), 550);
+    }
+
+    // Buzzer round wrong-answer lockout + optional penalty
+    const isBuzzer = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+    if (isBuzzer && params.outcome === 'WRONG' && targetTeamId) {
+      const nextLocked = Array.from(new Set([...buzzerState.lockedOutTeamIds, targetTeamId]));
+      const nextBuzzer: BuzzerState = {
+        status: 'CLOSED',
+        claimedTeamId: targetTeamId,
+        claimedTeamName: targetTeam?.teamName || targetTeamId,
+        lockedOutTeamIds: nextLocked,
+      };
+      setBuzzerState(nextBuzzer);
+      backendClient.broadcastBuzzerUpdate(nextBuzzer);
+      fetch('/api/v1/live/buzzer/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nextBuzzer),
+      }).catch(() => {});
+    }
 
     if (targetTeamId) {
       const tx: PublicAudienceProjection['lastScoreEvent'] = {
@@ -899,8 +1157,14 @@ export const PrashnaManjushaApp: React.FC = () => {
   const handleRevealAndAutoScore = () => {
     if (!isAutoEval || !activeQuestion) return;
     const isWager = activeQuestion.typeId === 'WAGER' || activeQuestion.typeId === 'WAGER_RISK';
+    const isBuzzer = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
     const effectiveDirect = isWager && wageredHalfPoints ? wageredHalfPoints : directHalfPts;
-    const effectivePenalty = isWager && wageredHalfPoints ? wageredHalfPoints : 0;
+    const effectivePenalty =
+      isWager && wageredHalfPoints
+        ? wageredHalfPoints
+        : isBuzzer
+        ? activeRound?.buzzerWrongPenaltyHalfPoints ?? 0
+        : 0;
     const res = evaluateObjectiveSelection({
       question: activeQuestion,
       selectedOptionIds,
@@ -1003,6 +1267,60 @@ export const PrashnaManjushaApp: React.FC = () => {
     setTimerRemainingMs((targetQ?.timerDurationSeconds ?? targetRound?.timerDurationSeconds ?? 30) * 1000);
     setTimerStatus(activeQuizStatus === 'LIVE' && targetQ?.autoStartTimer ? 'RUNNING' : 'IDLE');
     setScreenMode(activeQuizStatus === 'COMPLETED' ? 'FINAL_PODIUM' : activeQuizStatus === 'PAUSED' ? 'PAUSED' : 'QUESTION_STAGE');
+
+    // Reset buzzer state cleanly for the new question
+    const openBuzzer: BuzzerState = { status: 'OPEN', lockedOutTeamIds: [] };
+    setBuzzerState(openBuzzer);
+    backendClient.broadcastBuzzerUpdate(openBuzzer);
+    fetch('/api/v1/live/buzzer/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(openBuzzer),
+    }).catch(() => {});
+
+    // Optional KBC / Template Question Display Sound
+    if (activeQuizStatus === 'LIVE' && (activeStageTemplate.playQuestionDisplaySound || soundCueToggles.question_display) && soundCueToggles.question_display !== false) {
+      sound.playCue('question_display');
+    }
+  };
+
+  const syncBuzzerToServer = (next: BuzzerState) => {
+    setBuzzerState(next);
+    backendClient.broadcastBuzzerUpdate(next);
+    fetch('/api/v1/live/buzzer/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(next),
+    }).catch(() => {});
+  };
+
+  const handleClaimBuzzerTeam = (teamId: string) => {
+    if (!isLiveMutable || buzzerState.lockedOutTeamIds.includes(teamId)) return;
+    const idx = teams.findIndex((t) => t.id === teamId);
+    if (idx >= 0) setActiveTeamIdx(idx);
+    const t = teams[idx];
+    const next: BuzzerState = {
+      ...buzzerState,
+      status: 'CLAIMED',
+      claimedTeamId: teamId,
+      claimedTeamName: t ? `${t.tableBadge || ''}: ${t.teamName}` : teamId,
+      claimedAtMs: Date.now(),
+    };
+    syncBuzzerToServer(next);
+    sound.playCue('buzzer_hit');
+  };
+
+  const handleClearBuzzer = () => {
+    if (!isLiveMutable) return;
+    syncBuzzerToServer({ status: 'OPEN', lockedOutTeamIds: buzzerState.lockedOutTeamIds });
+  };
+
+  const handleReopenBuzzer = () => {
+    if (!isLiveMutable) return;
+    setRevealedPhase('SHOWN');
+    setSelectedOptionIds([]);
+    setIsSelectionLocked(false);
+    syncBuzzerToServer({ status: 'OPEN', lockedOutTeamIds: buzzerState.lockedOutTeamIds });
   };
 
   const handleSelectRound = (roundIdx: number, showIntro = false) => {
@@ -1014,7 +1332,8 @@ export const PrashnaManjushaApp: React.FC = () => {
     resetForQuestion(firstIdx >= 0 ? firstIdx : 0, clampedR);
     if (showIntro) {
       setScreenMode('ROUND_INTRO');
-      sound.playCue('round_intro');
+      const isFastRound = targetRound?.mode === 'RAPID_FIRE' || targetRound?.mode === 'BUZZER' || targetRound?.allocationMode === 'BUZZER';
+      sound.playCue(isFastRound ? 'rapid_fire_start' : 'round_intro');
     }
   };
 
@@ -1105,11 +1424,15 @@ export const PrashnaManjushaApp: React.FC = () => {
       : undefined,
   };
 
+  const isBuzzerActiveRound = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
   const audienceProjection: PublicAudienceProjection = {
     quizId: activeQuizId,
     seq: 1,
     screenMode,
     isPracticeMode: activeQuizType === 'PRACTICE',
+    stageTemplate: activeStageTemplate,
+    stageBranding,
+    buzzerState: isBuzzerActiveRound ? buzzerState : undefined,
     currentRoundIndex: activeRound?.index ?? 1,
     currentRoundTitle: activeRound?.title ?? { mr: 'फेरी १', en: 'Round 1' },
     currentQuestionIndex: posInRound + 1,
@@ -1232,6 +1555,7 @@ export const PrashnaManjushaApp: React.FC = () => {
               { id: 'QUIZZES' as const, short: 'QZ', label: 'All Quizzes', badge: quizzes.length },
               { id: 'LIVE_CONDUCTOR' as const, short: 'LC', label: 'Live Conductor' },
               { id: 'FULL_PROJECTOR' as const, short: 'PR', label: 'Audience Projector' },
+              { id: 'BUZZER' as const, short: 'BZ', label: 'Team Buzzer (LAN)' },
               { id: 'PRE_FLIGHT' as const, short: 'PF', label: 'Pre-Flight Check' },
             ].map((item) => (
               <button
@@ -1272,7 +1596,9 @@ export const PrashnaManjushaApp: React.FC = () => {
               { id: 'QUESTION_BANK' as const, short: 'QB', label: 'Question Bank' },
               { id: 'TEAMS' as const, short: 'TM', label: 'Teams & Seating', badge: teams.length },
               { id: 'ROUNDS' as const, short: 'RD', label: 'Rounds & Branding', badge: rounds.length },
-              { id: 'IMPORT_BACKUP' as const, short: 'IB', label: 'Import & Backup' },
+              { id: 'STAGE_THEMES' as const, short: 'QT', label: 'Question Templates' },
+              { id: 'TOURNAMENT' as const, short: 'TR', label: 'Tournament Heats' },
+              { id: 'IMPORT_BACKUP' as const, short: 'IB', label: 'Import & Export' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -1384,39 +1710,21 @@ export const PrashnaManjushaApp: React.FC = () => {
                   className={`segmented-btn ${language === langCode ? 'active' : ''}`}
                   onClick={() => setLanguage(langCode)}
                 >
-                  {langCode === 'mr' ? 'मराठी' : langCode === 'hi' ? 'हिन्दी' : 'English'}
+                  {langCode === 'mr' ? 'मराठी' : langCode === 'hi' ? 'हिं' : 'En'}
                 </button>
               ))}
             </div>
-
-            <button type="button" className="tool-btn" onClick={() => setUseDevanagariNumerals((p) => !p)}>
-              {useDevanagariNumerals ? '१२३' : '123'}
-            </button>
-
-            <div className="segmented-group" role="group" aria-label="Color Mode">
-              <button type="button" className={`segmented-btn ${themeMode === 'HIGH_CONTRAST_DARK' ? 'active' : ''}`} onClick={() => setThemeMode('HIGH_CONTRAST_DARK')}>Dark</button>
-              <button type="button" className={`segmented-btn ${themeMode === 'HIGH_CONTRAST_LIGHT' ? 'active' : ''}`} onClick={() => setThemeMode('HIGH_CONTRAST_LIGHT')}>Light</button>
-            </div>
-
-            <div className="segmented-group" role="group" aria-label="Accent Theme">
-              <button type="button" className={`segmented-btn ${accentTheme === 'bronze' ? 'active' : ''}`} onClick={() => setAccentTheme('bronze')}>Bronze</button>
-              <button type="button" className={`segmented-btn ${accentTheme === 'mono' ? 'active' : ''}`} onClick={() => setAccentTheme('mono')}>Mono</button>
-            </div>
-
-            <button type="button" className={`tool-btn ${washedOutSimulator ? 'accent' : ''}`} onClick={() => setWashedOutSimulator((p) => !p)}>
-              {washedOutSimulator ? 'Sim: On' : 'Sim'}
-            </button>
 
             <button type="button" className={`tool-btn ${isMuted ? 'danger' : ''}`} onClick={() => setIsMuted(sound.toggleMasterMute())}>
               {isMuted ? 'Muted' : 'Audio'}
             </button>
 
-            <button type="button" className="tool-btn" onClick={() => setAudioStudioOpen(true)}>
-              Sound Studio
+            <button type="button" className="tool-btn" onClick={() => setSettingsModalOpen(true)}>
+              Display & LAN
             </button>
 
-            <button type="button" className="tool-btn accent" onClick={() => setLanModalOpen(true)}>
-              LAN · {userRole}
+            <button type="button" className="tool-btn accent" onClick={() => setTutorialOpen(true)}>
+              ? Guide
             </button>
           </div>
         </header>
@@ -1454,7 +1762,7 @@ export const PrashnaManjushaApp: React.FC = () => {
                 if (found) loadQuizIntoWorkspace(found);
                 handleTabChange('TEAMS');
               }}
-              onCreateQuiz={({ title, organizationName: org, year, quizType, status, cloneFromQuizId, initialTeams }) => {
+              onCreateQuiz={({ title, organizationName: org, year, quizType, status, soundCueToggles: initSounds, cloneFromQuizId, initialTeams }) => {
                 const source = cloneFromQuizId ? quizzes.find((q) => q.id === cloneFromQuizId) : null;
                 const resolvedTeams =
                   initialTeams !== undefined
@@ -1469,6 +1777,7 @@ export const PrashnaManjushaApp: React.FC = () => {
                   year,
                   quizType,
                   status,
+                  soundCueToggles: initSounds,
                   teams: resolvedTeams,
                   rounds: source ? JSON.parse(JSON.stringify(source.rounds)) : initialSeed.rounds.slice(0, 1),
                   questions: source ? JSON.parse(JSON.stringify(source.questions)) : initialSeed.questions.slice(0, 5),
@@ -1493,6 +1802,7 @@ export const PrashnaManjushaApp: React.FC = () => {
                   setOrganizationName(patch.organizationName);
                   setActiveQuizType(patch.quizType);
                   setActiveQuizStatus(patch.status);
+                  if (patch.soundCueToggles) setSoundCueToggles(patch.soundCueToggles);
                 }
               }}
               onChangeQuizStatus={handleChangeQuizStatus}
@@ -1608,6 +1918,120 @@ export const PrashnaManjushaApp: React.FC = () => {
             quizStatus={activeQuizStatus}
             onChangeQuizStatus={(nextStatus) => handleChangeQuizStatus(activeQuizId, nextStatus)}
             onMarkQuizCompleted={() => handleChangeQuizStatus(activeQuizId, 'COMPLETED')}
+            conductorLayout={conductorLayout}
+            onChangeConductorLayout={setConductorLayout}
+            buzzerState={isBuzzerActiveRound ? buzzerState : undefined}
+            onClaimBuzzerTeam={handleClaimBuzzerTeam}
+            onClearBuzzer={handleClearBuzzer}
+            onReopenBuzzer={handleReopenBuzzer}
+            soundCueToggles={soundCueToggles}
+            onToggleSoundCue={(cueId, enabled) => {
+              setSoundCueToggles((prev) => ({ ...prev, [cueId]: enabled }));
+              sound.setCueEnabled(cueId as any, enabled);
+            }}
+            onTestSoundCue={(cueId) => {
+              if (cueId === '__STOP__') {
+                sound.stopActiveOneShot();
+                sound.stopTimerLoop();
+                sound.stopSuspenseBed();
+                return;
+              }
+              sound.playCue(cueId as any);
+            }}
+          />
+        )}
+
+        {activeTab === 'BUZZER' && (
+          <TeamBuzzerView
+            teams={teams}
+            eventTitle={eventTitle}
+            buzzerState={buzzerState}
+            onPressBuzzer={async (teamId, teamName) => {
+              try {
+                const res = await fetch('/api/v1/live/buzzer/press', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ teamId, teamName }),
+                });
+                const data = await res.json();
+                if (data.buzzer) {
+                  setBuzzerState(data.buzzer);
+                  backendClient.broadcastBuzzerUpdate(data.buzzer);
+                }
+                return { ok: Boolean(data.ok), error: data.error };
+              } catch {
+                // Offline same-browser BroadcastChannel fallback
+                if (buzzerState.status !== 'OPEN') return { ok: false, error: 'Buzzer already claimed.' };
+                const next: BuzzerState = {
+                  ...buzzerState,
+                  status: 'CLAIMED',
+                  claimedTeamId: teamId,
+                  claimedTeamName: teamName,
+                  claimedAtMs: Date.now(),
+                };
+                setBuzzerState(next);
+                backendClient.broadcastBuzzerUpdate(next);
+                return { ok: true };
+              }
+            }}
+          />
+        )}
+
+        {activeTab === 'STAGE_THEMES' && (
+          <StageTemplateStudioView
+            activeTemplate={activeStageTemplate}
+            customTemplates={customStageTemplates}
+            stageBranding={stageBranding}
+            organizationName={organizationName}
+            eventTitle={eventTitle}
+            language={language}
+            useDevanagariNumerals={useDevanagariNumerals}
+            themeMode={themeMode}
+            sampleProjection={audienceProjection}
+            sound={sound}
+            onSelectTemplateForQuiz={(id) => setActiveStageTemplateId(id)}
+            onSaveCustomTemplate={(tpl) => {
+              setCustomStageTemplates((prev) => [...prev.filter((x) => x.id !== tpl.id), tpl]);
+              fetch(`/api/v1/stage-templates/${encodeURIComponent(tpl.id)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(tpl),
+              }).catch(() => {});
+            }}
+            onDeleteCustomTemplate={(id) => {
+              setCustomStageTemplates((prev) => prev.filter((x) => x.id !== id));
+              if (activeStageTemplateId === id) setActiveStageTemplateId('tpl-school-classic');
+              fetch(`/api/v1/stage-templates/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+            }}
+            onUpdateStageBranding={setStageBranding}
+          />
+        )}
+
+        {activeTab === 'TOURNAMENT' && (
+          <TournamentBracketView
+            teams={teams}
+            rounds={rounds}
+            teamScores={teamScores}
+            tournament={tournament}
+            useDevanagariNumerals={useDevanagariNumerals}
+            onChangeTournament={setTournament}
+            onConductHeat={(stageId, heatId, _heatTeamIds, heatRoundIds, resetScores) => {
+              setTournament((prev) => ({ ...prev, activeStageId: stageId, activeHeatId: heatId }));
+              if (resetScores) {
+                setTeamScores((prev) => {
+                  const next = { ...prev };
+                  _heatTeamIds.forEach((id) => {
+                    next[id] = 0;
+                  });
+                  return next;
+                });
+              }
+              if (heatRoundIds.length > 0) {
+                const rIdx = rounds.findIndex((r) => r.id === heatRoundIds[0]);
+                if (rIdx >= 0) handleSelectRound(rIdx, true);
+              }
+              handleTabChange('LIVE_CONDUCTOR');
+            }}
           />
         )}
 
@@ -1894,6 +2318,8 @@ export const PrashnaManjushaApp: React.FC = () => {
             }
             onDeleteQuestion={(qId) => setQuestions((prev) => prev.filter((q) => q.id !== qId))}
             onBulkImportQuestions={(imported) => setQuestions((prev) => [...prev, ...imported])}
+            onReplaceAllQuestions={(allNext) => setQuestions(allNext)}
+            teamScores={teamScores}
             onRestoreBundle={(b) => {
               setOrganizationName(b.organizationName);
               setEventTitle(b.eventTitle);
@@ -1935,6 +2361,56 @@ export const PrashnaManjushaApp: React.FC = () => {
           onClose={() => setAudioStudioOpen(false)}
           sound={sound}
           onMasterMuteChange={(muted) => setIsMuted(muted)}
+        />
+
+        <ModalDialog
+          isOpen={settingsModalOpen}
+          onClose={() => setSettingsModalOpen(false)}
+          title="Display, Audio & LAN Settings"
+          headerMeta={<span className="status-pill cool">{userRole}</span>}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="quiet-well" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Color Mode</span>
+              <div className="segmented-group">
+                <button type="button" className={`segmented-btn ${themeMode === 'HIGH_CONTRAST_DARK' ? 'active' : ''}`} onClick={() => setThemeMode('HIGH_CONTRAST_DARK')}>Dark</button>
+                <button type="button" className={`segmented-btn ${themeMode === 'HIGH_CONTRAST_LIGHT' ? 'active' : ''}`} onClick={() => setThemeMode('HIGH_CONTRAST_LIGHT')}>Light</button>
+              </div>
+            </div>
+            <div className="quiet-well" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Accent Palette</span>
+              <div className="segmented-group">
+                <button type="button" className={`segmented-btn ${accentTheme === 'bronze' ? 'active' : ''}`} onClick={() => setAccentTheme('bronze')}>Bronze</button>
+                <button type="button" className={`segmented-btn ${accentTheme === 'mono' ? 'active' : ''}`} onClick={() => setAccentTheme('mono')}>Mono</button>
+              </div>
+            </div>
+            <div className="quiet-well" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Numerals Script</span>
+              <button type="button" className="tool-btn" onClick={() => setUseDevanagariNumerals((p) => !p)}>
+                {useDevanagariNumerals ? 'Devanagari (१२३)' : 'Western (123)'}
+              </button>
+            </div>
+            <div className="quiet-well" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>Washed-Out Projector Simulator</span>
+              <button type="button" className={`tool-btn ${washedOutSimulator ? 'accent' : ''}`} onClick={() => setWashedOutSimulator((p) => !p)}>
+                {washedOutSimulator ? 'Active (On)' : 'Off'}
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '4px' }}>
+              <button type="button" className="tool-btn" onClick={() => { setSettingsModalOpen(false); setAudioStudioOpen(true); }}>
+                Open Sound Studio
+              </button>
+              <button type="button" className="tool-btn accent" onClick={() => { setSettingsModalOpen(false); setLanModalOpen(true); }}>
+                LAN Session & Role ({userRole})
+              </button>
+            </div>
+          </div>
+        </ModalDialog>
+
+        <TeacherTutorialModal
+          isOpen={tutorialOpen}
+          onClose={() => setTutorialOpen(false)}
+          onNavigate={(tab) => handleTabChange(tab as AppTab)}
         />
 
         {activeTab === 'ANALYTICS' && (

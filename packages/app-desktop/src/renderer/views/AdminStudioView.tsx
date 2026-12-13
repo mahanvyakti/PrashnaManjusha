@@ -5,7 +5,16 @@ import {
   type RoundConfig,
   type TeamRecord,
 } from '@quiz/contracts';
-import { QUESTION_TYPE_META_LIST, getQuestionTypeMeta } from '@quiz/ui-kit';
+import { QUESTION_TYPE_META_LIST, ModalDialog, getQuestionTypeMeta } from '@quiz/ui-kit';
+import { auditSubjectRoundRobin, autoOrderBySubjectCycles } from '../../domain/SubjectFairnessPlanner';
+import {
+  applyDeduplicatedImport,
+  buildExcelWorkbookBuffer,
+  classifyQuestionDuplicates,
+  parseExcelQuestionsBuffer,
+  type DuplicateResolution,
+  type QuestionImportCandidate,
+} from '../../domain/ExcelAndDedupeService';
 
 export interface QuizSummaryForEnrollment {
   id: string;
@@ -44,6 +53,8 @@ export interface AdminStudioViewProps {
   onSaveQuestion: (question: QuestionRecord) => void;
   onDeleteQuestion: (questionId: string) => void;
   onBulkImportQuestions: (questions: QuestionRecord[]) => void;
+  onReplaceAllQuestions?: (questions: QuestionRecord[]) => void;
+  teamScores?: Record<string, number>;
   onRestoreBundle: (bundle: {
     organizationName: string;
     eventTitle: string;
@@ -82,6 +93,8 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
   onSaveQuestion,
   onDeleteQuestion,
   onBulkImportQuestions,
+  onReplaceAllQuestions,
+  teamScores = {},
   onRestoreBundle,
 }) => {
   const [subTab, setSubTab] = useState<'QUESTIONS' | 'TEAMS' | 'QUIZ_ROUNDS' | 'IMPORT_BUNDLE'>(initialSection);
@@ -156,6 +169,20 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
   const [parsedPreview, setParsedPreview] = useState<
     Array<{ line: number; valid: boolean; error?: string; record?: QuestionRecord }>
   >([]);
+
+  // Excel / Selective Export + Deduplication Review State
+  const [exportQuestions, setExportQuestions] = useState(true);
+  const [exportTeams, setExportTeams] = useState(false);
+  const [exportRounds, setExportRounds] = useState(false);
+  const [exportScores, setExportScores] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'XLSX' | 'CSV' | 'JSON'>('XLSX');
+  const [dedupeCandidates, setDedupeCandidates] = useState<QuestionImportCandidate[]>([]);
+  const [dedupeErrors, setDedupeErrors] = useState<Array<{ rowNumber: number; message: string }>>([]);
+  const [dedupeModalOpen, setDedupeModalOpen] = useState(false);
+
+  // Buzzer Round Config State
+  const [buzzerPenaltyPts, setBuzzerPenaltyPts] = useState(5);
+  const [allowRebuzz, setAllowRebuzz] = useState(true);
 
   const showMsg = (kind: 'ok' | 'bad', text: string) => setFeedback({ kind, text });
 
@@ -412,11 +439,13 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
       },
       mode: roundMode,
       allocationMode: roundMode === 'BUZZER' ? 'BUZZER' : 'TURN_BASED',
-      questionIds: [],
+      buzzerWrongPenaltyHalfPoints: roundMode === 'BUZZER' ? Math.round(buzzerPenaltyPts * 2) : 0,
+      allowRebuzzOnWrong: roundMode === 'BUZZER' ? allowRebuzz : false,
+      questionIds: editingRoundId ? rounds.find((r) => r.id === editingRoundId)?.questionIds ?? [] : [],
       timerDurationSeconds: roundTimerSec,
       scoringRule: {
         directCorrectHalfPoints: Math.round(directPts * 2),
-        directWrongHalfPoints: 0,
+        directWrongHalfPoints: roundMode === 'BUZZER' ? -Math.round(buzzerPenaltyPts * 2) : 0,
         passBounceCorrectHalfPoints: Math.round(passPts * 2),
         passBounceWrongHalfPoints: 0,
         maxPasses: 2,
@@ -1442,126 +1471,434 @@ export const AdminStudioView: React.FC<AdminStudioViewProps> = ({
                   </div>
                 </label>
               </div>
+              {roundMode === 'BUZZER' && (
+                <div className="quiet-well" style={{ padding: '8px 10px', gap: '8px' }}>
+                  <div className="form-grid-2">
+                    <label className="form-field">
+                      <span className="form-label">Wrong Buzz Penalty (pts)</span>
+                      <input type="number" className="form-input" min={0} max={50} value={buzzerPenaltyPts} onChange={(e) => setBuzzerPenaltyPts(Math.max(0, Number(e.target.value)))} />
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)', cursor: 'pointer', alignSelf: 'end', paddingBottom: '8px' }}>
+                      <input type="checkbox" checked={allowRebuzz} onChange={(e) => setAllowRebuzz(e.target.checked)} />
+                      <span>Allow re-open buzzer after wrong answer</span>
+                    </label>
+                  </div>
+                </div>
+              )}
               <button type="submit" className="tool-btn accent" style={{ alignSelf: 'flex-start' }}>
                 {editingRoundId ? 'Save Round' : 'Add Round'}
               </button>
             </form>
 
-            <div style={{ borderTop: '1px solid var(--color-rule)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {rounds.map((r) => (
-                <div key={r.id} className="quiet-well" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-                      Round {r.index}: {r.title.mr || r.title.en}
+            <div style={{ borderTop: '1px solid var(--color-rule)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {rounds.map((r) => {
+                const qMap = new Map(questions.map((q) => [q.id, q]));
+                const audit = auditSubjectRoundRobin(r.questionIds ?? [], qMap, Math.max(1, teams.length));
+                return (
+                  <div key={r.id} className="quiet-well" style={{ gap: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
+                          Round {r.index}: {r.title.mr || r.title.en}
+                        </div>
+                        <div className="panel-subtext">
+                          {r.mode} · {r.timerDurationSeconds ?? 30}s · {(r.questionIds ?? []).length} Qs
+                          {r.mode === 'BUZZER' ? ` · Penalty -${(r.buzzerWrongPenaltyHalfPoints ?? 0) / 2} pts` : ''}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span className={`status-pill ${audit.isBalanced ? 'ok' : 'warn'}`} title={audit.warnings.join(' ')}>
+                          {audit.isBalanced ? `Subject Fair (${audit.completeCycles} cycles)` : 'Subject Mix Unbalanced'}
+                        </span>
+                        {!audit.isBalanced && (r.questionIds ?? []).length >= teams.length && (
+                          <button
+                            type="button"
+                            className="tool-btn"
+                            onClick={() => {
+                              const reordered = autoOrderBySubjectCycles(r.questionIds ?? [], qMap, Math.max(1, teams.length));
+                              onSaveRound({ ...r, questionIds: reordered });
+                              showMsg('ok', `Auto-ordered Round ${r.index} into balanced ${teams.length}-team subject cycles.`);
+                            }}
+                          >
+                            Auto-Order Subjects
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="tool-btn"
+                          onClick={() => {
+                            setEditingRoundId(r.id);
+                            setRoundTitleMr(r.title.mr ?? '');
+                            setRoundTitleEn(r.title.en ?? '');
+                            setRoundMode(r.mode);
+                            setRoundTimerSec(r.timerDurationSeconds ?? 30);
+                            setBuzzerPenaltyPts((r.buzzerWrongPenaltyHalfPoints ?? 10) / 2);
+                            setAllowRebuzz(r.allowRebuzzOnWrong ?? true);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn danger"
+                          disabled={rounds.length <= 1}
+                          onClick={() => onDeleteRound(r.id)}
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </div>
-                    <div className="panel-subtext">{r.mode} · {r.timerDurationSeconds ?? 30}s</div>
+                    {audit.warnings.length > 0 && (
+                      <div className="panel-subtext" style={{ color: 'var(--color-warn)', fontSize: '0.72rem' }}>
+                        {audit.warnings[0]}
+                      </div>
+                    )}
                   </div>
-                  <div style={{ display: 'flex', gap: '4px' }}>
-                    <button
-                      type="button"
-                      className="tool-btn"
-                      onClick={() => {
-                        setEditingRoundId(r.id);
-                        setRoundTitleMr(r.title.mr ?? '');
-                        setRoundTitleEn(r.title.en ?? '');
-                        setRoundMode(r.mode);
-                        setRoundTimerSec(r.timerDurationSeconds ?? 30);
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="tool-btn danger"
-                      disabled={rounds.length <= 1}
-                      onClick={() => onDeleteRound(r.id)}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
         </fieldset>
       )}
 
-      {/* SUB-TAB 4: CSV IMPORTER & QUIZ BUNDLES */}
+      {/* SUB-TAB 4: SELECTIVE EXPORT, EXCEL IMPORT & DEDUPLICATION STUDIO */}
       {subTab === 'IMPORT_BUNDLE' && (
-        <div className="analytics-grid-2" style={{ alignItems: 'start' }}>
-          <div className="panel-card" style={{ gap: '10px' }}>
-            <div className="panel-card-header">
-              <span className="panel-title">Bulk CSV / Marathi Question Importer</span>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button type="button" className="tool-btn" onClick={handleDownloadSampleCsv}>
-                  Download Sample CSV
-                </button>
-                <label className="tool-btn" style={{ cursor: 'pointer' }}>
-                  Upload CSV File
-                  <input type="file" accept=".csv,.tsv,.txt" onChange={handleUploadCsvFile} style={{ display: 'none' }} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
+          <div className="analytics-grid-2" style={{ alignItems: 'start' }}>
+            {/* Left: Selective Export Studio */}
+            <div className="panel-card" style={{ gap: '12px' }}>
+              <div className="panel-card-header">
+                <span className="panel-title">Selective Export Studio</span>
+                <span className="status-pill ok">Offline .xlsx / .csv / .json</span>
+              </div>
+              <span className="panel-subtext">
+                Pick exact entities and export format. Export Questions-Only as Excel (.xlsx) for teacher review and re-import.
+              </span>
+
+              <div className="quiet-well" style={{ gap: '8px', padding: '10px 12px' }}>
+                <span className="form-label">Select Entities to Export</span>
+                <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={exportQuestions} onChange={(e) => setExportQuestions(e.target.checked)} />
+                    <span>Questions ({questions.length})</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={exportTeams} onChange={(e) => setExportTeams(e.target.checked)} />
+                    <span>Teams ({teams.length})</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={exportRounds} onChange={(e) => setExportRounds(e.target.checked)} />
+                    <span>Rounds ({rounds.length})</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-xs)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={exportScores} onChange={(e) => setExportScores(e.target.checked)} />
+                    <span>Live Scores</span>
+                  </label>
+                </div>
+
+                <label className="form-field" style={{ marginTop: '4px' }}>
+                  <span className="form-label">Export Format</span>
+                  <select className="form-select" value={exportFormat} onChange={(e) => setExportFormat(e.target.value as any)}>
+                    <option value="XLSX">Excel Workbook (.xlsx) — Best for Teachers</option>
+                    <option value="CSV">CSV UTF-8 with BOM (.csv) — Marathi/Hindi Safe</option>
+                    <option value="JSON">Quiz Bundle Backup (.quizbundle.json) — Lossless</option>
+                  </select>
                 </label>
               </div>
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="tool-btn accent"
+                  onClick={() => {
+                    if (!exportQuestions && !exportTeams && !exportRounds) {
+                      showMsg('bad', 'Select at least one entity to export.');
+                      return;
+                    }
+                    const stamp = new Date().toISOString().slice(0, 10);
+                    if (exportFormat === 'XLSX') {
+                      const buf = buildExcelWorkbookBuffer({
+                        questions: exportQuestions ? questions : undefined,
+                        teams: exportTeams ? teams : undefined,
+                        rounds: exportRounds ? rounds : undefined,
+                        teamScores: exportScores ? teamScores : undefined,
+                      });
+                      const blob = new Blob([buf.buffer as ArrayBuffer], {
+                        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                      });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `prashnamanjusha-export-${stamp}.xlsx`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      showMsg('ok', 'Exported selected entities as Excel (.xlsx).');
+                    } else if (exportFormat === 'CSV') {
+                      const header = 'ID,Type,Subject,Difficulty,Prompt_MR,Prompt_EN,OptA,OptB,OptC,OptD,CorrectKeys,AnswerKey\n';
+                      const rows = questions
+                        .map((q) =>
+                          [
+                            q.id,
+                            q.typeId,
+                            `"${(q.subjectTag ?? '').replace(/"/g, '""')}"`,
+                            q.difficulty ?? 'MEDIUM',
+                            `"${(q.prompt.mr ?? '').replace(/"/g, '""')}"`,
+                            `"${(q.prompt.en ?? '').replace(/"/g, '""')}"`,
+                            `"${(q.options?.[0]?.label.mr ?? '').replace(/"/g, '""')}"`,
+                            `"${(q.options?.[1]?.label.mr ?? '').replace(/"/g, '""')}"`,
+                            `"${(q.options?.[2]?.label.mr ?? '').replace(/"/g, '""')}"`,
+                            `"${(q.options?.[3]?.label.mr ?? '').replace(/"/g, '""')}"`,
+                            (q.secretPayload.correctOptionIds ?? []).join('|'),
+                            `"${(q.secretPayload.officialAnswerDisplay?.mr ?? '').replace(/"/g, '""')}"`,
+                          ].join(',')
+                        )
+                        .join('\n');
+                      const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `prashnamanjusha-questions-${stamp}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      showMsg('ok', 'Exported questions as UTF-8 BOM CSV.');
+                    } else {
+                      handleExportBundle();
+                    }
+                  }}
+                >
+                  Export Selected ({exportFormat})
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => {
+                    const buf = buildExcelWorkbookBuffer({ questions: [] });
+                    const blob = new Blob([buf.buffer as ArrayBuffer], {
+                      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'prashnamanjusha-questions-template.xlsx';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    showMsg('ok', 'Downloaded blank Excel (.xlsx) question template.');
+                  }}
+                >
+                  Download Excel Template (.xlsx)
+                </button>
+              </div>
             </div>
-            <span className="panel-subtext">
-              Columns: Type, Subject, Difficulty, PromptMR, PromptEN, OptA, OptB, OptC, OptD, CorrectKey, AnswerDisplay
-            </span>
-            <textarea
-              className="form-textarea"
-              rows={5}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              style={{ fontFamily: 'var(--font-outlier)', fontSize: '0.76rem' }}
-            />
-            <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
-              <button type="button" className="tool-btn" onClick={handleParseCsv}>
-                Validate & Preview Rows
-              </button>
-              <button
-                type="button"
-                className="tool-btn accent"
-                disabled={!parsedPreview.some((p) => p.valid)}
-                onClick={() => {
-                  const valid = parsedPreview.filter((p) => p.valid && p.record).map((p) => p.record!);
-                  onBulkImportQuestions(valid);
-                  setParsedPreview([]);
-                  showMsg('ok', `Imported ${valid.length} question(s) into SQLite.`);
-                }}
-              >
-                Import Valid Rows ({parsedPreview.filter((p) => p.valid).length})
-              </button>
+
+            {/* Right: Excel / CSV / Bundle Importer with Deduplication */}
+            <div className="panel-card" style={{ gap: '12px' }}>
+              <div className="panel-card-header">
+                <span className="panel-title">Import Questions & Quiz Bundles (With Deduplication)</span>
+              </div>
+              <span className="panel-subtext">
+                Upload an Excel (.xlsx/.xls) file to detect duplicates before importing, or paste/upload CSV or a full `.quizbundle.json`.
+              </span>
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <label className="tool-btn accent" style={{ cursor: isActiveQuizCompleted ? 'not-allowed' : 'pointer' }}>
+                  + Import Excel (.xlsx / .xls)
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls"
+                    disabled={isActiveQuizCompleted}
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        try {
+                          const res = parseExcelQuestionsBuffer(reader.result as ArrayBuffer, questions);
+                          setDedupeCandidates(res.candidates);
+                          setDedupeErrors(res.errors);
+                          setDedupeModalOpen(true);
+                        } catch {
+                          showMsg('bad', 'Could not read Excel workbook. Use the downloadable .xlsx template.');
+                        }
+                      };
+                      reader.readAsArrayBuffer(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                <label className="tool-btn" style={{ cursor: isActiveQuizCompleted ? 'not-allowed' : 'pointer' }}>
+                  Import Quiz Bundle (.json)
+                  <input type="file" accept=".json,.quizbundle" disabled={isActiveQuizCompleted} onChange={handleImportBundleFile} style={{ display: 'none' }} />
+                </label>
+
+                <button type="button" className="tool-btn" onClick={handleDownloadSampleCsv}>
+                  Sample CSV
+                </button>
+                <label className="tool-btn" style={{ cursor: isActiveQuizCompleted ? 'not-allowed' : 'pointer' }}>
+                  Upload CSV
+                  <input type="file" accept=".csv,.tsv,.txt" disabled={isActiveQuizCompleted} onChange={handleUploadCsvFile} style={{ display: 'none' }} />
+                </label>
+              </div>
+
+              <textarea
+                className="form-textarea"
+                rows={4}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                style={{ fontFamily: 'var(--font-outlier)', fontSize: '0.76rem' }}
+              />
+              <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
+                <button type="button" className="tool-btn" onClick={handleParseCsv}>
+                  Validate CSV
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn accent"
+                  disabled={isActiveQuizCompleted || !parsedPreview.some((p) => p.valid)}
+                  onClick={() => {
+                    const valid = parsedPreview
+                      .filter((p) => p.valid && p.record)
+                      .map((p) => ({ rowNumber: p.line, record: p.record! }));
+                    const cands = classifyQuestionDuplicates(valid, questions);
+                    setDedupeCandidates(cands);
+                    setDedupeErrors(
+                      parsedPreview
+                        .filter((p) => !p.valid)
+                        .map((p) => ({ rowNumber: p.line, message: p.error || 'Invalid row' }))
+                    );
+                    setDedupeModalOpen(true);
+                  }}
+                >
+                  Review & Deduplicate CSV ({parsedPreview.filter((p) => p.valid).length})
+                </button>
+              </div>
             </div>
-            {parsedPreview.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {parsedPreview.map((row) => (
-                  <div key={row.line} className="quiet-well" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <span className="num">Line {row.line}</span>
-                    {row.valid ? (
-                      <span className="status-pill ok">Ready: {row.record?.prompt.en}</span>
-                    ) : (
-                      <span className="status-pill bad">{row.error}</span>
-                    )}
-                  </div>
+          </div>
+
+          {/* Deduplication Review Modal */}
+          <ModalDialog
+            isOpen={dedupeModalOpen}
+            onClose={() => setDedupeModalOpen(false)}
+            title="Import Deduplication Review"
+            headerMeta={
+              <>
+                <span className="status-pill ok">{dedupeCandidates.filter((c) => c.matchKind === 'NEW').length} New</span>
+                <span className="status-pill warn">
+                  {dedupeCandidates.filter((c) => c.matchKind !== 'NEW').length} Duplicate(s)
+                </span>
+                {dedupeErrors.length > 0 && <span className="status-pill bad">{dedupeErrors.length} Errors</span>}
+              </>
+            }
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() =>
+                    setDedupeCandidates((prev) =>
+                      prev.map((c) => (c.matchKind === 'NEW' ? c : { ...c, resolution: 'SKIP' as DuplicateResolution }))
+                    )
+                  }
+                >
+                  Skip All Duplicates
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() =>
+                    setDedupeCandidates((prev) =>
+                      prev.map((c) => (c.matchKind === 'NEW' ? c : { ...c, resolution: 'OVERWRITE' as DuplicateResolution }))
+                    )
+                  }
+                >
+                  Overwrite All
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn accent"
+                  disabled={dedupeCandidates.length === 0}
+                  onClick={() => {
+                    const res = applyDeduplicatedImport(questions, dedupeCandidates);
+                    if (onReplaceAllQuestions) {
+                      onReplaceAllQuestions(res.nextQuestions);
+                    } else {
+                      onBulkImportQuestions(res.nextQuestions.slice(questions.length));
+                    }
+                    setDedupeModalOpen(false);
+                    setParsedPreview([]);
+                    showMsg(
+                      'ok',
+                      `Import complete: ${res.added} added, ${res.overwritten} overwritten, ${res.skipped} duplicate(s) skipped.`
+                    );
+                  }}
+                >
+                  Commit Import
+                </button>
+              </>
+            }
+          >
+            {dedupeErrors.length > 0 && (
+              <div className="quiet-well" style={{ borderColor: 'var(--color-bad)', backgroundColor: 'var(--color-bad-soft)', padding: '8px 10px', fontSize: 'var(--text-xs)' }}>
+                {dedupeErrors.map((err, i) => (
+                  <div key={i}>Row {err.rowNumber}: {err.message}</div>
                 ))}
               </div>
             )}
-          </div>
-
-          <div className="panel-card" style={{ gap: '12px' }}>
-            <span className="panel-title">Offline Quiz Bundle Backup & Restore</span>
-            <span className="panel-subtext">
-              Export your complete quiz catalog (branding, teams, rounds, and all questions) as a portable JSON bundle for USB transfer or backup recovery.
-            </span>
-            <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
-              <button type="button" className="tool-btn accent" onClick={handleExportBundle}>
-                Export Quiz Bundle
-              </button>
-              <label className="tool-btn" style={{ cursor: 'pointer' }}>
-                Import Quiz Bundle
-                <input type="file" accept=".json,.quizbundle" onChange={handleImportBundleFile} style={{ display: 'none' }} />
-              </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '420px', overflowY: 'auto' }}>
+              {dedupeCandidates.map((c, idx) => (
+                <div
+                  key={`${c.rowNumber}_${idx}`}
+                  className="quiet-well"
+                  style={{
+                    border: `1px solid ${c.matchKind === 'NEW' ? 'var(--color-ok)' : 'var(--color-warn)'}`,
+                    padding: '8px 10px',
+                    gap: '6px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span className="num" style={{ fontSize: 'var(--text-xs)', fontWeight: 700 }}>
+                      Row {c.rowNumber} ·{' '}
+                      {c.matchKind === 'NEW'
+                        ? 'New Question'
+                        : c.matchKind === 'EXACT_ID'
+                        ? 'Exact ID Match'
+                        : c.matchKind === 'EXACT_PROMPT'
+                        ? 'Exact Prompt Duplicate'
+                        : `Similar Prompt (${Math.round(c.similarity * 100)}%)`}
+                    </span>
+                    {c.matchKind !== 'NEW' && (
+                      <div className="segmented-group">
+                        {(['SKIP', 'OVERWRITE', 'KEEP_BOTH'] as const).map((resMode) => (
+                          <button
+                            key={resMode}
+                            type="button"
+                            className={`segmented-btn ${c.resolution === resMode ? 'active' : ''}`}
+                            onClick={() =>
+                              setDedupeCandidates((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, resolution: resMode } : item))
+                              )
+                            }
+                          >
+                            {resMode === 'SKIP' ? 'Skip' : resMode === 'OVERWRITE' ? 'Overwrite' : 'Keep Both'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 'var(--text-xs)' }}>
+                    <strong>Incoming:</strong> {c.incoming.prompt.mr || c.incoming.prompt.en}
+                  </div>
+                  {c.existingMatch && (
+                    <div className="panel-subtext" style={{ fontSize: '0.72rem' }}>
+                      <strong>Existing ({c.existingMatch.id}):</strong> {c.existingMatch.prompt.mr || c.existingMatch.prompt.en}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          </div>
+          </ModalDialog>
         </div>
       )}
     </div>

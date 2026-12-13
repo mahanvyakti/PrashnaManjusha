@@ -323,6 +323,9 @@ export interface RoundConfig {
   isEliminationRound?: boolean;
   keepTopN?: number;
   shuffleOptions?: boolean;
+  enforceSubjectRoundRobin?: boolean;
+  buzzerWrongPenaltyHalfPoints?: number;
+  allowRebuzzOnWrong?: boolean;
   questionIds: string[];
   scoringRule?: {
     directCorrectHalfPoints: number;
@@ -332,6 +335,90 @@ export interface RoundConfig {
     maxPasses: number;
   };
   timerDurationSeconds?: number;
+}
+
+export type StageBrandingPlacement = 'TOP_RIBBON' | 'SIDE_RAIL' | 'WATERMARK';
+export type StageOptionShape = 'ROUNDED' | 'KBC_HEX' | 'SHARP';
+export type StageTimerStyle = 'PILL' | 'KBC_ARC';
+export type AudioPackPreset = 'CLASSIC' | 'KBC_DRAMATIC';
+export type ConductorLayoutMode = 'STANDARD' | 'SIMPLIFIED';
+
+export interface QuizStageBranding {
+  schoolLogoUrl?: string;
+  presidentPortraitUrl?: string;
+  presidentTributeName?: string;
+  presidentTributeSubtitle?: string;
+  presidentTributeNameLocalized?: LocalizedText;
+  presidentTributeSubtitleLocalized?: LocalizedText;
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number; // 0.05 to 0.45
+  placement?: StageBrandingPlacement;
+}
+
+export interface StageTemplateConfig {
+  id: string;
+  name: string;
+  isBuiltIn?: boolean;
+  visualPreset: 'SCHOOL_CLASSIC' | 'KBC_CLASSIC' | 'HERITAGE_TRIBUTE' | 'CUSTOM';
+  backgroundHex: string;
+  surfaceHex: string;
+  borderHex: string;
+  accentHex: string;
+  textHex: string;
+  mutedTextHex: string;
+  optionLockedHex: string;
+  optionCorrectHex: string;
+  optionWrongHex: string;
+  optionShape: StageOptionShape;
+  timerStyle: StageTimerStyle;
+  brandingPlacement: StageBrandingPlacement;
+  audioPack: AudioPackPreset;
+  playQuestionDisplaySound: boolean;
+  playRoundEndSound: boolean;
+  playSuspenseBed: boolean;
+  timerLoopUrl?: string;
+  suspenseBedUrl?: string;
+  customCueUrls?: Record<string, string>;
+  defaultBranding?: QuizStageBranding;
+}
+
+export interface BuzzerState {
+  status: 'OPEN' | 'CLAIMED' | 'CLOSED';
+  claimedTeamId?: string;
+  claimedTeamName?: string;
+  claimedAtMs?: number;
+  lockedOutTeamIds: string[];
+}
+
+export interface TournamentHeat {
+  heatId: string;
+  name: string;
+  teamIds: string[];
+  roundIds: string[];
+  status: 'PENDING' | 'LIVE' | 'COMPLETED';
+  heatScores?: Record<string, number>;
+}
+
+export interface TournamentStage {
+  stageId: string;
+  index: number;
+  name: string;
+  heats: TournamentHeat[];
+  advancementRule: {
+    mode: 'TOP_X_PER_HEAT' | 'TOP_X_OVERALL' | 'MANUAL';
+    advanceCount: number;
+  };
+  scoreCarryOver: 'RESET_TO_ZERO' | 'CARRY_OVER';
+  nextStageGrouping: 'SNAKE_SEED' | 'RANDOM_DRAW' | 'CROSS_HEAT' | 'MANUAL';
+  resolvedTieBreakerTeamIds?: string[];
+  advancingTeamIds?: string[];
+}
+
+export interface TournamentConfig {
+  enabled: boolean;
+  stages: TournamentStage[];
+  activeStageId?: string;
+  activeHeatId?: string;
 }
 
 export type ScreenMode =

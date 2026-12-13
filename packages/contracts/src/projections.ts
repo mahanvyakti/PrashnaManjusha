@@ -1,5 +1,6 @@
 import type {
   AttemptOutcome,
+  BuzzerState,
   LanguageCode,
   LanguageDisplayMode,
   LocalizedText,
@@ -7,6 +8,8 @@ import type {
   PublicTeamBadge,
   QuestionLifecyclePhase,
   QuestionTypeId,
+  QuizStageBranding,
+  StageTemplateConfig,
   TimerStatus,
 } from './models';
 import type { BackupSyncState } from './commands';
@@ -46,6 +49,9 @@ export interface PublicAudienceProjection {
   isPracticeMode: boolean;
   theme?: 'DARK' | 'LIGHT';
   branding?: PublicBrandingConfig;
+  stageTemplate?: StageTemplateConfig;
+  stageBranding?: QuizStageBranding;
+  buzzerState?: BuzzerState;
   footer?: {
     visible: boolean;
     eventTitle: LocalizedText;

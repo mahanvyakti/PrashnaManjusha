@@ -1,5 +1,5 @@
 import React from 'react';
-import type { LanguageCode } from '@quiz/contracts';
+import type { BuzzerState, LanguageCode, QuizStageBranding, StageTemplateConfig } from '@quiz/contracts';
 import {
   HIGH_CONTRAST_DARK_THEME,
   HIGH_CONTRAST_LIGHT_THEME,
@@ -10,6 +10,9 @@ import { formatNumerals, formatScoreHalfPoints, UI_TRANSLATIONS } from '../i18n/
 
 export interface AudienceViewportShellProps {
   themeMode?: 'HIGH_CONTRAST_DARK' | 'HIGH_CONTRAST_LIGHT';
+  stageTemplate?: StageTemplateConfig;
+  stageBranding?: QuizStageBranding;
+  buzzerState?: BuzzerState;
   language?: LanguageCode;
   useDevanagariNumerals?: boolean;
   washedOutSimulatorEnabled?: boolean;
@@ -35,6 +38,9 @@ export interface AudienceViewportShellProps {
 
 export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
   themeMode = 'HIGH_CONTRAST_DARK',
+  stageTemplate,
+  stageBranding,
+  buzzerState,
   language = 'mr',
   useDevanagariNumerals = false,
   washedOutSimulatorEnabled = false,
@@ -51,9 +57,40 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
   sponsorFooterText,
   children,
 }) => {
-  const theme: BentoThemeTokens =
+  const baseTheme: BentoThemeTokens =
     themeMode === 'HIGH_CONTRAST_LIGHT' ? HIGH_CONTRAST_LIGHT_THEME : HIGH_CONTRAST_DARK_THEME;
+  const isCustomOrKbc = Boolean(stageTemplate && stageTemplate.visualPreset !== 'SCHOOL_CLASSIC');
+  const theme: BentoThemeTokens = isCustomOrKbc && stageTemplate
+    ? {
+        ...baseTheme,
+        backgroundHex: stageTemplate.backgroundHex,
+        cardSurfaceHex: stageTemplate.surfaceHex,
+        cardBorderHex: stageTemplate.borderHex,
+        accentBrandHex: stageTemplate.accentHex,
+        primaryTextHex: stageTemplate.textHex,
+        secondaryTextHex: stageTemplate.mutedTextHex,
+      }
+    : baseTheme;
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
+  const branding: QuizStageBranding = {
+    ...(stageTemplate?.defaultBranding || {}),
+    ...(stageBranding || {}),
+  };
+  const placement = branding.placement || stageTemplate?.brandingPlacement || 'TOP_RIBBON';
+  const resolvedTributeName =
+    branding.presidentTributeNameLocalized?.[language] ||
+    branding.presidentTributeName ||
+    branding.presidentTributeNameLocalized?.en ||
+    branding.presidentTributeNameLocalized?.mr;
+  const resolvedTributeSubtitle =
+    branding.presidentTributeSubtitleLocalized?.[language] ||
+    branding.presidentTributeSubtitle ||
+    branding.presidentTributeSubtitleLocalized?.en ||
+    branding.presidentTributeSubtitleLocalized?.mr;
+  const hasLogo = Boolean(branding.schoolLogoUrl);
+  const hasPortrait = Boolean(branding.presidentPortraitUrl || resolvedTributeName);
+  const isKbc = stageTemplate?.visualPreset === 'KBC_CLASSIC';
+  const isKbcTimer = stageTemplate?.timerStyle === 'KBC_ARC';
 
   const timerSeconds =
     typeof timerRemainingMs === 'number' ? Math.max(0, Math.ceil(timerRemainingMs / 1000)) : null;
@@ -63,6 +100,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
     <div
       data-testid="audience-viewport-shell"
       data-theme={theme.id}
+      data-stage-template={stageTemplate?.id || 'tpl-school-classic'}
       style={{
         width: '100%',
         height: '100%',
@@ -80,6 +118,50 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         filter: getWashedOutProjectorFilterCss(washedOutSimulatorEnabled),
       }}
     >
+      {/* Optional Custom Background Image or Watermark (Safe behind stage content) */}
+      {(branding.backgroundImageUrl || (placement === 'WATERMARK' && branding.presidentPortraitUrl)) && (
+        <div
+          data-testid="audience-stage-background"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundImage: `url(${branding.backgroundImageUrl || branding.presidentPortraitUrl})`,
+            backgroundSize: placement === 'WATERMARK' && !branding.backgroundImageUrl ? 'contain' : 'cover',
+            backgroundPosition: 'center',
+            backgroundRepeat: 'no-repeat',
+            opacity: branding.backgroundOpacity ?? (placement === 'WATERMARK' ? 0.14 : 0.18),
+            pointerEvents: 'none',
+            zIndex: 0,
+          }}
+        />
+      )}
+
+      {/* KBC Authentic Studio Vertical Spotlight Pillars & Gold Frame */}
+      {isKbc && (
+        <>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              backgroundImage:
+                'radial-gradient(ellipse 65% 55% at 50% 24%, rgba(126, 34, 206, 0.42) 0%, rgba(45, 14, 96, 0.25) 45%, rgba(13, 4, 30, 0.92) 100%)',
+              pointerEvents: 'none',
+              zIndex: 0,
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              inset: '1.8vh 1.8vw',
+              border: `1.5px solid ${theme.cardBorderHex}`,
+              borderRadius: '1.4vh',
+              opacity: 0.4,
+              pointerEvents: 'none',
+              zIndex: 0,
+            }}
+          />
+        </>
+      )}
       {/* Practice Mode Diagonal Watermark (FR-PR-001) */}
       {isPracticeMode && (
         <div
@@ -103,45 +185,73 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         </div>
       )}
 
-      {/* Top Bento Status Header */}
+      {/* Top Bento Status Header (Zero-Overlap Safe Zones: Emblem+Org Left, Team+Clock Center, President Right) */}
       <header
         data-testid="audience-bento-header"
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(12, 1fr)',
-          gap: '1.5vw',
+          gridTemplateColumns:
+            placement !== 'SIDE_RAIL' && hasPortrait
+              ? 'minmax(0, 4fr) minmax(0, 3.2fr) auto minmax(0, 3.2fr)'
+              : 'repeat(12, 1fr)',
+          gap: '1.1vw',
           alignItems: 'center',
-          minHeight: '11vh',
-          marginBottom: '2vh',
+          minHeight: '11.5vh',
+          marginBottom: '1.6vh',
+          position: 'relative',
+          zIndex: 2,
         }}
       >
-        {/* Cols 1-5: Organization & Round Info */}
+        {/* Zone 1: School Emblem + Organization & Round Info */}
         <div
           style={{
-            gridColumn: 'span 5',
+            gridColumn: placement !== 'SIDE_RAIL' && hasPortrait ? 'auto' : 'span 5',
             backgroundColor: theme.cardSurfaceHex,
             border: `2px solid ${theme.cardBorderHex}`,
             borderRadius: '1.4vh',
-            padding: '1.2vh 1.6vw',
+            padding: '1vh 1.2vw',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.9vw',
+            minWidth: 0,
           }}
         >
-          <div style={{ fontSize: '2.4vh', fontWeight: 700, color: theme.accentBrandHex }}>
-            {organizationName}
-            {eventTitle ? ` • ${eventTitle}` : ''}
-          </div>
-          <div style={{ fontSize: '3vh', fontWeight: 800 }}>
-            {roundTitle ?? strings.appName}
-            {questionCounterText ? ` : ${questionCounterText}` : ''}
+          {hasLogo && (
+            <img
+              data-testid="audience-school-logo"
+              src={branding.schoolLogoUrl}
+              alt="School Emblem"
+              style={{
+                height: '7.5vh',
+                width: '7.5vh',
+                objectFit: 'contain',
+                borderRadius: '0.8vh',
+                flexShrink: 0,
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                padding: '0.3vh',
+              }}
+            />
+          )}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: '2vh', fontWeight: 700, color: theme.accentBrandHex, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {organizationName}
+            </div>
+            <div style={{ fontSize: '2.5vh', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {roundTitle ?? strings.appName}
+              {questionCounterText ? ` • ${questionCounterText}` : ''}
+            </div>
           </div>
         </div>
 
-        {/* Cols 6-9: Active / Passed Team Ownership Banner */}
+        {/* Zone 2: Active / Passed Team OR Buzzer Status */}
         <div
           style={{
-            gridColumn: 'span 4',
+            gridColumn: placement !== 'SIDE_RAIL' && hasPortrait ? 'auto' : 'span 4',
             backgroundColor: theme.cardSurfaceHex,
             border: `2px solid ${
-              scoreDeltaBadge
+              buzzerState?.status === 'OPEN'
+                ? theme.accentBrandHex
+                : scoreDeltaBadge
                 ? scoreDeltaBadge.outcome === 'CORRECT' || scoreDeltaBadge.outcome === 'PARTIAL'
                   ? theme.correctTileBorderHex
                   : theme.wrongTileBorderHex
@@ -150,14 +260,33 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
                 : theme.cardBorderHex
             }`,
             borderRadius: '1.4vh',
-            padding: '1.2vh 1.6vw',
+            padding: '1vh 1.2vw',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '1vw',
+            gap: '0.8vw',
+            minWidth: 0,
           }}
         >
-          {activeTeamBadge ? (
+          {buzzerState && buzzerState.status === 'OPEN' ? (
+            <div data-testid="audience-buzzer-open-banner" style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '2vh', color: theme.accentBrandHex, fontWeight: 800, letterSpacing: '0.04em' }}>
+                BUZZER ROUND
+              </div>
+              <div style={{ fontSize: '2.8vh', fontWeight: 900 }}>
+                BUZZER OPEN — ALL TEAMS
+              </div>
+            </div>
+          ) : buzzerState && buzzerState.status === 'CLAIMED' && buzzerState.claimedTeamName ? (
+            <div data-testid="audience-buzzer-claimed-banner" style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '2vh', color: theme.accentBrandHex, fontWeight: 800 }}>
+                BUZZER CLAIMED
+              </div>
+              <div style={{ fontSize: '2.8vh', fontWeight: 900, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {buzzerState.claimedTeamName}
+              </div>
+            </div>
+          ) : activeTeamBadge ? (
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '2.2vh', color: theme.secondaryTextHex }}>
                 {passedToTeamBadge ? strings.passedToTeamLabel : strings.activeTeamLabel}
@@ -205,61 +334,241 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           )}
         </div>
 
-        {/* Cols 10-12: Giant 8vh Countdown Timer */}
+        {/* Zone 3: Giant 8vh Countdown Timer (Dedicated Non-Overlapping Column) */}
         <div
-          data-testid="audience-giant-timer"
           style={{
-            gridColumn: 'span 3',
-            backgroundColor: isCriticalTimer ? 'var(--color-bad-soft)' : theme.cardSurfaceHex,
-            border: `3px solid ${isCriticalTimer ? 'var(--color-bad)' : theme.cardBorderHex}`,
-            borderRadius: '1.4vh',
-            padding: '0.6vh 1.2vw',
-            textAlign: 'center',
+            gridColumn: placement !== 'SIDE_RAIL' && hasPortrait ? 'auto' : 'span 3',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
         >
+          {isKbcTimer ? (
+            <div
+              data-testid="audience-giant-timer"
+              style={{
+                position: 'relative',
+                width: '12vh',
+                height: '12vh',
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg viewBox="0 0 140 140" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+                <circle cx="70" cy="70" r="56" fill="#0c041c" stroke={theme.cardBorderHex} strokeWidth="2.5" />
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <ellipse
+                    key={i}
+                    cx="70"
+                    cy="70"
+                    rx="44"
+                    ry="13"
+                    fill="none"
+                    stroke={theme.cardBorderHex}
+                    strokeWidth="0.6"
+                    strokeOpacity="0.35"
+                    transform={`rotate(${i * 15} 70 70)`}
+                  />
+                ))}
+                {Array.from({ length: 36 }).map((_, i) => {
+                  const angle = ((i * 10 - 90) * Math.PI) / 180;
+                  const cx = 70 + Math.cos(angle) * 63;
+                  const cy = 70 + Math.sin(angle) * 63;
+                  const ratio = timerSeconds !== null ? Math.min(1, timerSeconds / 30) : 1;
+                  const lit = i / 36 < ratio;
+                  const dotColor = i < 12 ? '#22c55e' : i < 26 ? '#facc15' : '#ef4444';
+                  return (
+                    <circle
+                      key={i}
+                      cx={cx}
+                      cy={cy}
+                      r={lit ? 2.8 : 2.1}
+                      fill={lit ? dotColor : 'rgba(255,255,255,0.16)'}
+                    />
+                  );
+                })}
+              </svg>
+              <div
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  fontSize: '8vh', // Mandatory 8vh minimum timer height (FR-U-002)
+                  lineHeight: 1,
+                  fontWeight: 900,
+                  fontFamily: "var(--font-outlier), 'JetBrains Mono', monospace",
+                  color: isCriticalTimer ? '#f87171' : '#ffffff',
+                  textShadow: '0 2px 8px rgba(0,0,0,0.85)',
+                }}
+              >
+                {timerSeconds !== null ? formatNumerals(timerSeconds, useDevanagariNumerals) : '--'}
+              </div>
+            </div>
+          ) : (
+            <div
+              data-testid="audience-giant-timer"
+              style={{
+                width: '100%',
+                minWidth: '10vw',
+                backgroundColor: isCriticalTimer ? 'var(--color-bad-soft)' : theme.cardSurfaceHex,
+                border: `3px solid ${isCriticalTimer ? 'var(--color-bad)' : theme.cardBorderHex}`,
+                borderRadius: '1.4vh',
+                padding: '0.6vh 1vw',
+                textAlign: 'center',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '8vh', // Mandatory 8vh minimum timer height (FR-U-002)
+                  lineHeight: 1.05,
+                  fontWeight: 900,
+                  fontFamily: "var(--font-outlier), 'JetBrains Mono', monospace",
+                  color: isCriticalTimer ? 'var(--color-bad)' : theme.primaryTextHex,
+                }}
+              >
+                {timerSeconds !== null
+                  ? `${formatNumerals(timerSeconds, useDevanagariNumerals)}s`
+                  : '--'}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Zone 4: Former School President Portrait + Tribute (Dedicated Right Column, Zero Overlap) */}
+        {placement !== 'SIDE_RAIL' && hasPortrait && (
           <div
+            data-testid="audience-president-tribute"
             style={{
-              fontSize: '8vh', // Mandatory 8vh minimum timer height (FR-U-002)
-              lineHeight: 1.05,
-              fontWeight: 900,
-              fontFamily: "var(--font-outlier), 'JetBrains Mono', monospace",
-              color: isCriticalTimer ? 'var(--color-bad)' : theme.primaryTextHex,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.7vw',
+              backgroundColor: theme.cardSurfaceHex,
+              border: `2px solid ${theme.accentBrandHex}`,
+              borderRadius: '1.4vh',
+              padding: '0.8vh 1vw',
+              minWidth: 0,
             }}
           >
-            {timerSeconds !== null
-              ? `${formatNumerals(timerSeconds, useDevanagariNumerals)}s`
-              : '--'}
+            {branding.presidentPortraitUrl && (
+              <img
+                src={branding.presidentPortraitUrl}
+                alt={resolvedTributeName || 'Former School President'}
+                style={{
+                  height: '7.5vh',
+                  width: '6.8vh',
+                  objectFit: 'cover',
+                  borderRadius: '0.8vh',
+                  border: `1.5px solid ${theme.accentBrandHex}`,
+                  flexShrink: 0,
+                }}
+              />
+            )}
+            {resolvedTributeName && (
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: '2vh', fontWeight: 800, color: theme.accentBrandHex, lineHeight: 1.25 }}>
+                  {resolvedTributeName}
+                </div>
+                {resolvedTributeSubtitle && (
+                  <div style={{ fontSize: '1.5vh', color: theme.secondaryTextHex, lineHeight: 1.25, marginTop: '0.2vh' }}>
+                    {resolvedTributeSubtitle}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </header>
 
-      {/* Main 12-Column Bento Stage Body */}
-      <main
-        data-testid="audience-bento-stage"
+      {/* Main Stage Body (with optional Side Tribute Rail safe-zone) */}
+      <div
         style={{
           flex: 1,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(12, 1fr)',
-          gap: '1.8vh 1.5vw',
-          alignContent: 'stretch',
+          minHeight: 0,
+          display: 'flex',
+          gap: '1.6vw',
+          position: 'relative',
+          zIndex: 2,
           overflow: 'hidden',
         }}
       >
-        {children}
-      </main>
+        <main
+          data-testid="audience-bento-stage"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(12, 1fr)',
+            gap: '1.8vh 1.5vw',
+            alignContent: 'stretch',
+            overflow: 'hidden',
+          }}
+        >
+          {children}
+        </main>
+
+        {placement === 'SIDE_RAIL' && (hasPortrait || hasLogo) && (
+          <aside
+            data-testid="audience-president-tribute"
+            style={{
+              width: '15vw',
+              minWidth: '150px',
+              flexShrink: 0,
+              backgroundColor: theme.cardSurfaceHex,
+              border: `2px solid ${theme.accentBrandHex}`,
+              borderRadius: '1.6vh',
+              padding: '1.8vh 1.2vw',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              gap: '1.4vh',
+            }}
+          >
+            {branding.presidentPortraitUrl && (
+              <img
+                src={branding.presidentPortraitUrl}
+                alt={resolvedTributeName || 'Former School President'}
+                style={{
+                  width: '100%',
+                  maxHeight: '28vh',
+                  objectFit: 'cover',
+                  borderRadius: '1.2vh',
+                  border: `2px solid ${theme.accentBrandHex}`,
+                }}
+              />
+            )}
+            {resolvedTributeName && (
+              <div>
+                <div style={{ fontSize: '2.2vh', fontWeight: 800, color: theme.accentBrandHex }}>
+                  {resolvedTributeName}
+                </div>
+                {resolvedTributeSubtitle && (
+                  <div style={{ fontSize: '1.7vh', color: theme.secondaryTextHex, marginTop: '0.4vh' }}>
+                    {resolvedTributeSubtitle}
+                  </div>
+                )}
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
 
       {/* Sponsor / Event Footer (FR-W-003) */}
       {sponsorFooterText && (
         <footer
           data-testid="audience-bento-footer"
           style={{
-            marginTop: '1.5vh',
-            paddingTop: '1vh',
+            marginTop: '1.2vh',
+            paddingTop: '0.8vh',
             borderTop: `1px solid ${theme.cardBorderHex}`,
             display: 'flex',
             justifyContent: 'space-between',
-            fontSize: '2.2vh',
+            fontSize: '2vh',
             color: theme.secondaryTextHex,
+            position: 'relative',
+            zIndex: 2,
           }}
         >
           <span>{sponsorFooterText}</span>

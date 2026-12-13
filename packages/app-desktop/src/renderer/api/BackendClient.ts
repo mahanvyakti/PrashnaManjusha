@@ -1,9 +1,30 @@
+import type { BuzzerState, LanguageCode, QuizStageBranding, StageTemplateConfig } from '@quiz/contracts';
+
 export interface PersistedLiveSnapshot {
   quizId?: string;
+  seq?: number;
+  activeRoundIdx?: number;
   currentQuestionIdx: number;
   activeTeamIdx: number;
   passedToTeamIdx: number | null;
   screenMode: string;
+  selectedOptionIds?: string[];
+  isSelectionLocked?: boolean;
+  revealedPhase?: 'SHOWN' | 'LOCKED' | 'REVEALED';
+  timerRemainingMs?: number;
+  timerStatus?: 'IDLE' | 'RUNNING' | 'PAUSED' | 'EXPIRED';
+  timerSyncedAtMs?: number;
+  revealedCluesCount?: number;
+  revealedTiles?: number[];
+  revealedGraphemes?: number[];
+  wageredHalfPoints?: number;
+  language?: LanguageCode;
+  useDevanagariNumerals?: boolean;
+  themeMode?: 'HIGH_CONTRAST_DARK' | 'HIGH_CONTRAST_LIGHT';
+  projectorScoreBadge?: any;
+  buzzerState?: BuzzerState;
+  stageTemplate?: StageTemplateConfig;
+  stageBranding?: QuizStageBranding;
   teamScores: Record<string, number>;
   attemptLog: Array<{
     questionId: string;
@@ -29,9 +50,26 @@ export interface AuthoringCatalogPayload {
   updatedAtIso?: string;
 }
 
+const BROADCAST_CHANNEL_NAME = 'pm_live_sync_v2';
+
 export class BackendClient {
   public readonly clientId = `ui_${Math.random().toString(36).slice(2, 10)}`;
   private ws: WebSocket | null = null;
+  private bc: BroadcastChannel | null = null;
+  private localSeq = 0;
+  private lastSeenSeqByClient = new Map<string, number>();
+
+  private ensureBroadcastChannel(): BroadcastChannel | null {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+    if (!this.bc) {
+      try {
+        this.bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+      } catch {
+        this.bc = null;
+      }
+    }
+    return this.bc;
+  }
 
   public async fetchCatalog(): Promise<{
     connected: boolean;
@@ -51,11 +89,17 @@ export class BackendClient {
   }
 
   public async saveCatalog(catalog: AuthoringCatalogPayload): Promise<boolean> {
+    const payload = { ...catalog, clientId: this.clientId };
+    try {
+      this.ensureBroadcastChannel()?.postMessage({ frameType: 'CATALOG_SYNC', catalog: payload });
+    } catch {
+      // ignore broadcast errors
+    }
     try {
       const res = await fetch('/api/v1/authoring/catalog', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...catalog, clientId: this.clientId }),
+        body: JSON.stringify(payload),
       });
       return res.ok;
     } catch {
@@ -80,12 +124,26 @@ export class BackendClient {
     }
   }
 
-  public async saveSnapshot(snapshot: PersistedLiveSnapshot): Promise<boolean> {
+  public async saveSnapshot(snapshot: PersistedLiveSnapshot, broadcastOnly = false): Promise<boolean> {
+    this.localSeq += 1;
+    const payload: PersistedLiveSnapshot = {
+      ...snapshot,
+      seq: this.localSeq,
+      clientId: this.clientId,
+      timerSyncedAtMs: Date.now(),
+    };
+    // Instant local same-browser tab sync (zero latency, survives backend restart)
+    try {
+      this.ensureBroadcastChannel()?.postMessage({ frameType: 'STATE_SYNC', state: payload });
+    } catch {
+      // ignore broadcast errors
+    }
+    if (broadcastOnly) return true;
     try {
       const res = await fetch('/api/v1/live/snapshot', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...snapshot, clientId: this.clientId }),
+        body: JSON.stringify(payload),
       });
       return res.ok;
     } catch {
@@ -93,46 +151,123 @@ export class BackendClient {
     }
   }
 
+  public requestSyncFromPeers(): void {
+    try {
+      this.ensureBroadcastChannel()?.postMessage({ frameType: 'REQUEST_FULL_SYNC', clientId: this.clientId });
+    } catch {
+      // ignore
+    }
+  }
+
+  public broadcastBuzzerUpdate(buzzer: BuzzerState): void {
+    try {
+      this.ensureBroadcastChannel()?.postMessage({ frameType: 'BUZZER_UPDATE', buzzer, clientId: this.clientId });
+    } catch {
+      // ignore
+    }
+  }
+
   public connectLiveSync(
     onRemoteState: (state: PersistedLiveSnapshot) => void,
-    onRemoteCatalog?: (catalog: AuthoringCatalogPayload) => void
+    onRemoteCatalog?: (catalog: AuthoringCatalogPayload) => void,
+    onBuzzerUpdate?: (buzzer: BuzzerState) => void,
+    onSyncRequested?: () => void
   ): () => void {
-    if (typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+    if (typeof window === 'undefined') {
       return () => {};
     }
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/v1/live`;
 
-    try {
-      this.ws = new WebSocket(wsUrl);
-      this.ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          if (
-            (msg.frameType === 'STATE_SYNC' || msg.frameType === 'HELLO_SYNC') &&
-            msg.state &&
-            msg.state.clientId !== this.clientId &&
-            !msg.state.reset
-          ) {
-            onRemoteState(msg.state as PersistedLiveSnapshot);
-          } else if (
-            msg.frameType === 'CATALOG_SYNC' &&
-            msg.catalog &&
-            msg.catalog.clientId !== this.clientId
-          ) {
-            onRemoteCatalog?.(msg.catalog as AuthoringCatalogPayload);
-          }
-        } catch {
-          // Ignore malformed frames
+    let closed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempt = 0;
+
+    const handleFrame = (msg: any) => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.frameType === 'REQUEST_FULL_SYNC' && msg.clientId !== this.clientId) {
+        onSyncRequested?.();
+      } else if (
+        (msg.frameType === 'STATE_SYNC' || msg.frameType === 'HELLO_SYNC') &&
+        msg.state &&
+        msg.state.clientId !== this.clientId &&
+        !msg.state.reset
+      ) {
+        // Deduplicate BroadcastChannel + WebSocket echoes using monotonic (clientId, seq)
+        const sender = String(msg.state.clientId || 'server');
+        const incomingSeq = typeof msg.state.seq === 'number' ? msg.state.seq : 0;
+        const lastSeq = this.lastSeenSeqByClient.get(sender) ?? 0;
+        if (incomingSeq > 0 && incomingSeq <= lastSeq) {
+          return;
         }
-      };
-    } catch {
-      // Standalone UI mode without backend
+        if (incomingSeq > 0) {
+          this.lastSeenSeqByClient.set(sender, incomingSeq);
+        }
+        onRemoteState(msg.state as PersistedLiveSnapshot);
+      } else if (
+        msg.frameType === 'CATALOG_SYNC' &&
+        msg.catalog &&
+        msg.catalog.clientId !== this.clientId
+      ) {
+        onRemoteCatalog?.(msg.catalog as AuthoringCatalogPayload);
+      } else if (msg.frameType === 'BUZZER_UPDATE' && msg.buzzer) {
+        onBuzzerUpdate?.(msg.buzzer as BuzzerState);
+      }
+    };
+
+    // Channel 1: BroadcastChannel for instant zero-lag multi-tab sync
+    const bc = this.ensureBroadcastChannel();
+    const onBcMessage = (ev: MessageEvent) => handleFrame(ev.data);
+    if (bc) {
+      bc.addEventListener('message', onBcMessage);
     }
 
+    // Channel 2: WebSocket with exponential-backoff auto-reconnect for LAN multi-device sync
+    const connectWs = () => {
+      if (closed || typeof WebSocket === 'undefined') return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/v1/live`;
+      try {
+        const ws = new WebSocket(wsUrl);
+        this.ws = ws;
+        ws.onopen = () => {
+          reconnectAttempt = 0;
+        };
+        ws.onmessage = (event) => {
+          try {
+            handleFrame(JSON.parse(event.data));
+          } catch {
+            // Ignore malformed frames
+          }
+        };
+        ws.onclose = () => {
+          if (closed) return;
+          reconnectAttempt = Math.min(reconnectAttempt + 1, 5);
+          const delayMs = Math.min(5000, 800 * Math.pow(1.6, reconnectAttempt - 1));
+          reconnectTimer = setTimeout(connectWs, delayMs);
+        };
+        ws.onerror = () => {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+        };
+      } catch {
+        // Standalone mode without backend
+      }
+    };
+
+    connectWs();
+
     return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (bc) bc.removeEventListener('message', onBcMessage);
       if (this.ws) {
-        this.ws.close();
+        try {
+          this.ws.close();
+        } catch {
+          // ignore
+        }
         this.ws = null;
       }
     };
