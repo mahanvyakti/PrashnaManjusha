@@ -139,17 +139,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-xs);
   width: 100%;
-  padding: 7px 10px;
+  min-block-size: 2.125rem;
+  padding-block: 6px;
+  padding-inline: 10px;
   background-color: transparent;
   color: var(--color-ink-2);
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   font-size: var(--text-xs);
   font-weight: 500;
+  line-height: var(--leading-snug);
   cursor: pointer;
-  text-align: left;
+  text-align: start;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .sidebar-nav-btn:hover {
@@ -277,13 +281,14 @@
   opacity: 0.5;
 }
 
-/* Buttons — Quiet, Tactile, No Gradients */
+/* Buttons — Quiet, Tactile, Zoom-Safe min-block-size */
 .tool-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding-block: 6px;
+  min-block-size: 2rem;
+  padding-block: 5px;
   padding-inline: 12px;
   background-color: var(--color-paper-2);
   color: var(--color-ink-2);
@@ -293,7 +298,8 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  line-height: 1.35;
+  line-height: var(--leading-snug);
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .tool-btn:hover:not(:disabled) {
@@ -444,22 +450,24 @@
 .panel-card-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-sm);
   flex-wrap: wrap;
 }
 
 .panel-title {
+  font-family: var(--font-display);
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-ink);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.012em;
+  line-height: var(--leading-snug);
 }
 
 .panel-subtext {
   font-size: var(--text-xs);
   color: var(--color-muted);
-  line-height: 1.45;
+  line-height: var(--leading-body);
 }
 
 .telemetry-row {
@@ -649,14 +657,23 @@
 .form-select {
   width: 100%;
   min-width: 0;
-  height: 36px;
-  padding: 6px 10px;
+  min-block-size: 2.25rem;
+  padding-block: 6px;
+  padding-inline: 10px;
   background-color: var(--color-paper);
   color: var(--color-ink);
   border: var(--rule-hair) solid var(--color-rule-2);
   border-radius: var(--radius-pill);
   font-size: var(--text-sm);
+  line-height: var(--leading-snug);
   flex: none;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.form-input:hover:not(:disabled),
+.form-select:hover:not(:disabled),
+.form-textarea:hover:not(:disabled) {
+  border-color: var(--color-muted);
 }
 
 .form-textarea {
@@ -738,10 +755,13 @@
   padding-inline: var(--space-md);
   background-color: var(--color-paper-3);
   color: var(--color-muted);
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-label);
   border-bottom: var(--rule-hair) solid var(--color-rule);
   white-space: nowrap;
+  text-wrap: balance;
 }
 
 .data-table td {
@@ -749,6 +769,44 @@
   padding-inline: var(--space-md);
   border-bottom: var(--rule-hair) solid var(--color-rule);
   color: var(--color-ink);
+  line-height: var(--leading-snug);
+}
+
+/* Rendering Performance: Defer off-screen heavy table rows & question cards (modern-web-guidance) */
+.data-table tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 48px;
+}
+
+.deferred-card-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 116px;
+}
+
+.contained-column {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px auto 640px;
+}
+
+@supports not (content-visibility: auto) {
+  .data-table tbody tr,
+  .deferred-card-item,
+  .contained-column {
+    contain: layout style paint;
+  }
+}
+
+.lazy-view-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 240px;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background-color: var(--color-paper-2);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  letter-spacing: 0.01em;
 }
 
 .data-table tbody tr:last-child td {

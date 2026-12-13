@@ -1,4 +1,6 @@
-/* Minimal International-Standard Base Stylesheet — Zero Gradients, Safe Top-Layer Modals */
+/* PrashnaManjusha — International Editorial Base Stylesheet
+ * Bilingual Latin + Devanagari optical alignment (font-size-adjust + fallback), WCAG 1.4.12 safe controls
+ */
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -8,8 +10,9 @@ html, body {
 }
 
 html {
-  scrollbar-color: var(--color-muted) var(--color-paper);
+  scrollbar-color: var(--color-rule-2) var(--color-paper);
   scroll-padding-top: var(--space-3xl);
+  text-size-adjust: 100%;
 }
 
 body {
@@ -18,9 +21,20 @@ body {
   color: var(--color-ink);
   font-family: var(--font-body);
   font-size: var(--text-md);
-  line-height: 1.55;
+  line-height: var(--leading-body);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-size-adjust: from-font;
+  text-align: start;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   caret-color: var(--color-accent);
+}
+
+/* Fallback for browsers without font-size-adjust: from-font (modern-web-guidance: visually-stable-mixed-fonts) */
+@supports not (font-size-adjust: from-font) {
+  body {
+    line-height: 1.6;
+  }
 }
 
 ::selection {
@@ -53,13 +67,13 @@ a {
   text-underline-offset: 0.16em;
 }
 
-h1, h2, h3 {
+h1, h2, h3, h4 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: var(--display-weight, 600);
   font-synthesis: none;
   letter-spacing: var(--tracking-display);
-  line-height: 1.2;
+  line-height: var(--leading-tight);
   overflow-wrap: break-word;
   min-width: 0;
   text-wrap: balance;
@@ -67,11 +81,13 @@ h1, h2, h3 {
 
 h1 { font-size: var(--text-2xl); }
 h2 { font-size: var(--text-xl); }
-h3 { font-size: var(--text-title); line-height: 1.3; }
+h3 { font-size: var(--text-title); line-height: var(--leading-snug); }
+h4 { font-size: var(--text-md); line-height: var(--leading-snug); }
 
 p {
   margin: 0;
   text-wrap: pretty;
+  max-width: 72ch;
 }
 
 img, video {
@@ -90,11 +106,25 @@ svg {
 
 button, input, select, textarea {
   font: inherit;
+  letter-spacing: inherit;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--color-accent);
 }
 
 .num, .figure, td.num {
   font-family: var(--font-outlier);
   font-variant-numeric: tabular-nums;
+  font-size-adjust: 0.52;
+}
+
+@supports not (font-size-adjust: 0.52) {
+  .num, .figure, td.num {
+    font-size: 0.94em;
+  }
 }
 
 .visually-hidden {
@@ -117,6 +147,7 @@ dialog.pm-dialog {
   border: 1px solid var(--color-rule-2);
   border-radius: var(--radius-card);
   overflow: hidden;
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.5);
 }
 
 dialog.pm-dialog[open] {
@@ -130,6 +161,7 @@ dialog.pm-dialog:modal {
 
 dialog.pm-dialog::backdrop {
   background-color: var(--color-backdrop);
+  backdrop-filter: blur(3px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -149,6 +181,7 @@ dialog.pm-dialog::backdrop {
   button,
   input,
   select,
+  textarea,
   dialog.pm-dialog {
     border: 1px solid CanvasText;
   }

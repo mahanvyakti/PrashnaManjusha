@@ -175,7 +175,7 @@ export const PreFlightView: React.FC<PreFlightViewProps> = ({
       id: 8,
       category: 'Hardware',
       label: 'Devanagari Typography & Tabular Numerals',
-      detail: 'Noto Sans Devanagari + JetBrains Mono tabular alignment active',
+      detail: 'Plus Jakarta Sans + Inter + Anek Devanagari + JetBrains Mono tabular alignment active',
       metric: 'MR/HI/EN',
       pass: true,
     },

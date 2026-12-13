@@ -150,8 +150,8 @@ export const TournamentBracketCanvas: React.FC<TournamentBracketCanvasProps> = (
                   </div>
                 </div>
 
-                {/* Matches Vertical Stack */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-around', gap: '14px' }}>
+                {/* Matches Vertical Stack (Containment isolates drag-drop reflow per round column) */}
+                <div className="contained-column" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-around', gap: '14px' }}>
                   {matches.map((match) => {
                     const isDropHere = dropTargetMatchId === match.id;
                     const advSet = new Set(match.advancingSlotIds || []);

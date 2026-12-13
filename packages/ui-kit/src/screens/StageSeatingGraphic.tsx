@@ -25,7 +25,7 @@ export interface StageSeatingGraphicProps {
   mutedTextHex?: string;
 }
 
-export const StageSeatingGraphic: React.FC<StageSeatingGraphicProps> = ({
+export const StageSeatingGraphic: React.FC<StageSeatingGraphicProps> = React.memo(({
   teams,
   roundAndMatchTitle,
   language = 'mr',
@@ -310,4 +310,4 @@ export const StageSeatingGraphic: React.FC<StageSeatingGraphicProps> = ({
       </div>
     </div>
   );
-};
+});

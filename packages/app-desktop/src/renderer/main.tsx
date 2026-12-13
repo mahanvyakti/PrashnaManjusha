@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
+﻿import React, { Suspense, lazy, useState, useEffect, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
 import type {
   BuzzerState,
@@ -31,23 +31,27 @@ import {
 } from '@quiz/ui-kit';
 import { createBuiltInDemoQuizSeed } from '../seed/DemoQuizSeed';
 import { BackendClient } from './api/BackendClient';
-import { PreFlightView } from './views/PreFlightView';
 import { LiveConductorView, type AttemptRecord } from './views/LiveConductorView';
-import { AnalyticsView } from './views/AnalyticsView';
-import { AdminStudioView } from './views/AdminStudioView';
-import { PrintCenterView } from './views/PrintCenterView';
-import { LanSessionModal, type LanLeaseInfo, type UserRole } from './views/LanSessionModal';
-import { AudioStudioModal } from './views/AudioStudioModal';
-import { QuizzesHubView, type QuizLifecycleStatus, type StoredQuizRecord } from './views/QuizzesHubView';
-import { StageTemplateStudioView } from './views/StageTemplateStudioView';
-import { TournamentBracketView } from './views/TournamentBracketView';
-import { TeamBuzzerView } from './views/TeamBuzzerView';
-import { TeacherTutorialModal } from './views/TeacherTutorialModal';
-import { QuestionStudioView } from './views/QuestionStudioView';
-import { QuizBuilderView, type QuizBuilderTab } from './views/QuizBuilderView';
-import { ImportExportHubView } from './views/ImportExportHubView';
-import { TeamsHubView } from './views/TeamsHubView';
+import type { LanLeaseInfo, UserRole } from './views/LanSessionModal';
+import type { QuizLifecycleStatus, StoredQuizRecord } from './views/QuizzesHubView';
+import type { QuizBuilderTab } from './views/QuizBuilderView';
 import { generateFixtureSlots, materializeQuizTeamsFromFixtures } from '../domain/FixtureSlotService';
+
+// Code-Split Heavy Secondary Views & Modals (Strips xlsx, jszip, Print, Analytics & Builders from initial stage bundle!)
+const PreFlightView = lazy(() => import('./views/PreFlightView').then((m) => ({ default: m.PreFlightView })));
+const AnalyticsView = lazy(() => import('./views/AnalyticsView').then((m) => ({ default: m.AnalyticsView })));
+const PrintCenterView = lazy(() => import('./views/PrintCenterView').then((m) => ({ default: m.PrintCenterView })));
+const LanSessionModal = lazy(() => import('./views/LanSessionModal').then((m) => ({ default: m.LanSessionModal })));
+const AudioStudioModal = lazy(() => import('./views/AudioStudioModal').then((m) => ({ default: m.AudioStudioModal })));
+const StageTemplateStudioView = lazy(() => import('./views/StageTemplateStudioView').then((m) => ({ default: m.StageTemplateStudioView })));
+const TournamentBracketView = lazy(() => import('./views/TournamentBracketView').then((m) => ({ default: m.TournamentBracketView })));
+const TeamBuzzerView = lazy(() => import('./views/TeamBuzzerView').then((m) => ({ default: m.TeamBuzzerView })));
+const TeacherTutorialModal = lazy(() => import('./views/TeacherTutorialModal').then((m) => ({ default: m.TeacherTutorialModal })));
+const QuestionStudioView = lazy(() => import('./views/QuestionStudioView').then((m) => ({ default: m.QuestionStudioView })));
+const QuizBuilderView = lazy(() => import('./views/QuizBuilderView').then((m) => ({ default: m.QuizBuilderView })));
+const ImportExportHubView = lazy(() => import('./views/ImportExportHubView').then((m) => ({ default: m.ImportExportHubView })));
+const TeamsHubView = lazy(() => import('./views/TeamsHubView').then((m) => ({ default: m.TeamsHubView })));
+const QuizWrappedView = lazy(() => import('./views/QuizWrappedView').then((m) => ({ default: m.QuizWrappedView })));
 import {
   advanceRoundWinnersToNextRound,
   assignMatchSeat,
@@ -78,7 +82,8 @@ type AppTab =
   | 'TOURNAMENT'
   | 'IMPORT_BACKUP'
   | 'PRINT_CENTER'
-  | 'ANALYTICS';
+  | 'ANALYTICS'
+  | 'WRAPPED';
 
 const VALID_TABS: readonly AppTab[] = [
   'QUIZZES',
@@ -96,6 +101,7 @@ const VALID_TABS: readonly AppTab[] = [
   'IMPORT_BACKUP',
   'PRINT_CENTER',
   'ANALYTICS',
+  'WRAPPED',
 ];
 
 export const PrashnaManjushaApp: React.FC = () => {
@@ -1351,33 +1357,44 @@ export const PrashnaManjushaApp: React.FC = () => {
     return () => clearTimeout(timer);
   }, [projectorScoreBadge]);
 
-  // Smooth 200ms local wall-clock display ticker (synchronously guarded by timerRunningRef so Lock/Pause NEVER races with time_up!)
+  // 1-Hz Display-Second Wall-Clock Ticker (80% fewer React root renders while keeping 150ms expiry precision!)
+  const lastDisplayedSecRef = useRef<number>(-1);
   useEffect(() => {
     if (timerStatus !== 'RUNNING' || timerEndsAtEpochMs === null) {
       timerRunningRef.current = false;
       timerDeadlineRef.current = null;
+      lastDisplayedSecRef.current = -1;
       return;
     }
     timerRunningRef.current = true;
     timerDeadlineRef.current = timerEndsAtEpochMs;
-    setClockNowMs(Date.now());
+    const initNow = Date.now();
+    lastDisplayedSecRef.current = Math.ceil(Math.max(0, timerEndsAtEpochMs - initNow) / 1000);
+    setClockNowMs(initNow);
     const ticker = setInterval(() => {
       if (!timerRunningRef.current || timerDeadlineRef.current === null) {
         clearInterval(ticker);
         return;
       }
       const now = Date.now();
-      setClockNowMs(now);
-      if (!isReadOnlyReceiverTabRef.current && now >= timerDeadlineRef.current) {
+      const remMs = Math.max(0, timerDeadlineRef.current - now);
+      if (!isReadOnlyReceiverTabRef.current && remMs <= 0) {
         timerRunningRef.current = false;
         timerDeadlineRef.current = null;
+        lastDisplayedSecRef.current = 0;
         clearInterval(ticker);
         setTimerRemainingMs(0);
         setTimerEndsAtEpochMs(null);
         setTimerStatus('EXPIRED');
         emitStageAudio('time_up');
+        return;
       }
-    }, 200);
+      const nextSec = Math.ceil(remMs / 1000);
+      if (nextSec !== lastDisplayedSecRef.current) {
+        lastDisplayedSecRef.current = nextSec;
+        setClockNowMs(now);
+      }
+    }, 150);
     return () => clearInterval(ticker);
   }, [timerStatus, timerEndsAtEpochMs]);
 
@@ -1933,39 +1950,41 @@ export const PrashnaManjushaApp: React.FC = () => {
     }
   };
 
-  // Keyboard shortcuts for Live Conductor (strictly blocked unless quiz is LIVE)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (activeTab !== 'LIVE_CONDUCTOR' || activeQuizStatus !== 'LIVE') return;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        handleToggleTimer();
-      } else if (['1', '2', '3', '4'].includes(e.key)) {
-        if (activeQuestion?.typeId === 'RAPID_FIRE') {
-          if (e.key === '1') handleRapidFireAttempt('CORRECT');
-          else if (e.key === '2') handleRapidFireAttempt('WRONG');
-          else if (e.key === '3') handleRapidFireAttempt('PASS');
-        } else if (activeQuestion?.options) {
-          const opt = activeQuestion.options[parseInt(e.key, 10) - 1];
-          if (opt) handleSelectOption(opt.optionId);
-        }
-      } else if (e.key === 'l' || e.key === 'L') {
-        handleLockSelection();
-      } else if (e.key === 'r' || e.key === 'R') {
-        if (isAutoEval) handleRevealAndAutoScore();
-        else handleRevealAndScore('CORRECT');
-      } else if ((e.key === 'w' || e.key === 'W') && !isAutoEval) {
-        handleRevealAndScore('WRONG');
-      } else if (e.key === 'p' || e.key === 'P') {
-        handlePassOrBounce();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
-        handleUndo();
+  // Keyboard shortcuts for Live Conductor — Single-Attachment Ref Listener (Zero listener churn!)
+  const keydownHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keydownHandlerRef.current = (e: KeyboardEvent) => {
+    if (activeTab !== 'LIVE_CONDUCTOR' || activeQuizStatus !== 'LIVE') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      handleToggleTimer();
+    } else if (['1', '2', '3', '4'].includes(e.key)) {
+      if (activeQuestion?.typeId === 'RAPID_FIRE') {
+        if (e.key === '1') handleRapidFireAttempt('CORRECT');
+        else if (e.key === '2') handleRapidFireAttempt('WRONG');
+        else if (e.key === '3') handleRapidFireAttempt('PASS');
+      } else if (activeQuestion?.options) {
+        const opt = activeQuestion.options[parseInt(e.key, 10) - 1];
+        if (opt) handleSelectOption(opt.optionId);
       }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  });
+    } else if (e.key === 'l' || e.key === 'L') {
+      handleLockSelection();
+    } else if (e.key === 'r' || e.key === 'R') {
+      if (isAutoEval) handleRevealAndAutoScore();
+      else handleRevealAndScore('CORRECT');
+    } else if ((e.key === 'w' || e.key === 'W') && !isAutoEval) {
+      handleRevealAndScore('WRONG');
+    } else if (e.key === 'p' || e.key === 'P') {
+      handlePassOrBounce();
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      handleUndo();
+    }
+  };
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keydownHandlerRef.current(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   // Leaderboard & Projections (scoped to liveStageTeams so Match 1 only ranks its 4 teams!)
   const sortedLeaderboard = useMemo(() => {
@@ -2317,6 +2336,7 @@ export const PrashnaManjushaApp: React.FC = () => {
             [
               { id: 'PRINT_CENTER' as const, short: 'PT', label: 'Print & Certificates' },
               { id: 'ANALYTICS' as const, short: 'AN', label: 'Analytics' },
+              { id: 'WRAPPED' as const, short: 'WR', label: 'Quiz Wrapped' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -2412,6 +2432,7 @@ export const PrashnaManjushaApp: React.FC = () => {
 
         {/* Main Workspace */}
         <main className="workspace-content">
+          <Suspense fallback={<div className="lazy-view-fallback">Loading workspace…</div>}>
           {(activeTab === 'QUIZZES' || activeTab === 'ROUNDS' || activeTab === 'TOURNAMENT') && (
             <QuizBuilderView
               quizzes={quizzes}
@@ -2582,6 +2603,7 @@ export const PrashnaManjushaApp: React.FC = () => {
             }}
             onOpenPrintStudio={() => handleTabChange('PRINT_CENTER')}
             onOpenAnalytics={() => handleTabChange('ANALYTICS')}
+            onOpenWrapped={() => handleTabChange('WRAPPED')}
             onJumpToQuestion={(idx) => resetForQuestion(idx)}
             onToggleTimer={handleToggleTimer}
             onResetTimer={() => {
@@ -3174,26 +3196,30 @@ export const PrashnaManjushaApp: React.FC = () => {
           />
         )}
 
-        <LanSessionModal
-          isOpen={lanModalOpen}
-          onClose={() => setLanModalOpen(false)}
-          currentRole={userRole}
-          currentDeviceId={backendClient.clientId}
-          currentDeviceName={deviceName}
-          activeLease={activeLease}
-          onSessionAuthenticated={(sess) => {
-            setUserRole(sess.role);
-            setDeviceName(sess.deviceName);
-            setActiveLease(sess.lease);
-          }}
-        />
+        {lanModalOpen && (
+          <LanSessionModal
+            isOpen={lanModalOpen}
+            onClose={() => setLanModalOpen(false)}
+            currentRole={userRole}
+            currentDeviceId={backendClient.clientId}
+            currentDeviceName={deviceName}
+            activeLease={activeLease}
+            onSessionAuthenticated={(sess) => {
+              setUserRole(sess.role);
+              setDeviceName(sess.deviceName);
+              setActiveLease(sess.lease);
+            }}
+          />
+        )}
 
-        <AudioStudioModal
-          isOpen={audioStudioOpen}
-          onClose={() => setAudioStudioOpen(false)}
-          sound={sound}
-          onMasterMuteChange={(muted) => setIsMuted(muted)}
-        />
+        {audioStudioOpen && (
+          <AudioStudioModal
+            isOpen={audioStudioOpen}
+            onClose={() => setAudioStudioOpen(false)}
+            sound={sound}
+            onMasterMuteChange={(muted) => setIsMuted(muted)}
+          />
+        )}
 
         <ModalDialog
           isOpen={settingsModalOpen}
@@ -3239,11 +3265,13 @@ export const PrashnaManjushaApp: React.FC = () => {
           </div>
         </ModalDialog>
 
-        <TeacherTutorialModal
-          isOpen={tutorialOpen}
-          onClose={() => setTutorialOpen(false)}
-          onNavigate={(tab) => handleTabChange(tab as AppTab)}
-        />
+        {tutorialOpen && (
+          <TeacherTutorialModal
+            isOpen={tutorialOpen}
+            onClose={() => setTutorialOpen(false)}
+            onNavigate={(tab) => handleTabChange(tab as AppTab)}
+          />
+        )}
 
         {activeTab === 'ANALYTICS' && (
           <AnalyticsView
@@ -3254,13 +3282,24 @@ export const PrashnaManjushaApp: React.FC = () => {
             attemptLog={attemptLog}
             quizzes={quizzes}
             activeQuizId={activeQuizId}
-            useDevanagariNumerals={useDevanagariNumerals}
+            useDevanagariNumerals={effectiveDevanagari}
             onJumpToQuestion={(idx) => {
               resetForQuestion(idx);
               handleTabChange('LIVE_CONDUCTOR');
             }}
           />
         )}
+
+        {activeTab === 'WRAPPED' && (
+          <QuizWrappedView
+            quizzes={quizzes}
+            activeQuizId={activeQuizId}
+            questionLibrary={questions}
+            language={language}
+            useDevanagariNumerals={effectiveDevanagari}
+          />
+        )}
+          </Suspense>
       </main>
       </div>
       <RiskConfirmDialog spec={pendingConfirm} onClose={() => setPendingConfirm(null)} />

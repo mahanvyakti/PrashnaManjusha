@@ -433,9 +433,9 @@ export const TeamsHubView: React.FC<TeamsHubViewProps> = ({
       )}
 
       {/* Main 2-Column Split: Left Directory + Right 360° Profile Workspace */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(270px, 340px) minmax(0, 1fr)', gap: '16px', alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(270px, 340px) minmax(0, 1fr)', gap: 'var(--space-md)', alignItems: 'start' }}>
         {/* Left Directory */}
-        <div className="panel-card" style={{ gap: '10px', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' }}>
+        <div className="panel-card contained-column" style={{ gap: 'var(--space-sm)', maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' }}>
           <input
             className="form-input"
             placeholder="Search teams, schools, members, POCs..."

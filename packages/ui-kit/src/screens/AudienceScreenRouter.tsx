@@ -26,7 +26,7 @@ export interface AudienceScreenRouterProps {
   sponsorFooterText?: string;
 }
 
-export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
+export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.memo(({
   projection,
   language = 'mr',
   secondaryLanguage,
@@ -485,4 +485,4 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = ({
       {renderScreenContent()}
     </AudienceViewportShell>
   );
-};
+});

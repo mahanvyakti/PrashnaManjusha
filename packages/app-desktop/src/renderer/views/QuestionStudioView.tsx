@@ -588,7 +588,7 @@ export const QuestionStudioView: React.FC<QuestionStudioViewProps> = ({
                         No questions match the current filters.
                       </div>
                     ) : (
-                      grp.items.map((q) => {
+                      grp.items.map((q, qRowIdx) => {
                         const usages = usageByQuestionId.get(q.id) || [];
                         const isEditing = drawerOpen && editingId === q.id;
                         const checked = selectedIds.includes(q.id);
@@ -596,12 +596,13 @@ export const QuestionStudioView: React.FC<QuestionStudioViewProps> = ({
                         return (
                           <div
                             key={q.id}
+                            className={qRowIdx >= 6 ? 'deferred-card-item' : undefined}
                             style={{
                               display: 'flex',
                               alignItems: 'flex-start',
-                              gap: '10px',
-                              padding: '8px 10px',
-                              borderRadius: '8px',
+                              gap: 'var(--space-sm)',
+                              padding: '10px 12px',
+                              borderRadius: 'var(--radius-card)',
                               border: `1px solid ${isEditing ? 'var(--color-accent)' : 'var(--color-rule)'}`,
                               backgroundColor: isEditing ? 'var(--color-accent-soft)' : 'var(--color-paper-2)',
                             }}

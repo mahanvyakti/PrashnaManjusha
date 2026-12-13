@@ -110,7 +110,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         padding: '5vh 5vw', // Mandatory 5% overscan safe margin (FR-U-001, EARS-U-001)
         backgroundColor: theme.backgroundHex,
         color: theme.primaryTextHex,
-        fontFamily: "'Noto Sans Devanagari', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Plus Jakarta Sans', 'Anek Devanagari', 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif",
         lineHeight: 1.48, // Prevents Devanagari upper/lower matra clipping (FR-U-002)
         display: 'flex',
         flexDirection: 'column',
@@ -347,7 +347,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
                 borderRadius: '1vh',
                 padding: '0.6vh 1vw',
                 textAlign: 'right',
-                fontFamily: "'JetBrains Mono', 'Noto Sans Devanagari', monospace",
+                fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
               }}
             >
               <div style={{ fontSize: '3vh', fontWeight: 900, lineHeight: 1.15 }}>

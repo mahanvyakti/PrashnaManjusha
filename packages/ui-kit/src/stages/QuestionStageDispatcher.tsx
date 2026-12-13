@@ -22,7 +22,7 @@ export interface QuestionStageDispatcherProps {
   themeMode?: 'HIGH_CONTRAST_DARK' | 'HIGH_CONTRAST_LIGHT';
 }
 
-export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = ({
+export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = React.memo(({
   stage,
   stageTemplate,
   timerRemainingMs,
@@ -927,4 +927,4 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = (
       })()}
     </>
   );
-};
+});

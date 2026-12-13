@@ -71,6 +71,7 @@ export interface LiveConductorViewProps {
   onLaunchFinalPodium: () => void;
   onOpenPrintStudio: () => void;
   onOpenAnalytics: () => void;
+  onOpenWrapped?: () => void;
   onJumpToQuestion: (idx: number) => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
@@ -117,7 +118,7 @@ export interface LiveConductorViewProps {
   onChangeRulesViewScope?: (scope: 'QUIZ' | 'ROUND' | 'MATCH') => void;
 }
 
-export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
+export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   teams,
   rounds,
   activeRoundIdx,
@@ -150,6 +151,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
   onLaunchFinalPodium,
   onOpenPrintStudio,
   onOpenAnalytics,
+  onOpenWrapped,
   quizStatus,
   onChangeQuizStatus,
   onMarkQuizCompleted,
@@ -528,6 +530,11 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                 <button type="button" className="tool-btn" onClick={onOpenAnalytics}>
                   View Analytics
                 </button>
+                {onOpenWrapped && (
+                  <button type="button" className="tool-btn accent" onClick={onOpenWrapped}>
+                    ✨ Quiz Wrapped
+                  </button>
+                )}
                 {onChangeQuizStatus && (
                   <button type="button" className="tool-btn" onClick={requestReopenQuiz}>
                     Reopen Quiz
@@ -876,6 +883,11 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
                 <button type="button" className="tool-btn" onClick={onOpenAnalytics}>
                   Final Analytics
                 </button>
+                {onOpenWrapped && (
+                  <button type="button" className="tool-btn accent" onClick={onOpenWrapped}>
+                    ✨ Quiz Wrapped
+                  </button>
+                )}
               </>
             ) : (
               <button type="button" className="tool-btn" onClick={() => onChangeScreenMode('ROUND_SUMMARY')}>
@@ -1405,4 +1417,4 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = ({
       <RiskConfirmDialog spec={confirmSpec} onClose={() => setConfirmSpec(null)} />
     </div>
   );
-};
+});

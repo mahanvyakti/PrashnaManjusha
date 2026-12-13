@@ -178,7 +178,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
     const baseStyle = `
       @page { size: A4 ${orientation}; margin: 14mm; }
       * { box-sizing: border-box; }
-      body { margin: 0; padding: 20px; background: #F4F4F2; color: #18191C; font-family: 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif; line-height: 1.55; }
+      body { margin: 0; padding: 20px; background: #F4F4F2; color: #18191C; font-family: 'Inter', 'Anek Devanagari', 'Noto Sans Devanagari', system-ui, sans-serif; line-height: 1.56; }
+      .event, .cert-heading, .recipient { font-family: 'Plus Jakarta Sans', 'Anek Devanagari', 'Inter', sans-serif; }
       .page { background: #FFFFFF; max-width: ${orientation === 'landscape' ? '980px' : '720px'}; margin: 0 auto 24px auto; padding: 40px 48px; page-break-after: always; ${borderCss} }
       .brand-row { display: flex; justify-content: center; align-items: center; gap: 16px; margin-bottom: 10px; }
       .brand-logo { max-height: 64px; max-width: 120px; object-fit: contain; }
@@ -287,7 +288,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       bodyHtml = `<section class="page"><div class="org">${activeOrg}</div><div class="event">${activeEvent} · Official Score Sheet</div><table><thead><tr><th>Rank</th><th>Team / Recipient</th><th>School</th><th>Final Score</th></tr></thead><tbody>${rows}</tbody></table><div class="footer-grid"><div style="font-size:12px;color:#656B76;">Date: ${eventDate} · ${venue}</div><div style="display:flex;gap:24px;">${signatories.map((s) => `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">${s.name}</div><div class="sig-role">${s.role}</div></div>`).join('')}</div></div></section>`;
     }
 
-    const htmlMarkup = `<!DOCTYPE html><html lang="${language}"><head><meta charset="utf-8"/><title>${activeEvent}</title><style>${baseStyle}</style></head><body>${bodyHtml}</body></html>`;
+    const htmlMarkup = `<!DOCTYPE html><html lang="${language}"><head><meta charset="utf-8"/><title>${activeEvent}</title><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/><style>${baseStyle}</style></head><body>${bodyHtml}</body></html>`;
     return { htmlMarkup, pageCount, filename };
   }, [
     docType,
