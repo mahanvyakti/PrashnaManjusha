@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ConductorLayoutMode, LocalizedText, QuestionRecord, QuizFixtureSlot, QuizStageBranding, RoundConfig, TeamRecord, TournamentConfig } from '@quiz/contracts';
 import type { AttemptRecord } from './LiveConductorView';
+import type { QuizAuditEvent } from '../../domain/AuditEventService';
 
 export type QuizLifecycleStatus = 'OPEN' | 'LIVE' | 'PAUSED' | 'COMPLETED';
 
@@ -41,6 +42,7 @@ export interface StoredQuizRecord {
   questions: QuestionRecord[];
   teamScores: Record<string, number>;
   attemptLog: AttemptRecord[];
+  auditLog?: QuizAuditEvent[];
   updatedAtIso?: string;
 }
 

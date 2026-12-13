@@ -72,6 +72,7 @@ export interface LiveConductorViewProps {
   onOpenPrintStudio: () => void;
   onOpenAnalytics: () => void;
   onOpenWrapped?: () => void;
+  onOpenReports?: () => void;
   onJumpToQuestion: (idx: number) => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
@@ -152,6 +153,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   onOpenPrintStudio,
   onOpenAnalytics,
   onOpenWrapped,
+  onOpenReports,
   quizStatus,
   onChangeQuizStatus,
   onMarkQuizCompleted,
@@ -535,6 +537,11 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                     ✨ Quiz Wrapped
                   </button>
                 )}
+                {onOpenReports && (
+                  <button type="button" className="tool-btn" onClick={onOpenReports}>
+                    📋 Committee Reports
+                  </button>
+                )}
                 {onChangeQuizStatus && (
                   <button type="button" className="tool-btn" onClick={requestReopenQuiz}>
                     Reopen Quiz
@@ -886,6 +893,11 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                 {onOpenWrapped && (
                   <button type="button" className="tool-btn accent" onClick={onOpenWrapped}>
                     ✨ Quiz Wrapped
+                  </button>
+                )}
+                {onOpenReports && (
+                  <button type="button" className="tool-btn" onClick={onOpenReports}>
+                    📋 Committee Reports
                   </button>
                 )}
               </>

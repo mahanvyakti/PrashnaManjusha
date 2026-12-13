@@ -88,6 +88,14 @@ db.exec(`
     created_at_iso TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_qver_qid ON question_versions(question_id, version);
+  CREATE TABLE IF NOT EXISTS quiz_audit_events (
+    event_id TEXT PRIMARY KEY,
+    quiz_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    event_json TEXT NOT NULL,
+    created_at_iso TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_qaudit_quiz ON quiz_audit_events(quiz_id, seq);
 `);
 
 // Auto-harvest existing quiz questions into Global Question Library on first boot (zero data loss)
@@ -787,6 +795,22 @@ app.post('/api/v1/live/buzzer/reset', async (req) => {
     if (sock.readyState === 1) sock.send(frame);
   }
   return { ok: true, buzzer: liveBuzzerState };
+});
+
+app.get('/api/v1/quizzes/:id/audit-events', async (req) => {
+  const { id } = req.params || {};
+  const rows = db.prepare('SELECT event_json FROM quiz_audit_events WHERE quiz_id = ? ORDER BY seq ASC').all(String(id));
+  return { ok: true, events: rows.map((r) => JSON.parse(r.event_json)) };
+});
+
+app.post('/api/v1/quizzes/:id/audit-events', async (req, reply) => {
+  const { id } = req.params || {};
+  const ev = req.body;
+  if (!ev || !ev.id) return reply.status(400).send({ ok: false, error: 'Audit event payload required' });
+  db.prepare(
+    `INSERT OR IGNORE INTO quiz_audit_events (event_id, quiz_id, seq, event_json, created_at_iso) VALUES (?, ?, ?, ?, ?)`
+  ).run(String(ev.id), String(id), Number(ev.seq || 0), JSON.stringify(ev), String(ev.timestampIso || new Date().toISOString()));
+  return { ok: true };
 });
 
 app.get('/ws/v1/live', { websocket: true }, (socket) => {

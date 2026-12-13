@@ -36,6 +36,7 @@ import type { LanLeaseInfo, UserRole } from './views/LanSessionModal';
 import type { QuizLifecycleStatus, StoredQuizRecord } from './views/QuizzesHubView';
 import type { QuizBuilderTab } from './views/QuizBuilderView';
 import { generateFixtureSlots, materializeQuizTeamsFromFixtures } from '../domain/FixtureSlotService';
+import { appendAuditEvent, type NewAuditEventInput, type QuizAuditEvent } from '../domain/AuditEventService';
 
 // Code-Split Heavy Secondary Views & Modals (Strips xlsx, jszip, Print, Analytics & Builders from initial stage bundle!)
 const PreFlightView = lazy(() => import('./views/PreFlightView').then((m) => ({ default: m.PreFlightView })));
@@ -52,6 +53,7 @@ const QuizBuilderView = lazy(() => import('./views/QuizBuilderView').then((m) =>
 const ImportExportHubView = lazy(() => import('./views/ImportExportHubView').then((m) => ({ default: m.ImportExportHubView })));
 const TeamsHubView = lazy(() => import('./views/TeamsHubView').then((m) => ({ default: m.TeamsHubView })));
 const QuizWrappedView = lazy(() => import('./views/QuizWrappedView').then((m) => ({ default: m.QuizWrappedView })));
+const CommitteeReportsView = lazy(() => import('./views/CommitteeReportsView').then((m) => ({ default: m.CommitteeReportsView })));
 import {
   advanceRoundWinnersToNextRound,
   assignMatchSeat,
@@ -83,7 +85,8 @@ type AppTab =
   | 'IMPORT_BACKUP'
   | 'PRINT_CENTER'
   | 'ANALYTICS'
-  | 'WRAPPED';
+  | 'WRAPPED'
+  | 'REPORTS';
 
 const VALID_TABS: readonly AppTab[] = [
   'QUIZZES',
@@ -102,6 +105,7 @@ const VALID_TABS: readonly AppTab[] = [
   'PRINT_CENTER',
   'ANALYTICS',
   'WRAPPED',
+  'REPORTS',
 ];
 
 export const PrashnaManjushaApp: React.FC = () => {
@@ -414,6 +418,8 @@ export const PrashnaManjushaApp: React.FC = () => {
   const [lastScoreTransaction, setLastScoreTransaction] = useState<PublicAudienceProjection['lastScoreEvent'] | null>(null);
   const [projectorScoreBadge, setProjectorScoreBadge] = useState<PublicAudienceProjection['lastScoreEvent'] | null>(null);
   const [attemptLog, setAttemptLog] = useState<AttemptRecord[]>([]);
+  const [auditLog, setAuditLog] = useState<QuizAuditEvent[]>([]);
+  const [operatorName, setOperatorName] = useState<string>('Primary Conductor');
 
   // Backend Sync State (Loop-safe)
   const [backendConnected, setBackendConnected] = useState(false);
@@ -1092,6 +1098,9 @@ export const PrashnaManjushaApp: React.FC = () => {
     setQuestions(q.questions);
     setTeamScores(q.teamScores || {});
     setAttemptLog(q.attemptLog || []);
+    setAuditLog(q.auditLog || []);
+    const officialConductor = (q.officials || []).find((o) => /conductor|host|quizmaster/i.test(o.role));
+    if (officialConductor?.name) setOperatorName(officialConductor.name);
     setActiveRoundIdx(0);
     const firstMatch = q.rounds?.[0]?.matches?.[0];
     setActiveMatchId(firstMatch?.id || '');
@@ -1284,7 +1293,29 @@ export const PrashnaManjushaApp: React.FC = () => {
     });
   }, [initialSeed]);
 
+  const recordAuditEvent = (
+    input: Omit<NewAuditEventInput, 'quizId' | 'deviceId'> & { quizId?: string }
+  ) => {
+    const targetQid = input.quizId || activeQuizId;
+    setAuditLog((prev) => {
+      const { event, nextLog } = appendAuditEvent(prev, {
+        ...input,
+        quizId: targetQid,
+        actorName: input.actorName || operatorName || 'Primary Conductor',
+        deviceId: backendClient.clientId,
+      });
+      fetch(`/api/v1/quizzes/${encodeURIComponent(targetQid)}/audit-events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(event),
+      }).catch(() => {});
+      return nextLog;
+    });
+  };
+
   const handleChangeQuizStatus = (quizId: string, nextStatus: QuizLifecycleStatus) => {
+    const prevQuiz = quizzes.find((q) => q.id === quizId);
+    const wasCompleted = prevQuiz?.status === 'COMPLETED';
     setQuizzes((prev) =>
       prev.map((q) => {
         if (q.id !== quizId) return q;
@@ -1294,6 +1325,17 @@ export const PrashnaManjushaApp: React.FC = () => {
       })
     );
     if (quizId === activeQuizId) {
+      recordAuditEvent({
+        quizId,
+        category: wasCompleted && nextStatus !== 'COMPLETED' ? 'OVERRIDE_UNDO' : 'LIFECYCLE',
+        actionType: wasCompleted && nextStatus !== 'COMPLETED' ? 'QUIZ_REOPENED' : `QUIZ_STATUS_${nextStatus}`,
+        severity: wasCompleted && nextStatus !== 'COMPLETED' ? 'EXCEPTION' : nextStatus === 'COMPLETED' ? 'NOTICE' : 'INFO',
+        actorRole: 'CONDUCTOR',
+        summary: wasCompleted && nextStatus !== 'COMPLETED'
+          ? `Reopened completed quiz to ${nextStatus}`
+          : `Changed quiz status from ${prevQuiz?.status || 'OPEN'} to ${nextStatus}`,
+        reason: wasCompleted && nextStatus !== 'COMPLETED' ? 'Conductor reopened completed quiz' : undefined,
+      });
       setActiveQuizStatus(nextStatus);
       if (nextStatus === 'PAUSED') {
         setTimerStatus('PAUSED');
@@ -1339,6 +1381,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       questions,
       teamScores,
       attemptLog,
+      auditLog,
     };
     const nextJson = JSON.stringify(updated);
     if (lastPersistedQuizJsonRef.current[activeQuizId] === nextJson) return;
@@ -1348,7 +1391,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       const exists = prev.some((q) => q.id === activeQuizId);
       return exists ? prev.map((q) => (q.id === activeQuizId ? updated : q)) : [updated, ...prev];
     });
-  }, [hasHydratedBackend, hasHydratedQuizzes, activeQuizId, eventTitle, organizationName, activeQuizType, activeQuizStatus, activeStageTemplateId, stageBranding, quizRules, conductorLayout, soundCueToggles, tournament, fixtureSlots, teams, rounds, questions, teamScores, attemptLog]);
+  }, [hasHydratedBackend, hasHydratedQuizzes, activeQuizId, eventTitle, organizationName, activeQuizType, activeQuizStatus, activeStageTemplateId, stageBranding, quizRules, conductorLayout, soundCueToggles, tournament, fixtureSlots, teams, rounds, questions, teamScores, attemptLog, auditLog]);
 
   // Auto-fade projector score badge after 4.5s
   useEffect(() => {
@@ -1470,6 +1513,18 @@ export const PrashnaManjushaApp: React.FC = () => {
       setTimerEndsAtEpochMs(null);
       setTimerStatus('PAUSED');
       emitStageAudio('__STOP_TIMER__');
+      recordAuditEvent({
+        category: 'TIMER',
+        actionType: 'TIMER_PAUSED',
+        actorRole: 'CONDUCTOR',
+        roundId: activeRound?.id,
+        roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
+        matchId: activeMatch?.id,
+        matchLabel: activeMatch?.title,
+        questionId: activeQuestion?.id,
+        questionLabel: `Q${posInRound + 1}`,
+        summary: `Paused question timer at ${Math.ceil(frozen / 1000)}s remaining`,
+      });
     } else {
       const baseMs = timerRemainingMs > 0 ? timerRemainingMs : timerTotalDurationMs;
       if (timerRemainingMs <= 0) setTimerRemainingMs(baseMs);
@@ -1478,6 +1533,18 @@ export const PrashnaManjushaApp: React.FC = () => {
       timerDeadlineRef.current = deadline;
       setTimerEndsAtEpochMs(deadline);
       setTimerStatus('RUNNING');
+      recordAuditEvent({
+        category: 'TIMER',
+        actionType: 'TIMER_STARTED',
+        actorRole: 'CONDUCTOR',
+        roundId: activeRound?.id,
+        roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
+        matchId: activeMatch?.id,
+        matchLabel: activeMatch?.title,
+        questionId: activeQuestion?.id,
+        questionLabel: `Q${posInRound + 1}`,
+        summary: `Started question timer (${Math.ceil(baseMs / 1000)}s)`,
+      });
     }
   };
 
@@ -1512,6 +1579,22 @@ export const PrashnaManjushaApp: React.FC = () => {
     sound.stopSuspenseBed();
     emitStageAudio('__STOP_TIMER__');
     emitStageAudio('option_lock');
+    const lockTeam = liveStageTeams[passedToTeamIdx !== null ? passedToTeamIdx : safeTeamIdx];
+    recordAuditEvent({
+      category: 'ANSWER_SCORING',
+      actionType: 'OPTION_LOCKED',
+      actorRole: 'PARTICIPANT',
+      actorName: `${lockTeam?.teamName || 'Team'} (Locked by ${operatorName})`,
+      roundId: activeRound?.id,
+      roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
+      matchId: activeMatch?.id,
+      matchLabel: activeMatch?.title,
+      questionId: activeQuestion?.id,
+      questionLabel: `Q${posInRound + 1}`,
+      teamId: lockTeam?.id,
+      teamLabel: lockTeam?.teamName,
+      summary: `Locked option(s) [${selectedOptionIds.join(', ') || 'None'}] for ${lockTeam?.teamName || 'active team'}`,
+    });
   };
 
   const isAutoEval = isObjectiveOptionQuestion(activeQuestion);
@@ -1641,6 +1724,34 @@ export const PrashnaManjushaApp: React.FC = () => {
           submittedAnswerText: !isAutoEval && openEndedAnswerText.trim() ? openEndedAnswerText.trim() : undefined,
         },
       ]);
+      const respSec = Math.max(1, Math.round((totalTimerMs - timerRemainingMs) / 1000));
+      const openText = !isAutoEval && openEndedAnswerText.trim() ? openEndedAnswerText.trim() : undefined;
+      recordAuditEvent({
+        category: 'ANSWER_SCORING',
+        actionType:
+          params.outcome === 'CORRECT' || params.outcome === 'PARTIAL'
+            ? isPassed
+              ? 'PASS_ANSWER_CORRECT'
+              : 'ANSWER_SCORED_CORRECT'
+            : 'ANSWER_SCORED_WRONG',
+        severity: !isAutoEval ? 'NOTICE' : 'INFO',
+        actorRole: 'PARTICIPANT',
+        actorName: `${targetTeam?.teamName || targetTeamId} (Judged by ${operatorName})`,
+        roundId: activeRound?.id,
+        roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
+        matchId: activeMatch?.id,
+        matchLabel: activeMatch?.title,
+        questionId: activeQuestion.id,
+        questionLabel: `Q${posInRound + 1}`,
+        teamId: targetTeamId,
+        teamLabel: targetTeam?.teamName || targetTeamId,
+        scoreBeforeHalf: currentTotal,
+        scoreAfterHalf: newTotal,
+        deltaHalfPoints: params.deltaHalfPoints,
+        responseSec: respSec,
+        summary: `${targetTeam?.teamName || targetTeamId} · ${params.outcome} (${params.deltaHalfPoints >= 0 ? '+' : ''}${params.deltaHalfPoints / 2} pts) · ${params.ruleLabel}${openText ? ` · Answer: "${openText}"` : ''}`,
+        details: { ruleLabel: params.ruleLabel, isPassed, submittedAnswerText: openText, selectedOptionIds },
+      });
     }
   };
 
@@ -1721,16 +1832,52 @@ export const PrashnaManjushaApp: React.FC = () => {
     setTimerEndsAtEpochMs(null);
     setTimerStatus('IDLE');
     emitStageAudio('pass_bounce');
+    const nextTeam = liveStageTeams[nextIdx];
+    recordAuditEvent({
+      category: 'BUZZER_PASS',
+      actionType: 'QUESTION_PASSED',
+      actorRole: 'CONDUCTOR',
+      roundId: activeRound?.id,
+      roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
+      matchId: activeMatch?.id,
+      matchLabel: activeMatch?.title,
+      questionId: activeQuestion?.id,
+      questionLabel: `Q${posInRound + 1}`,
+      teamId: nextTeam?.id,
+      teamLabel: nextTeam?.teamName,
+      summary: `Passed/Bounced question to ${nextTeam?.teamName || `Team #${nextIdx + 1}`} (${passSec}s timer)`,
+    });
   };
 
   const handleUndo = () => {
     if (!isLiveMutable) return;
     if (lastScoreTransaction && lastScoreTransaction.deltaHalfPoints !== 0) {
+      const before = teamScores[lastScoreTransaction.teamId] || 0;
+      const after = before - lastScoreTransaction.deltaHalfPoints;
       setTeamScores((prev) => ({
         ...prev,
         [lastScoreTransaction.teamId]:
           (prev[lastScoreTransaction.teamId] || 0) - lastScoreTransaction.deltaHalfPoints,
       }));
+      recordAuditEvent({
+        category: 'OVERRIDE_UNDO',
+        actionType: 'SCORE_UNDONE',
+        severity: 'EXCEPTION',
+        actorRole: 'CONDUCTOR',
+        roundId: activeRound?.id,
+        roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
+        matchId: activeMatch?.id,
+        matchLabel: activeMatch?.title,
+        questionId: activeQuestion?.id,
+        questionLabel: `Q${posInRound + 1}`,
+        teamId: lastScoreTransaction.teamId,
+        teamLabel: lastScoreTransaction.teamLabel,
+        scoreBeforeHalf: before,
+        scoreAfterHalf: after,
+        deltaHalfPoints: -lastScoreTransaction.deltaHalfPoints,
+        summary: `UNDID score for ${lastScoreTransaction.teamLabel} (reverted ${lastScoreTransaction.deltaHalfPoints >= 0 ? '+' : ''}${lastScoreTransaction.deltaHalfPoints / 2} pts)`,
+        reason: 'Conductor invoked Score Undo',
+      });
     }
     setLastScoreTransaction(null);
     setProjectorScoreBadge(null);
@@ -1923,6 +2070,17 @@ export const PrashnaManjushaApp: React.FC = () => {
     );
     setScreenMode('ROUND_SUMMARY');
     emitStageAudio('round_end');
+    recordAuditEvent({
+      category: 'ROUND_MATCH',
+      actionType: 'MATCH_COMPLETED',
+      severity: 'NOTICE',
+      actorRole: 'CONDUCTOR',
+      roundId: activeRound.id,
+      roundLabel: activeRound.title?.en || activeRound.title?.mr || `Round ${activeRound.index}`,
+      matchId: activeMatch.id,
+      matchLabel: activeMatch.title,
+      summary: `Completed ${activeMatch.title} · Advancing: ${evalRes.advancingSlotIds.map((sid) => resolveSlotDisplayLabel(sid, fixtureSlots, teams)).join(', ') || 'None'}`,
+    });
   };
 
   const handleAdvanceRoundWinners = () => {
@@ -1934,6 +2092,15 @@ export const PrashnaManjushaApp: React.FC = () => {
     }
     const nextRounds = res.rounds;
     setRounds(nextRounds);
+    recordAuditEvent({
+      category: 'SEATING_BRACKET',
+      actionType: 'ROUND_WINNERS_ADVANCED',
+      severity: 'NOTICE',
+      actorRole: 'CONDUCTOR',
+      roundId: activeRound.id,
+      roundLabel: activeRound.title?.en || activeRound.title?.mr || `Round ${activeRound.index}`,
+      summary: `Advanced Round ${activeRound.index} winners to Round ${activeRound.index + 1}`,
+    });
     if (safeRoundIdx + 1 < nextRounds.length) {
       const nextRound = nextRounds[safeRoundIdx + 1];
       const nextMatch = nextRound?.matches?.[0];
@@ -2337,6 +2504,7 @@ export const PrashnaManjushaApp: React.FC = () => {
               { id: 'PRINT_CENTER' as const, short: 'PT', label: 'Print & Certificates' },
               { id: 'ANALYTICS' as const, short: 'AN', label: 'Analytics' },
               { id: 'WRAPPED' as const, short: 'WR', label: 'Quiz Wrapped' },
+              { id: 'REPORTS' as const, short: 'RP', label: 'Committee Reports' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -2604,6 +2772,7 @@ export const PrashnaManjushaApp: React.FC = () => {
             onOpenPrintStudio={() => handleTabChange('PRINT_CENTER')}
             onOpenAnalytics={() => handleTabChange('ANALYTICS')}
             onOpenWrapped={() => handleTabChange('WRAPPED')}
+            onOpenReports={() => handleTabChange('REPORTS')}
             onJumpToQuestion={(idx) => resetForQuestion(idx)}
             onToggleTimer={handleToggleTimer}
             onResetTimer={() => {
@@ -3292,6 +3461,16 @@ export const PrashnaManjushaApp: React.FC = () => {
 
         {activeTab === 'WRAPPED' && (
           <QuizWrappedView
+            quizzes={quizzes}
+            activeQuizId={activeQuizId}
+            questionLibrary={questions}
+            language={language}
+            useDevanagariNumerals={effectiveDevanagari}
+          />
+        )}
+
+        {activeTab === 'REPORTS' && (
+          <CommitteeReportsView
             quizzes={quizzes}
             activeQuizId={activeQuizId}
             questionLibrary={questions}
