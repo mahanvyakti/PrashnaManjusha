@@ -187,10 +187,10 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
 
   if (diagramId === 'LIVE_RHYTHM') {
     const steps = [
-      { n: '1', label: isMr ? 'प्रश्न वाचा' : 'Read Question', sub: isMr ? 'टायमर बंद · सुरक्षित' : 'Timer Idle · Safe', accent: '#64748B' },
-      { n: '2', label: isMr ? 'वेळ सुरू (Space)' : 'Start (Space)', sub: isMr ? 'पर्याय A–D निवडा' : 'Select Option A–D', accent: '#2563EB' },
-      { n: '3', label: isMr ? 'लॉक करा (L)' : 'Lock (L)', sub: isMr ? 'वेळ थांबते · KBC ध्वनी' : 'Timer Freezes · Lock', accent: '#D97706' },
-      { n: '4', label: isMr ? 'उघडा (R)' : 'Reveal (R)', sub: isMr ? 'गुणदान + अधिक माहिती' : 'Score + Fact Banner', accent: '#16A34A' },
+      { n: '1', label: isMr ? 'प्रश्न वाचा' : 'Read Question', sub: isMr ? 'टायमर बंद · सुरक्षित' : 'Timer Idle · Safe', accent: 'var(--color-muted)' },
+      { n: '2', label: isMr ? 'वेळ सुरू (Space)' : 'Start (Space)', sub: isMr ? 'पर्याय A–D निवडा' : 'Select Option A–D', accent: 'var(--color-cool)' },
+      { n: '3', label: isMr ? 'लॉक करा (L)' : 'Lock (L)', sub: isMr ? 'वेळ थांबते · KBC ध्वनी' : 'Timer Freezes · Lock', accent: 'var(--color-warn)' },
+      { n: '4', label: isMr ? 'उघडा (R)' : 'Reveal (R)', sub: isMr ? 'गुणदान + अधिक माहिती' : 'Score + Fact Banner', accent: 'var(--color-ok)' },
     ];
     return (
       <div className="quiet-well" style={{ padding: '16px', gap: '10px' }}>
@@ -205,13 +205,15 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
                 padding: '12px',
                 borderRadius: '10px',
                 border: `1.5px solid ${s.accent}`,
-                backgroundColor: 'var(--color-surface)',
+                backgroundColor: 'var(--color-paper-2)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '4px',
               }}
             >
-              <span style={{ fontSize: '11px', fontWeight: 800, color: s.accent }}>STEP {s.n}</span>
+              <span style={{ fontSize: '11px', fontWeight: 800, color: s.accent }}>
+                {isMr ? `पायरी ${s.n}` : `STEP ${s.n}`}
+              </span>
               <strong style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink)' }}>{s.label}</strong>
               <span style={{ fontSize: '11px', color: 'var(--color-muted)' }}>{s.sub}</span>
             </div>
@@ -232,7 +234,7 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
           {isMr ? 'सभागृह दुहेरी स्क्रीन (HDMI) मांडणी' : 'Auditorium Dual-Screen (HDMI) Topology'}
         </div>
         <svg viewBox="0 0 760 150" style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label="HDMI Dual Screen Setup">
-          <rect x="10" y="18" width="220" height="114" rx="12" fill="var(--color-surface)" stroke="var(--color-accent)" strokeWidth="2" />
+          <rect x="10" y="18" width="220" height="114" rx="12" fill="var(--color-paper-2)" stroke="var(--color-accent)" strokeWidth="2" />
           <text x="120" y="48" textAnchor="middle" fill="var(--color-accent)" fontSize="12" fontWeight="700">
             {isMr ? '१. संचालक लॅपटॉप' : '1. CONDUCTOR LAPTOP'}
           </text>
@@ -251,8 +253,8 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
           <text x="260" y="62" textAnchor="middle" fill="var(--color-ink-2)" fontSize="10" fontWeight="700">HDMI</text>
           <text x="260" y="92" textAnchor="middle" fill="var(--color-muted)" fontSize="10">Extend</text>
 
-          <rect x="292" y="18" width="236" height="114" rx="12" fill="var(--color-surface)" stroke="#16A34A" strokeWidth="2" />
-          <text x="410" y="48" textAnchor="middle" fill="#16A34A" fontSize="12" fontWeight="700">
+          <rect x="292" y="18" width="236" height="114" rx="12" fill="var(--color-paper-2)" stroke="var(--color-ok)" strokeWidth="2" />
+          <text x="410" y="48" textAnchor="middle" fill="var(--color-ok)" fontSize="12" fontWeight="700">
             {isMr ? '२. सभागृह प्रोजेक्टर / टीव्ही' : '2. HALL PROJECTOR / TV'}
           </text>
           <text x="410" y="72" textAnchor="middle" fill="var(--color-ink)" fontSize="13" fontWeight="700">
@@ -269,7 +271,7 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
           <polygon points="574,75 565,70 565,80" fill="var(--color-cool)" />
           <text x="551" y="62" textAnchor="middle" fill="var(--color-muted)" fontSize="10">Wi-Fi</text>
 
-          <rect x="576" y="28" width="174" height="94" rx="12" fill="var(--color-surface)" stroke="var(--color-cool)" strokeWidth="1.5" />
+          <rect x="576" y="28" width="174" height="94" rx="12" fill="var(--color-paper-2)" stroke="var(--color-cool)" strokeWidth="1.5" />
           <text x="663" y="56" textAnchor="middle" fill="var(--color-cool)" fontSize="11" fontWeight="700">
             {isMr ? '३. संघ बझर (ऐच्छिक)' : '3. TEAM BUZZERS'}
           </text>
@@ -291,20 +293,20 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
           {isMr ? '१६ संघांचा ३-टप्प्यांचा स्पर्धा ब्रॅकेट' : '16-Team 3-Stage Tournament Bracket Flow'}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto 1fr', gap: '10px', alignItems: 'center' }}>
-          <div style={{ padding: '12px', borderRadius: '10px', border: '1.5px solid var(--color-cool)', backgroundColor: 'var(--color-surface)' }}>
+          <div style={{ padding: '12px', borderRadius: '10px', border: '1.5px solid var(--color-cool)', backgroundColor: 'var(--color-paper-2)' }}>
             <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-cool)' }}>{isMr ? 'फेरी १ · प्राथमिक' : 'ROUND 1 · HEATS'}</div>
             <strong style={{ display: 'block', margin: '4px 0', fontSize: 'var(--text-sm)' }}>{isMr ? '४ सामने × ४ संघ' : '4 Matches × 4 Teams'}</strong>
             <span style={{ fontSize: '11px', color: 'var(--color-muted)' }}>{isMr ? 'एकूण १६ संघ · प्रत्येक सामन्यातून टॉप २ पुढे' : '16 Teams total · Top 2 per match advance'}</span>
           </div>
           <span style={{ fontWeight: 800, color: 'var(--color-accent)', fontSize: '18px' }}>→</span>
-          <div style={{ padding: '12px', borderRadius: '10px', border: '1.5px solid var(--color-accent)', backgroundColor: 'var(--color-surface)' }}>
+          <div style={{ padding: '12px', borderRadius: '10px', border: '1.5px solid var(--color-accent)', backgroundColor: 'var(--color-paper-2)' }}>
             <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-accent)' }}>{isMr ? 'फेरी २ · उपांत्य' : 'ROUND 2 · SEMI-FINALS'}</div>
             <strong style={{ display: 'block', margin: '4px 0', fontSize: 'var(--text-sm)' }}>{isMr ? '२ सामने × ४ संघ' : '2 Matches × 4 Teams'}</strong>
             <span style={{ fontSize: '11px', color: 'var(--color-muted)' }}>{isMr ? '८ पात्र संघ · प्रत्येक सामन्यातून टॉप २ पुढे' : '8 Qualified · Top 2 per match advance'}</span>
           </div>
-          <span style={{ fontWeight: 800, color: '#16A34A', fontSize: '18px' }}>→</span>
-          <div style={{ padding: '12px', borderRadius: '10px', border: '1.5px solid #16A34A', backgroundColor: 'var(--color-surface)' }}>
-            <div style={{ fontSize: '11px', fontWeight: 800, color: '#16A34A' }}>{isMr ? 'फेरी ३ · महाअंतिम' : 'ROUND 3 · GRAND FINALE'}</div>
+          <span style={{ fontWeight: 800, color: 'var(--color-ok)', fontSize: '18px' }}>→</span>
+          <div style={{ padding: '12px', borderRadius: '10px', border: '1.5px solid var(--color-ok)', backgroundColor: 'var(--color-paper-2)' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-ok)' }}>{isMr ? 'फेरी ३ · महाअंतिम' : 'ROUND 3 · GRAND FINALE'}</div>
             <strong style={{ display: 'block', margin: '4px 0', fontSize: 'var(--text-sm)' }}>{isMr ? '१ अंतिम सामना × ४ संघ' : '1 Final Match × 4 Teams'}</strong>
             <span style={{ fontSize: '11px', color: 'var(--color-muted)' }}>{isMr ? 'अंतिम विजेते · पोडियम व प्रमाणपत्रे' : 'Champions · Final Podium & Certificates'}</span>
           </div>
@@ -326,7 +328,7 @@ const ManualVisualDiagram: React.FC<{ diagramId: ManualDiagramId; lang: ManualLa
           { t: isMr ? '३. सभागृह संगणक' : '3. Auditorium PC', d: isMr ? 'Vault रिस्टोअर करा (ऑडिओ/लोगोसह)' : 'Restore Vault (DB + all media)' },
           { t: isMr ? '४. सुरक्षित अपडेट' : '4. Safe Upgrade', d: isMr ? 'नवीन आवृत्ती आधी ऑटो-बॅकअप घेते' : 'Auto pre-upgrade snapshot + migrate' },
         ].map((box, idx) => (
-          <div key={idx} style={{ padding: '11px', borderRadius: '10px', border: '1px solid var(--color-rule-strong)', backgroundColor: 'var(--color-surface)' }}>
+          <div key={idx} style={{ padding: '11px', borderRadius: '10px', border: '1px solid var(--color-rule-2)', backgroundColor: 'var(--color-paper-2)' }}>
             <strong style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-accent)', marginBottom: '4px' }}>{box.t}</strong>
             <span style={{ fontSize: '11px', color: 'var(--color-ink-2)' }}>{box.d}</span>
           </div>
@@ -431,25 +433,25 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
   const quickTasks = [
     {
       articleId: 'auditorium-hdmi-setup',
-      tag: 'HDMI + Audio',
+      tag: { en: 'HDMI + Audio', mr: 'HDMI व ऑडिओ' },
       title: { en: 'Connect Hall Projector', mr: 'सभागृह प्रोजेक्टर जोडा' },
       sub: { en: 'Extend mode, F11 & audio', mr: 'Extend, F11 आणि ऑडिओ' },
     },
     {
       articleId: 'timer-lock-and-scoring',
-      tag: 'Live Stage',
+      tag: { en: 'Live Stage', mr: 'थेट संचालन' },
       title: { en: 'Run a Live Match', mr: 'थेट सामना चालवा' },
       sub: { en: '4-step safe scoring flow', mr: 'सुरक्षित ४-पायरी संचालन' },
     },
     {
       articleId: 'matches-and-brackets',
-      tag: '16 Teams',
+      tag: { en: '16 Teams', mr: '१६ संघ ब्रॅकेट' },
       title: { en: 'Build Multi-Match Bracket', mr: '१६ संघांचे सामने तयार करा' },
       sub: { en: 'Heats -> Semi-Finals -> Final', mr: 'प्राथमिक -> उपांत्य -> अंतिम' },
     },
     {
       articleId: 'database-vault-backup',
-      tag: 'SQLite Vault',
+      tag: { en: 'SQLite Vault', mr: 'संपूर्ण बॅकअप' },
       title: { en: 'Backup / Move PC', mr: 'बॅकअप / दुसऱ्या PC वर न्या' },
       sub: { en: '1-click .pmvault.zip', mr: 'एका क्लिकमध्ये .pmvault.zip' },
     },
@@ -498,7 +500,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                 padding: '12px 14px',
                 borderRadius: '10px',
                 border: isCurrent ? '1.5px solid var(--color-accent)' : '1px solid var(--color-rule)',
-                backgroundColor: isCurrent ? 'var(--color-accent-soft)' : 'var(--color-surface)',
+                backgroundColor: isCurrent ? 'var(--color-accent-soft)' : 'var(--color-paper-2)',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
@@ -506,7 +508,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
               }}
             >
               <span style={{ fontSize: '10px', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-accent)' }}>
-                {qt.tag}
+                {qt.tag[lang]}
               </span>
               <strong style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink)' }}>{qt.title[lang]}</strong>
               <span style={{ fontSize: '11px', color: 'var(--color-muted)' }}>{qt.sub[lang]}</span>
@@ -535,7 +537,15 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
             onChange={(e) => setSearch(e.target.value)}
             placeholder={isMr ? 'शोधा (/ दाबा) — उदा. HDMI, KBC, बॅकअप...' : 'Search (press /) — HDMI, KBC, Vault...'}
             aria-label="Search User Manual"
-            style={{ width: '100%' }}
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              borderRadius: 'var(--radius-pill)',
+              border: '1px solid var(--color-rule-2)',
+              backgroundColor: 'var(--color-paper-2)',
+              color: 'var(--color-ink)',
+              fontSize: 'var(--text-xs)',
+            }}
           />
           <div
             className="quiet-well"
@@ -660,8 +670,8 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                   maxHeight: '430px',
                   objectFit: 'contain',
                   borderRadius: '10px',
-                  border: '1px solid var(--color-rule-strong)',
-                  backgroundColor: 'var(--color-surface-subtle)',
+                  border: '1px solid var(--color-rule-2)',
+                  backgroundColor: 'var(--color-paper-3)',
                   cursor: 'zoom-in',
                 }}
               />
@@ -681,7 +691,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                         padding: '4px 10px',
                         borderRadius: '999px',
                         border: '1px solid var(--color-rule)',
-                        backgroundColor: 'var(--color-surface-subtle)',
+                        backgroundColor: 'var(--color-paper-3)',
                         fontSize: '11px',
                         color: 'var(--color-ink-2)',
                       }}
@@ -692,7 +702,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                           height: '18px',
                           borderRadius: '50%',
                           backgroundColor: 'var(--color-accent)',
-                          color: '#111318',
+                          color: 'var(--color-accent-ink)',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -731,9 +741,9 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                       style={{
                         padding: '8px 14px',
                         borderRadius: '8px',
-                        border: active ? '2px solid var(--color-accent)' : '1px solid var(--color-rule-strong)',
+                        border: active ? '2px solid var(--color-accent)' : '1px solid var(--color-rule-2)',
                         borderBottomWidth: active ? '3px' : '3px',
-                        backgroundColor: active ? 'var(--color-accent-soft)' : 'var(--color-surface)',
+                        backgroundColor: active ? 'var(--color-accent-soft)' : 'var(--color-paper-2)',
                         color: 'var(--color-ink)',
                         fontFamily: 'var(--font-outlier)',
                         fontWeight: 800,
@@ -751,7 +761,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                   padding: '12px 14px',
                   borderRadius: '8px',
                   border: '1px solid var(--color-accent)',
-                  backgroundColor: 'var(--color-surface)',
+                  backgroundColor: 'var(--color-paper-2)',
                 }}
               >
                 <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '4px' }}>
@@ -829,7 +839,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
           {activeEntry.article.steps?.[lang]?.length ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '72ch' }}>
               <h4 style={{ margin: 0, fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--color-ink)' }}>
-                {isMr ? 'पायऱ्या (Procedure)' : 'Step-by-Step Procedure'}
+                {isMr ? 'पायऱ्या' : 'Step-by-Step Procedure'}
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {activeEntry.article.steps[lang].map((step, i) => (
@@ -841,7 +851,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                       gap: '12px',
                       padding: '10px 12px',
                       borderRadius: '8px',
-                      backgroundColor: 'var(--color-surface-subtle)',
+                      backgroundColor: 'var(--color-paper-3)',
                       border: '1px solid var(--color-rule)',
                     }}
                   >
@@ -885,8 +895,8 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                         style={{
                           textAlign: 'left',
                           padding: '10px 12px',
-                          borderBottom: '1.5px solid var(--color-rule-strong)',
-                          backgroundColor: 'var(--color-surface-subtle)',
+                          borderBottom: '1.5px solid var(--color-rule-2)',
+                          backgroundColor: 'var(--color-paper-3)',
                           color: 'var(--color-ink)',
                           fontWeight: 700,
                         }}
@@ -933,7 +943,7 @@ export const UserManualView: React.FC<UserManualViewProps> = ({
                     ? 'var(--color-ok)'
                     : 'var(--color-cool)'
                 }`,
-                backgroundColor: 'var(--color-surface-subtle)',
+                backgroundColor: 'var(--color-paper-3)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '4px',

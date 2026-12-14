@@ -1047,8 +1047,8 @@ export const ImportExportHubView: React.FC<ImportExportHubViewProps> = ({
                 gap: '6px',
                 padding: '22px 16px',
                 borderRadius: '10px',
-                border: '1.5px dashed var(--color-rule-strong)',
-                background: 'var(--color-surface-subtle)',
+                border: '1.5px dashed var(--color-rule-2)',
+                background: 'var(--color-paper-3)',
                 cursor: vaultBusy ? 'wait' : 'pointer',
                 textAlign: 'center',
               }}

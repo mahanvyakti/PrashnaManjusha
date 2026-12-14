@@ -344,7 +344,7 @@ export const TeacherTutorialModal: React.FC<TeacherTutorialModalProps> = ({
                       padding: '2px 7px',
                       borderRadius: '5px',
                       border: '1px solid var(--color-accent)',
-                      backgroundColor: 'var(--color-surface)',
+                      backgroundColor: 'var(--color-paper-2)',
                       color: 'var(--color-ink)',
                       fontFamily: 'var(--font-outlier)',
                       fontSize: '11px',
@@ -361,8 +361,8 @@ export const TeacherTutorialModal: React.FC<TeacherTutorialModalProps> = ({
           <div
             style={{
               borderRadius: '10px',
-              border: '1px solid var(--color-rule-strong)',
-              backgroundColor: 'var(--color-surface-subtle)',
+              border: '1px solid var(--color-rule-2)',
+              backgroundColor: 'var(--color-paper-3)',
               overflow: 'hidden',
               display: 'flex',
               alignItems: 'center',
