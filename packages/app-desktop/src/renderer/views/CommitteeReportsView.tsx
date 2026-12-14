@@ -200,7 +200,7 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
         pageCount: Math.max(1, Math.ceil(bundle.auditEvents.length / 25)),
         htmlMarkup: reportHtml,
       };
-      const res = await fetch('/api/v1/print-artifacts', {
+      const res = await fetch('/api/v1/print/artifacts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -355,7 +355,7 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
                     key={ev.id}
                     style={{
                       borderTop: '1px solid var(--color-rule)',
-                      background: ev.severity === 'EXCEPTION' ? 'rgba(239, 68, 68, 0.12)' : 'transparent',
+                      background: ev.severity === 'EXCEPTION' ? 'var(--color-bad-soft)' : 'transparent',
                     }}
                   >
                     <td style={{ padding: '5px 8px', fontFamily: 'var(--font-mono)' }}>#{ev.seq}</td>
@@ -513,7 +513,7 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
             </button>
 
             {statusMsg && (
-              <div style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid rgba(16, 185, 129, 0.4)', fontSize: '0.76rem' }}>
+              <div style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--color-ok-soft)', border: '1px solid var(--color-ok)', color: 'var(--color-ink)', fontSize: '0.76rem' }}>
                 {statusMsg}
               </div>
             )}

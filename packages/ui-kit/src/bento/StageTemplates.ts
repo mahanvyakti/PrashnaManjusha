@@ -44,7 +44,7 @@ export const KBC_CLASSIC_TEMPLATE: StageTemplateConfig = {
   playQuestionDisplaySound: true,
   playRoundEndSound: true,
   playSuspenseBed: true,
-  timerLoopUrl: '/assets/kbc-audio/Phone%20a%20friend%20-%20Clock%20ticking.mp3',
+  timerLoopUrl: '/assets/kbc-audio/KBC%20Clock%2030s.mp3',
   suspenseBedUrl: '/assets/kbc-audio/Suspense%201-4.mp3',
   customCueUrls: {
     round_intro: '/assets/kbc-audio/KBC%20Intro.mp3',
@@ -57,7 +57,7 @@ export const KBC_CLASSIC_TEMPLATE: StageTemplateConfig = {
     podium_fanfare: '/assets/kbc-audio/Winning%20song.mp3',
     round_end: '/assets/kbc-audio/Winning%20song.mp3',
     drumroll: '/assets/kbc-audio/Suspense%201-4.mp3',
-    timer_tick: '/assets/kbc-audio/Phone%20a%20friend%20-%20Clock%20ticking.mp3',
+    timer_tick: '/assets/kbc-audio/KBC%20Clock%2030s.mp3',
   },
 };
 

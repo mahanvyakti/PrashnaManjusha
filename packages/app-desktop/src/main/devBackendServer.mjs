@@ -270,6 +270,18 @@ app.put('/api/v1/live/snapshot', async (req, reply) => {
   if (!body || typeof body !== 'object') {
     return reply.status(400).send({ ok: false, error: 'Invalid state payload' });
   }
+  // P2-1: Monotonic seq guard per clientId so out-of-order concurrent HTTP requests never revert newer state
+  const current = readPersistedState();
+  if (
+    current &&
+    body.clientId &&
+    current.clientId === body.clientId &&
+    typeof body.seq === 'number' &&
+    typeof current.seq === 'number' &&
+    body.seq <= current.seq
+  ) {
+    return { ok: true, ignoredStale: true, updatedAtIso: current.updatedAtIso };
+  }
   const updatedAtIso = writePersistedState(body, body.actionType || 'STATE_UPDATE');
   broadcastState({ ...body, updatedAtIso });
   return { ok: true, updatedAtIso };

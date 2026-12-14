@@ -104,7 +104,10 @@ export const TeamsHubView: React.FC<TeamsHubViewProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [showAttemptAudit, setShowAttemptAudit] = useState(false);
-  const [enrollTargetQuizId, setEnrollTargetQuizId] = useState<string>(activeQuizId || quizzes[0]?.id || '');
+  const [enrollTargetQuizId, setEnrollTargetQuizId] = useState<string>(() => {
+    const editable = quizzes.filter((q) => q.status !== 'COMPLETED');
+    return editable.find((q) => q.id === activeQuizId)?.id || editable[0]?.id || '';
+  });
   const [confirmSpec, setConfirmSpec] = useState<RiskConfirmSpec | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -170,7 +173,9 @@ export const TeamsHubView: React.FC<TeamsHubViewProps> = ({
         matchedSlotIds.forEach((sid) => matchTeamIds.add(sid));
 
         const qzAttempts = (qz.attemptLog || []).filter(
-          (a) => matchTeamIds.has(a.teamId) || (a.slotId && matchedSlotIds.has(a.slotId))
+          (a) =>
+            matchTeamIds.has(a.teamId) ||
+            (a.slotId && matchedSlotIds.has(a.slotId) && a.teamId.startsWith('SLOT_'))
         );
 
         if (!enrolledTeam && matchedSlotIds.size === 0 && qzAttempts.length === 0) continue;

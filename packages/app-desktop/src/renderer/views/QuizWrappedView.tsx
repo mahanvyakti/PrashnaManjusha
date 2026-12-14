@@ -69,8 +69,8 @@ const ToggleSwitchRow: React.FC<{
       padding: '7px 10px',
       borderRadius: 8,
       cursor: 'pointer',
-      background: checked ? 'rgba(216, 172, 110, 0.11)' : 'var(--color-paper)',
-      border: `1px solid ${checked ? 'rgba(216, 172, 110, 0.45)' : 'var(--color-rule)'}`,
+      background: checked ? 'var(--color-accent-soft)' : 'var(--color-paper)',
+      border: `1px solid ${checked ? 'var(--color-accent)' : 'var(--color-rule)'}`,
       color: checked ? 'var(--color-ink)' : 'var(--color-muted)',
       fontSize: '0.78rem',
       fontWeight: checked ? 600 : 500,
@@ -88,7 +88,7 @@ const ToggleSwitchRow: React.FC<{
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: checked ? 'flex-end' : 'flex-start',
-        background: checked ? 'var(--color-accent)' : 'rgba(255,255,255,0.14)',
+        background: checked ? 'var(--color-accent)' : 'var(--color-rule-2)',
         flexShrink: 0,
         transition: 'background 0.15s ease',
       }}
@@ -98,7 +98,7 @@ const ToggleSwitchRow: React.FC<{
           width: 12,
           height: 12,
           borderRadius: 99,
-          background: checked ? '#0B0D12' : '#94A3B8',
+          background: checked ? 'var(--color-accent-ink)' : 'var(--color-paper-2)',
         }}
       />
     </span>
@@ -413,7 +413,7 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
           display: 'flex',
           flexDirection: 'column',
           gap: 14,
-          background: `linear-gradient(125deg, ${activePalette.bgStart}66 0%, var(--color-paper-2) 55%)`,
+          background: 'linear-gradient(125deg, var(--color-accent-soft) 0%, var(--color-paper-2) 60%)',
           borderColor: 'var(--color-rule)',
         }}
       >
@@ -637,7 +637,7 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
                         ? activePalette.accent
                         : idx < activeCardIdx
                           ? `${activePalette.accent}66`
-                          : 'rgba(255,255,255,0.12)',
+                          : 'var(--color-rule-2)',
                     transition: 'all 0.2s ease',
                   }}
                 />
@@ -792,7 +792,7 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
                           borderRadius: 5,
                           border: `1.5px solid ${isChecked ? activePalette.accent : 'var(--color-rule)'}`,
                           background: isChecked ? activePalette.accent : 'transparent',
-                          color: '#0B0D12',
+                          color: activePalette.isLight ? '#FFFFFF' : '#0B0D12',
                           fontSize: 11,
                           fontWeight: 900,
                           display: 'inline-flex',
@@ -1037,13 +1037,13 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
                 style={{
                   padding: '9px 12px',
                   borderRadius: 9,
-                  background: 'rgba(216, 172, 110, 0.14)',
+                  background: 'var(--color-accent-soft)',
                   border: '1px solid var(--color-accent)',
                   fontSize: '0.78rem',
                 }}
               >
                 <div style={{ fontWeight: 700, marginBottom: 5 }}>{exportProgress.label}</div>
-                <div style={{ height: 6, borderRadius: 99, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                <div style={{ height: 6, borderRadius: 99, background: 'var(--color-paper-3)', overflow: 'hidden' }}>
                   <div
                     style={{
                       width: `${Math.round((exportProgress.done / Math.max(1, exportProgress.total)) * 100)}%`,
@@ -1063,12 +1063,12 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
                   borderRadius: 9,
                   background:
                     exportStatus.startsWith('Export failed') || exportStatus.startsWith('ZIP') || exportStatus.startsWith('Bulk export failed')
-                      ? 'rgba(239, 68, 68, 0.16)'
-                      : 'rgba(16, 185, 129, 0.16)',
+                      ? 'var(--color-bad-soft)'
+                      : 'var(--color-ok-soft)',
                   border: `1px solid ${
                     exportStatus.startsWith('Export failed') || exportStatus.startsWith('ZIP') || exportStatus.startsWith('Bulk export failed')
-                      ? 'rgba(239, 68, 68, 0.45)'
-                      : 'rgba(16, 185, 129, 0.45)'
+                      ? 'var(--color-bad)'
+                      : 'var(--color-ok)'
                   }`,
                   fontSize: '0.78rem',
                   color: 'var(--color-ink)',

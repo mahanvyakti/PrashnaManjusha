@@ -25,6 +25,16 @@ export interface StageSeatingGraphicProps {
   mutedTextHex?: string;
 }
 
+function pickContrastInk(hex: string): '#11141c' | '#F8FAFC' {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#11141c';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.54 ? '#11141c' : '#F8FAFC';
+}
+
 export const StageSeatingGraphic: React.FC<StageSeatingGraphicProps> = React.memo(({
   teams,
   roundAndMatchTitle,
@@ -225,7 +235,7 @@ export const StageSeatingGraphic: React.FC<StageSeatingGraphicProps> = React.mem
                       padding: compact ? '1px 7px' : '0.25vh 0.7vw',
                       borderRadius: '999px',
                       backgroundColor: team.isActiveTurn ? accentHex : `${accentHex}24`,
-                      color: team.isActiveTurn ? '#11141c' : accentHex,
+                      color: team.isActiveTurn ? pickContrastInk(accentHex) : accentHex,
                     }}
                   >
                     {strings.tableLabel} {formatNumerals(team.tableNumber, useDevanagariNumerals)}

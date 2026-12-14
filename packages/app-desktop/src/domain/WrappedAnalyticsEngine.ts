@@ -509,10 +509,20 @@ export function computeQuizWrapped(
       };
     });
 
+  // Compute shared competition ranks (1, 1, 3) on exact score ties!
+  const competitionRanks: number[] = [];
+  rankedTeams.forEach((r, idx) => {
+    if (idx > 0 && r.scoreHalfPoints === rankedTeams[idx - 1].scoreHalfPoints) {
+      competitionRanks.push(competitionRanks[idx - 1]);
+    } else {
+      competitionRanks.push(idx + 1);
+    }
+  });
+
   // --- Compute Per-Team Bundles FIRST so we can build Team Archetype Cast & Awards ---
   const teamBundles: TeamWrappedBundle[] = rankedTeams.map((entry, rankIdx) => {
     const team = entry.team;
-    const rank = rankIdx + 1;
+    const rank = competitionRanks[rankIdx];
     const totalTeams = Math.max(1, rankedTeams.length);
     const percentileTop = Math.max(1, Math.round((rank / totalTeams) * 100));
     const tAttempts = attempts.filter((a) => a.teamId === team.id);
@@ -595,23 +605,43 @@ export function computeQuizWrapped(
       legendSecondary: { mr: 'स्पर्धा सरासरी', hi: 'क्विज़ औसत', en: 'Quiz Average' },
     };
 
-    // Attempt-by-Attempt Momentum Sparkline & Orbs
+    // Attempt-by-Attempt Momentum Sparkline & Orbs (P2-4: true peak-streak window + accurate Q labels)
     let runningHalf = 0;
+    const allCumulative = tAttempts.map((a, idx) => {
+      runningHalf += a.deltaHalfPoints;
+      return { label: `Q${idx + 1}`, value: Math.max(0, runningHalf / 2) };
+    });
     const momentumPoints =
-      tAttempts.length > 0
-        ? tAttempts.slice(0, 14).map((a, idx) => {
-            runningHalf += a.deltaHalfPoints;
-            return { label: `Q${idx + 1}`, value: Math.max(0, runningHalf / 2) };
-          })
+      allCumulative.length > 0
+        ? allCumulative.slice(-14)
         : [
             { label: 'Start', value: 0 },
             { label: 'Stage', value: Math.max(0, entry.scoreHalfPoints / 2) },
           ];
-    const teamOrbs: WrappedStreakOrb[] = tAttempts.slice(-12).map((a, idx) => ({
-      hit: a.outcome === 'CORRECT',
-      label: `Q${idx + 1}`,
-      isPeakStreak: a.outcome === 'CORRECT',
-    }));
+    let tCur = 0;
+    let tBest = 0;
+    let tBestEnd = -1;
+    tAttempts.forEach((a, idx) => {
+      if (a.outcome === 'CORRECT') {
+        tCur += 1;
+        if (tCur > tBest) {
+          tBest = tCur;
+          tBestEnd = idx;
+        }
+      } else {
+        tCur = 0;
+      }
+    });
+    const tBestStart = tBestEnd - tBest + 1;
+    const orbOffset = Math.max(0, tAttempts.length - 12);
+    const teamOrbs: WrappedStreakOrb[] = tAttempts.slice(-12).map((a, idx) => {
+      const origIdx = orbOffset + idx;
+      return {
+        hit: a.outcome === 'CORRECT',
+        label: `Q${origIdx + 1}`,
+        isPeakStreak: tBest > 0 && origIdx >= tBestStart && origIdx <= tBestEnd,
+      };
+    });
 
     // Round/Match Journey
     const journeyRows: Array<{ label: string; detail: string; badge: string }> = rounds.map((r, rIdx) => {
@@ -658,12 +688,12 @@ export function computeQuizWrapped(
         bars: [
           {
             label: team.teamName,
-            valuePct: Math.min(100, Math.round((entry.scoreHalfPoints / Math.max(1, champion?.scoreHalfPoints || 20)) * 100)),
+            valuePct: Math.max(0, Math.min(100, Math.round((entry.scoreHalfPoints / Math.max(1, champion?.scoreHalfPoints || 20)) * 100))),
             valueText: `${fmtPts(entry.scoreHalfPoints)} pts`,
           },
           {
             label: 'Quiz Average',
-            valuePct: Math.min(100, Math.round((avgTeamScoreHalf / Math.max(1, champion?.scoreHalfPoints || 20)) * 100)),
+            valuePct: Math.max(0, Math.min(100, Math.round((avgTeamScoreHalf / Math.max(1, champion?.scoreHalfPoints || 20)) * 100))),
             valueText: `${fmtPts(avgTeamScoreHalf)} pts`,
           },
         ],
@@ -923,7 +953,7 @@ export function computeQuizWrapped(
           : 'Results will populate once scoring begins.',
       },
       podium: rankedTeams.slice(0, 5).map((r, i) => ({
-        rank: i + 1,
+        rank: competitionRanks[i],
         teamName: r.team.teamName,
         schoolName: r.team.schoolName,
         scoreHalfPoints: r.scoreHalfPoints,

@@ -187,7 +187,7 @@ export const ImportExportHubView: React.FC<ImportExportHubViewProps> = ({
     }
     const keyTag = includeAnswerKeys ? 'HostKey' : 'Practice';
     if (format === 'XLSX') {
-      const buf = buildExcelWorkbookBuffer({ questions: list });
+      const buf = buildExcelWorkbookBuffer({ questions: list, includeAnswerKeys });
       triggerDownload(new Uint8Array(buf), `PrashnaManjusha_Questions_${qExportScope}_${keyTag}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       recordActivity('EXPORT', 'Questions .xlsx', `${list.length} questions (${qExportScope})`);
     } else if (format === 'CSV') {
@@ -726,8 +726,8 @@ export const ImportExportHubView: React.FC<ImportExportHubViewProps> = ({
                   className="tool-btn accent"
                   onClick={() => {
                     const updatedCandidates = pendingExcelQs.map((c, idx) => ({ ...c, resolution: excelQResolutions[idx] || c.resolution }));
-                    const { nextQuestions, added, overwritten, skipped } = applyDeduplicatedImport(questionLibrary, updatedCandidates);
-                    onApplyQuestionsExcelImport(nextQuestions, importTargetQuizId || undefined);
+                    const { changedQuestions, added, overwritten, skipped } = applyDeduplicatedImport(questionLibrary, updatedCandidates);
+                    onApplyQuestionsExcelImport(changedQuestions, importTargetQuizId || undefined);
                     const msg = `Imported Questions: ${added} added, ${overwritten} updated, ${skipped} skipped.`;
                     recordActivity('IMPORT', 'Questions', msg);
                     setPendingExcelQs(null);

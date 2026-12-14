@@ -297,21 +297,42 @@ export const QuestionStudioView: React.FC<QuestionStudioViewProps> = ({
       setFeedback({ kind: 'bad', text: 'Enter the question prompt in Marathi or English.' });
       return;
     }
+    const existing = editingId ? libraryQuestions.find((x) => x.id === editingId) : undefined;
     const isOptBased = OPTION_BASED_TYPES.has(qType);
+    // P1-17: Preserve untouched English/Hindi option labels when editing bilingual questions!
+    const buildOpt = (key: 'A' | 'B' | 'C' | 'D', val: string) => {
+      const trimmed = val.trim();
+      if (!trimmed) return null;
+      const prevOpt = existing?.options?.find((o) => o.optionId === key);
+      const prevMr = prevOpt?.label.mr?.trim() || '';
+      const unchangedFromMr = Boolean(prevOpt && prevMr === trimmed);
+      return {
+        optionId: key,
+        displayKey: key,
+        label: {
+          mr: trimmed,
+          en: unchangedFromMr && prevOpt?.label.en ? prevOpt.label.en : trimmed,
+          ...(prevOpt?.label.hi ? { hi: unchangedFromMr ? prevOpt.label.hi : prevOpt.label.hi } : {}),
+        },
+      };
+    };
     const builtOptions = isOptBased
-      ? [
-          { optionId: 'A', displayKey: 'A', label: { mr: optA.trim(), en: optA.trim() } },
-          { optionId: 'B', displayKey: 'B', label: { mr: optB.trim(), en: optB.trim() } },
-          ...(optC.trim() ? [{ optionId: 'C', displayKey: 'C', label: { mr: optC.trim(), en: optC.trim() } }] : []),
-          ...(optD.trim() ? [{ optionId: 'D', displayKey: 'D', label: { mr: optD.trim(), en: optD.trim() } }] : []),
-        ].filter((o) => o.label.mr)
+      ? [buildOpt('A', optA), buildOpt('B', optB), buildOpt('C', optC), buildOpt('D', optD)].filter(
+          (x): x is NonNullable<typeof x> => x !== null
+        )
       : [];
 
-    const existing = editingId ? libraryQuestions.find((x) => x.id === editingId) : undefined;
     const finalId =
       editingId && saveScope === 'UPDATE_ALL_LINKED'
         ? editingId
         : `Q_${Date.now().toString(36).toUpperCase()}`;
+
+    const prevAnsMr = existing?.secretPayload?.officialAnswerDisplay?.mr?.trim() || '';
+    const ansUnchanged = Boolean(existing?.secretPayload?.officialAnswerDisplay && prevAnsMr === officialKey.trim());
+    const prevClueMr = existing?.secretPayload?.hostClue?.mr?.trim() || '';
+    const clueUnchanged = Boolean(existing?.secretPayload?.hostClue && prevClueMr === hostClue.trim());
+    const prevFactMr = existing?.secretPayload?.didYouKnow?.mr?.trim() || '';
+    const factUnchanged = Boolean(existing?.secretPayload?.didYouKnow && prevFactMr === didYouKnow.trim());
 
     const record: QuestionRecord = {
       ...(existing || {}),
@@ -334,11 +355,28 @@ export const QuestionStudioView: React.FC<QuestionStudioViewProps> = ({
         correctOptionIds: builtOptions.length > 0 ? correctIds.filter((c) => builtOptions.some((o) => o.optionId === c)) : undefined,
         officialAnswerDisplay: {
           mr: officialKey.trim() || (builtOptions.find((o) => correctIds.includes(o.optionId))?.label.mr ?? ''),
-          en: officialKey.trim() || (builtOptions.find((o) => correctIds.includes(o.optionId))?.label.en ?? ''),
+          en: ansUnchanged && existing?.secretPayload?.officialAnswerDisplay?.en
+            ? existing.secretPayload.officialAnswerDisplay.en
+            : officialKey.trim() || (builtOptions.find((o) => correctIds.includes(o.optionId))?.label.en ?? ''),
         },
-        hostClue: hostClue.trim() ? { mr: hostClue.trim(), en: hostClue.trim() } : undefined,
-        didYouKnow: didYouKnow.trim() ? { mr: didYouKnow.trim(), en: didYouKnow.trim() } : undefined,
-        hostNotes: didYouKnow.trim() ? { mr: didYouKnow.trim(), en: didYouKnow.trim() } : existing?.secretPayload?.hostNotes,
+        hostClue: hostClue.trim()
+          ? {
+              mr: hostClue.trim(),
+              en: clueUnchanged && existing?.secretPayload?.hostClue?.en ? existing.secretPayload.hostClue.en : hostClue.trim(),
+            }
+          : undefined,
+        didYouKnow: didYouKnow.trim()
+          ? {
+              mr: didYouKnow.trim(),
+              en: factUnchanged && existing?.secretPayload?.didYouKnow?.en ? existing.secretPayload.didYouKnow.en : didYouKnow.trim(),
+            }
+          : undefined,
+        hostNotes: didYouKnow.trim()
+          ? {
+              mr: didYouKnow.trim(),
+              en: factUnchanged && existing?.secretPayload?.didYouKnow?.en ? existing.secretPayload.didYouKnow.en : didYouKnow.trim(),
+            }
+          : existing?.secretPayload?.hostNotes,
       },
     };
 

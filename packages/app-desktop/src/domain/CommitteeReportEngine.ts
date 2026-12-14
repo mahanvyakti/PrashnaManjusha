@@ -235,11 +235,19 @@ export function computeCommitteeReportBundle(
   });
   rawStandings.sort((a, b) => b.scoreHalfPoints - a.scoreHalfPoints || (b.accuracyPct ?? 0) - (a.accuracyPct ?? 0));
 
-  const standings: TeamStandingSummaryRow[] = rawStandings.map((r, idx) => ({
-    ...r,
-    rank: idx + 1,
-    prizeLabel: prizeForRank(idx + 1),
-  }));
+  // P1-19: Standard competition ranking (1, 1, 3) on exact score ties
+  const standings: TeamStandingSummaryRow[] = [];
+  rawStandings.forEach((r, idx) => {
+    const rank =
+      idx > 0 && r.scoreHalfPoints === rawStandings[idx - 1].scoreHalfPoints
+        ? standings[idx - 1].rank
+        : idx + 1;
+    standings.push({
+      ...r,
+      rank,
+      prizeLabel: prizeForRank(rank),
+    });
+  });
 
   // Round & Match Progression Matrix
   const roundMatches: RoundMatchSummaryRow[] = [];

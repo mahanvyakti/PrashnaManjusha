@@ -1834,12 +1834,12 @@ export async function exportAllTeamsWrappedZip(params: {
       if (members.length === 0) {
         tasks.push({ path: `Student_Souvenir_Cards/${tSlug}_Team_Card.png`, card: heroCard });
       } else {
-        for (const m of members) {
+        members.forEach((m, mIdx) => {
           tasks.push({
-            path: `Student_Souvenir_Cards/${tSlug}/${slug(m.fullName)}_${tSlug}.png`,
+            path: `Student_Souvenir_Cards/${String(bundle.rank).padStart(2, '0')}_${tSlug}/${String(mIdx + 1).padStart(2, '0')}_${slug(m.fullName)}_${tSlug}.png`,
             card: { ...heroCard, spotlightStudentName: m.fullName },
           });
-        }
+        });
       }
     }
   }

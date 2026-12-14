@@ -26,6 +26,16 @@ export interface AudienceScreenRouterProps {
   sponsorFooterText?: string;
 }
 
+function pickContrastInk(hex: string): '#11141c' | '#F8FAFC' {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#11141c';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.54 ? '#11141c' : '#F8FAFC';
+}
+
 export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.memo(({
   projection,
   language = 'mr',
@@ -39,8 +49,28 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
 }) => {
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
   const effectiveDevanagari = language === 'en' ? false : useDevanagariNumerals;
-  const theme =
+  const baseTheme =
     themeMode === 'HIGH_CONTRAST_LIGHT' ? HIGH_CONTRAST_LIGHT_THEME : HIGH_CONTRAST_DARK_THEME;
+  const tpl = projection.stageTemplate;
+  const isCustomOrKbc = Boolean(tpl && tpl.visualPreset !== 'SCHOOL_CLASSIC');
+  const theme =
+    isCustomOrKbc && tpl
+      ? {
+          ...baseTheme,
+          backgroundHex: tpl.backgroundHex,
+          cardSurfaceHex: tpl.surfaceHex,
+          cardBorderHex: tpl.borderHex,
+          accentBrandHex: tpl.accentHex,
+          primaryTextHex: tpl.textHex,
+          secondaryTextHex: tpl.mutedTextHex,
+          correctTileBgHex: tpl.optionCorrectHex,
+          correctTileBorderHex: '#86efac',
+          correctTileTextHex: pickContrastInk(tpl.optionCorrectHex),
+          wrongTileBgHex: tpl.optionWrongHex,
+          wrongTileBorderHex: '#fca5a5',
+          wrongTileTextHex: pickContrastInk(tpl.optionWrongHex),
+        }
+      : baseTheme;
 
   const formatTableBadgeLocalized = (raw?: string, fallbackNum = 1): string => {
     const match = String(raw || '').match(/(\d+|[०-९]+)/);
@@ -101,7 +131,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
             data-testid={`leaderboard-row-${row.teamId}`}
             style={{
               backgroundColor: theme.cardSurfaceHex,
-              border: `2px solid ${row.status === 'ELIMINATED' ? 'var(--color-bad)' : theme.cardBorderHex}`,
+              color: theme.primaryTextHex,
+              border: `2px solid ${row.status === 'ELIMINATED' ? theme.wrongTileBorderHex : theme.cardBorderHex}`,
               borderRadius: '1.4vh',
               padding: '1.8vh 2vw',
               display: 'flex',
@@ -110,7 +141,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
             }}
           >
             <div>
-              <div style={{ fontSize: '3.2vh', fontWeight: 900 }}>
+              <div style={{ fontSize: '3.2vh', fontWeight: 900, color: theme.primaryTextHex }}>
                 #{formatNumerals(row.rank, effectiveDevanagari)} • {formatTableBadgeLocalized(row.tableBadge, rowIdx + 1)}:{' '}
                 {row.teamName}
               </div>
@@ -190,11 +221,11 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
               roundAndMatchTitle={roundTitleResolved}
               language={language}
               useDevanagariNumerals={effectiveDevanagari}
-              accentHex={projection.stageTemplate?.accentHex || theme.accentBrandHex}
-              surfaceHex={projection.stageTemplate?.surfaceHex || theme.cardSurfaceHex}
-              borderHex={projection.stageTemplate?.borderHex || theme.cardBorderHex}
-              textHex={projection.stageTemplate?.textHex || theme.primaryTextHex}
-              mutedTextHex={projection.stageTemplate?.mutedTextHex || theme.secondaryTextHex}
+              accentHex={theme.accentBrandHex}
+              surfaceHex={theme.cardSurfaceHex}
+              borderHex={theme.cardBorderHex}
+              textHex={theme.primaryTextHex}
+              mutedTextHex={theme.secondaryTextHex}
             />
           </div>
         );
@@ -220,12 +251,13 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
               gap: '2vh',
               padding: '2vh 2.5vw',
               borderRadius: '1.8vh',
-              backgroundColor: projection.stageTemplate?.surfaceHex || theme.cardSurfaceHex,
-              border: `2.5px solid ${projection.stageTemplate?.accentHex || theme.accentBrandHex}`,
+              backgroundColor: theme.cardSurfaceHex,
+              color: theme.primaryTextHex,
+              border: `2.5px solid ${theme.accentBrandHex}`,
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1.5px solid ${theme.cardBorderHex}`, paddingBottom: '1.2vh' }}>
-              <h1 style={{ fontSize: '4.4vh', fontWeight: 900, margin: 0, color: projection.stageTemplate?.accentHex || theme.accentBrandHex }}>
+              <h1 style={{ fontSize: '4.4vh', fontWeight: 900, margin: 0, color: theme.accentBrandHex }}>
                 {scopeTitle || strings.rulesTitle}
               </h1>
               {roundTitleResolved && (
@@ -249,7 +281,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
                       gap: '1.4vw',
                       padding: '1.4vh 1.6vw',
                       borderRadius: '1.2vh',
-                      backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                      backgroundColor: theme.backgroundHex,
+                      color: theme.primaryTextHex,
                       border: `1px solid ${theme.cardBorderHex}`,
                     }}
                   >
@@ -258,8 +291,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
                         minWidth: '4.2vh',
                         height: '4.2vh',
                         borderRadius: '50%',
-                        backgroundColor: projection.stageTemplate?.accentHex || theme.accentBrandHex,
-                        color: '#11141c',
+                        backgroundColor: theme.accentBrandHex,
+                        color: pickContrastInk(theme.accentBrandHex),
                         fontWeight: 900,
                         fontSize: '2.3vh',
                         display: 'inline-flex',
@@ -315,7 +348,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
             style={{
               gridColumn: 'span 12',
               backgroundColor: theme.cardSurfaceHex,
-              border: `3px solid var(--color-accent)`,
+              color: theme.primaryTextHex,
+              border: `3px solid ${theme.accentBrandHex}`,
               borderRadius: '2vh',
               padding: '5vh 4vw',
               textAlign: 'center',
@@ -361,6 +395,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
             <div
               style={{
                 backgroundColor: theme.correctTileBgHex,
+                color: theme.correctTileTextHex,
                 border: `3px solid ${theme.correctTileBorderHex}`,
                 borderRadius: '1.6vh',
                 padding: '2.5vh 2vw',
@@ -383,6 +418,7 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
             <div
               style={{
                 backgroundColor: theme.wrongTileBgHex,
+                color: theme.wrongTileTextHex,
                 border: `3px solid ${theme.wrongTileBorderHex}`,
                 borderRadius: '1.6vh',
                 padding: '2.5vh 2vw',
@@ -415,7 +451,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
             style={{
               gridColumn: 'span 12',
               backgroundColor: theme.cardSurfaceHex,
-              border: `4px solid var(--color-accent)`,
+              color: theme.primaryTextHex,
+              border: `4px solid ${theme.accentBrandHex}`,
               borderRadius: '2vh',
               display: 'flex',
               alignItems: 'center',

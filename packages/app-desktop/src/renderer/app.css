@@ -333,11 +333,27 @@
 }
 
 .tool-btn.accent:hover:not(:disabled) {
+  color: var(--color-accent-ink);
   opacity: 0.92;
 }
 
 .tool-btn.accent:active:not(:disabled) {
+  background-color: var(--color-accent);
+  color: var(--color-accent-ink);
   opacity: 0.86;
+}
+
+.tool-btn.warn {
+  background-color: var(--color-warn-soft);
+  color: var(--color-warn);
+  border-color: var(--color-warn);
+  font-weight: 600;
+}
+
+.tool-btn.warn:hover:not(:disabled) {
+  background-color: var(--color-warn-soft);
+  color: var(--color-warn);
+  opacity: 0.9;
 }
 
 .tool-btn.danger {
@@ -485,6 +501,8 @@
   padding-block: 2px;
   padding-inline: 8px;
   border-radius: var(--radius-badge);
+  background-color: var(--color-paper-3);
+  color: var(--color-ink-2);
   font-family: var(--font-outlier);
   font-size: 0.72rem;
   font-weight: 600;

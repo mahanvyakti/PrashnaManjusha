@@ -213,11 +213,16 @@ export function buildMatchesForRounds(params: {
     );
 
     if (rIdx === 0) {
-      // Round 1: Strictly disjoint sequential partition of SLOT_A..SLOT_P (zero duplicates!)
+      // P1-11: Balanced disjoint partition across matchCount (e.g., 5 -> 3+2, 9 -> 3+3+3, never 4+1!)
       const matchCount = Math.max(1, Math.ceil(allSlotIds.length / safeTeamsPerMatch));
+      const baseSize = Math.floor(allSlotIds.length / matchCount);
+      const rem = allSlotIds.length % matchCount;
       const matches: MatchConfig[] = [];
+      let cursor = 0;
       for (let mIdx = 0; mIdx < matchCount; mIdx++) {
-        const slice = allSlotIds.slice(mIdx * safeTeamsPerMatch, (mIdx + 1) * safeTeamsPerMatch);
+        const size = baseSize + (mIdx < rem ? 1 : 0);
+        const slice = allSlotIds.slice(cursor, cursor + size);
+        cursor += size;
         matches.push({
           id: `${r.id}_M${mIdx + 1}`,
           index: mIdx + 1,
@@ -229,10 +234,12 @@ export function buildMatchesForRounds(params: {
           scoresBySlot: Object.fromEntries(slice.map((sid) => [sid, 0])),
         });
       }
+      const minMatchSize = Math.min(...matches.map((m) => m.participantSlotIds.length));
+      const clampedAdvance = matchCount > 1 ? Math.max(1, Math.min(safeAdvance, Math.max(1, minMatchSize - 1))) : safeAdvance;
       const distributed = distributeQuestionsEvenlyAcrossMatches(matches, allRoundQs);
       const advRule: RoundAdvancementRule = {
         mode: isFinalRound ? 'FINAL_WINNERS' : matchCount > 1 ? 'TOP_X_PER_MATCH' : 'TOP_X_OVERALL',
-        advanceCount: isFinalRound ? 1 : safeAdvance,
+        advanceCount: isFinalRound ? 1 : clampedAdvance,
         scoreCarryOver: 'RESET_PER_ROUND',
         groupingMode: 'SNAKE_SEED',
       };
@@ -342,7 +349,7 @@ export function refreshDownstreamSeedSources(rounds: RoundConfig[]): RoundConfig
       for (let rank = 1; rank <= prevRule.advanceCount; rank++) {
         incomingSeeds.push({
           fromRoundId: prev.id,
-          fromMatchId: prevMatches[0]?.id || '',
+          fromMatchId: '__OVERALL__',
           rank,
           label: `R${prev.index} Overall · #${rank}`,
         });
@@ -491,15 +498,50 @@ export function advanceRoundWinnersToNextRound(
     };
   }
 
+  // P2-3: Guard against silently overwriting a next round that is already LIVE or COMPLETED
+  if ((next.matches || []).some((m) => m.status === 'LIVE' || m.status === 'COMPLETED')) {
+    return {
+      ok: false,
+      rounds,
+      error: `Round ${next.index} already has LIVE or COMPLETED matches. Reset them before re-advancing.`,
+    };
+  }
+
   // Build map: `${fromMatchId}#${rank}` -> winning slotId
   const winnerBySource = new Map<string, string>();
   const allWinners: string[] = [];
-  for (const pm of currMatches) {
-    const adv = pm.advancingSlotIds || [];
-    adv.forEach((slotId, idx) => {
-      winnerBySource.set(`${pm.id}#${idx + 1}`, slotId);
-      if (!allWinners.includes(slotId)) allWinners.push(slotId);
+
+  // P0-8: True cross-match pooling & tie-check for TOP_X_OVERALL mode!
+  if (curr.advancementRule?.mode === 'TOP_X_OVERALL') {
+    const pooled: Array<{ slotId: string; scoreHalfPoints: number }> = [];
+    for (const pm of currMatches) {
+      for (const sid of pm.participantSlotIds) {
+        pooled.push({ slotId: sid, scoreHalfPoints: pm.scoresBySlot?.[sid] ?? 0 });
+      }
+    }
+    pooled.sort((a, b) => b.scoreHalfPoints - a.scoreHalfPoints);
+    const cutoff = Math.min(Math.max(1, curr.advancementRule.advanceCount || 1), pooled.length);
+    if (cutoff < pooled.length && pooled[cutoff - 1].scoreHalfPoints === pooled[cutoff].scoreHalfPoints) {
+      const tieScore = pooled[cutoff - 1].scoreHalfPoints;
+      const tied = pooled.filter((p) => p.scoreHalfPoints === tieScore).map((p) => p.slotId);
+      return {
+        ok: false,
+        rounds,
+        error: `Overall tie at cutoff (${tieScore / 2} pts) across matches between ${tied.join(', ')}. Resolve tie before advancing.`,
+      };
+    }
+    pooled.slice(0, cutoff).forEach((entry, idx) => {
+      winnerBySource.set(`__OVERALL__#${idx + 1}`, entry.slotId);
+      if (!allWinners.includes(entry.slotId)) allWinners.push(entry.slotId);
     });
+  } else {
+    for (const pm of currMatches) {
+      const adv = pm.advancingSlotIds || [];
+      adv.forEach((slotId, idx) => {
+        winnerBySource.set(`${pm.id}#${idx + 1}`, slotId);
+        if (!allWinners.includes(slotId)) allWinners.push(slotId);
+      });
+    }
   }
 
   const nextMatches = (next.matches || []).map((nm, mIdx) => {

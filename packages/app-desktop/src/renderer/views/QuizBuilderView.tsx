@@ -24,6 +24,7 @@ import {
 } from '../../domain/FixtureSlotService';
 import {
   advanceRoundWinnersToNextRound,
+  buildDefaultSeatMap,
   buildMatchesForRounds,
   distributeQuestionsEvenlyAcrossMatches,
   moveSlotBetweenRoundMatches,
@@ -256,8 +257,71 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
 
   const applyFixtureSlotsUpdate = (nextSlots: QuizFixtureSlot[]) => {
     mutateQuiz((qz) => {
+      const prevSlots = qz.fixtureSlots || [];
       const nextTeams = materializeQuizTeamsFromFixtures(nextSlots, masterTeams, qz.teams);
-      return { ...qz, fixtureSlots: nextSlots, teams: nextTeams };
+
+      // P1-9: Migrate teamScores keys if any slot's mappedTeamId changed!
+      const nextScores = { ...(qz.teamScores || {}) };
+      for (const ns of nextSlots) {
+        const ps = prevSlots.find((s) => s.slotId === ns.slotId);
+        if (ps && ps.mappedTeamId !== ns.mappedTeamId) {
+          const oldKey = ps.mappedTeamId || ps.slotId;
+          const newKey = ns.mappedTeamId || ns.slotId;
+          if (oldKey !== newKey && typeof nextScores[oldKey] === 'number') {
+            nextScores[newKey] = nextScores[oldKey];
+            delete nextScores[oldKey];
+          }
+        }
+      }
+
+      // P0-9: Reconcile rounds[].matches[] when fixture slot IDs are added or removed!
+      const nextSlotIds = new Set(nextSlots.map((s) => s.slotId));
+      let nextRounds = qz.rounds;
+      const prevIdsStr = prevSlots.map((s) => s.slotId).join(',');
+      const nextIdsStr = nextSlots.map((s) => s.slotId).join(',');
+      if (prevIdsStr !== nextIdsStr && qz.rounds.length > 0) {
+        nextRounds = qz.rounds.map((r, rIdx) => {
+          if (!r.matches || r.matches.length === 0) return r;
+          // 1. Prune deleted slot IDs from every match
+          let matches = r.matches.map((m) => {
+            const filtered = m.participantSlotIds.filter((sid) => nextSlotIds.has(sid));
+            const cleanedScores: Record<string, number> = {};
+            filtered.forEach((sid) => {
+              cleanedScores[sid] = m.scoresBySlot?.[sid] ?? 0;
+            });
+            return {
+              ...m,
+              participantSlotIds: filtered,
+              seatMapBySlot: buildDefaultSeatMap(filtered, m.seatMapBySlot),
+              scoresBySlot: cleanedScores,
+            };
+          });
+          // 2. Append newly added slot IDs into Round 1's smallest match(es)
+          if (rIdx === 0) {
+            const assignedInR1 = new Set(matches.flatMap((m) => m.participantSlotIds));
+            const addedSlots = nextSlots.map((s) => s.slotId).filter((sid) => !assignedInR1.has(sid));
+            for (const sid of addedSlots) {
+              let minIdx = 0;
+              for (let i = 1; i < matches.length; i++) {
+                if (matches[i].participantSlotIds.length < matches[minIdx].participantSlotIds.length) {
+                  minIdx = i;
+                }
+              }
+              const target = matches[minIdx];
+              const updatedIds = [...target.participantSlotIds, sid];
+              matches[minIdx] = {
+                ...target,
+                participantSlotIds: updatedIds,
+                seatMapBySlot: buildDefaultSeatMap(updatedIds, target.seatMapBySlot),
+                scoresBySlot: { ...target.scoresBySlot, [sid]: 0 },
+              };
+            }
+          }
+          return { ...r, matches };
+        });
+      }
+
+      return { ...qz, fixtureSlots: nextSlots, teams: nextTeams, teamScores: nextScores, rounds: nextRounds };
     });
   };
 
@@ -511,13 +575,47 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
     setFeedback({ kind: 'ok', text: 'Distributed round questions evenly across all matches.' });
   };
 
+  const normalizeRoundChain = (rawRounds: RoundConfig[]): RoundConfig[] => {
+    const allSlotIds = effectiveFixtures.map((s) => s.slotId);
+    const renumbered = rawRounds.map((r, idx) => {
+      const isLast = idx === rawRounds.length - 1;
+      let matches = r.matches;
+      if (idx === 0 && (!matches || matches.length === 0 || matches.every((m) => m.participantSlotIds.length === 0))) {
+        matches = [
+          {
+            id: `${r.id}_M1`,
+            index: 1,
+            title: 'Main Match',
+            status: 'PENDING',
+            participantSlotIds: allSlotIds,
+            seatMapBySlot: buildDefaultSeatMap(allSlotIds),
+            questionIds: r.questionIds || [],
+            scoresBySlot: Object.fromEntries(allSlotIds.map((sid) => [sid, 0])),
+          },
+        ];
+      }
+      const nextRule = r.advancementRule
+        ? {
+            ...r.advancementRule,
+            mode: isLast
+              ? ('FINAL_WINNERS' as const)
+              : r.advancementRule.mode === 'FINAL_WINNERS'
+              ? ((matches?.length || 1) > 1 ? ('TOP_X_PER_MATCH' as const) : ('TOP_X_OVERALL' as const))
+              : r.advancementRule.mode,
+          }
+        : undefined;
+      return { ...r, index: idx + 1, matches, advancementRule: nextRule };
+    });
+    return refreshDownstreamSeedSources(renumbered);
+  };
+
   const handleReorderRounds = (fromIdx: number, toIdx: number) => {
     if (!selectedQuiz || isCompleted || fromIdx === toIdx) return;
     mutateQuiz((qz) => {
       const copy = [...qz.rounds];
       const [moved] = copy.splice(fromIdx, 1);
       copy.splice(toIdx, 0, moved);
-      return { ...qz, rounds: copy.map((r, idx) => ({ ...r, index: idx + 1 })) };
+      return { ...qz, rounds: normalizeRoundChain(copy) };
     });
   };
 
@@ -538,7 +636,8 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
           index: 1,
           title: 'Main Match',
           status: 'PENDING',
-          participantSlotIds: effectiveFixtures.map((s) => s.slotId),
+          participantSlotIds: nextIdx === 1 ? effectiveFixtures.map((s) => s.slotId) : [],
+          seatMapBySlot: nextIdx === 1 ? buildDefaultSeatMap(effectiveFixtures.map((s) => s.slotId)) : {},
           questionIds: [],
           scoresBySlot: {},
         },
@@ -552,7 +651,7 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
         maxPasses: 2,
       },
     };
-    mutateQuiz((qz) => ({ ...qz, rounds: [...qz.rounds, newRound] }));
+    mutateQuiz((qz) => ({ ...qz, rounds: normalizeRoundChain([...qz.rounds, newRound]) }));
     setEditingRoundId(newRound.id);
   };
 
@@ -573,15 +672,13 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
       message: `This will permanently remove Round ${target?.index ?? ''}, its ${target?.matches?.length || 1} match(es), and unassign ${target?.questionIds.length || 0} question(s) from this round.`,
       consequences: [
         'Questions remain safe in the Global Question Studio.',
-        'Remaining rounds will be renumbered sequentially.',
+        'Remaining rounds will be renumbered sequentially and bracket seeds refreshed.',
       ],
       confirmLabel: 'Delete Round',
       onConfirm: () => {
         mutateQuiz((qz) => ({
           ...qz,
-          rounds: qz.rounds
-            .filter((r) => r.id !== roundId)
-            .map((r, idx) => ({ ...r, index: idx + 1 })),
+          rounds: normalizeRoundChain(qz.rounds.filter((r) => r.id !== roundId)),
         }));
       },
     });

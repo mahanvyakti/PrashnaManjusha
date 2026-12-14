@@ -89,8 +89,7 @@ export const RiskConfirmDialog: React.FC<RiskConfirmDialogProps> = ({ spec, onCl
           )}
           <button
             type="button"
-            className={`tool-btn ${isDanger ? 'danger' : 'accent'}`}
-            style={!isDanger && spec.safeAlternative ? { borderColor: 'var(--color-warn)', color: 'var(--color-warn)' } : undefined}
+            className={`tool-btn ${isDanger ? 'danger' : spec.safeAlternative ? 'warn' : 'accent'}`}
             onClick={() => {
               spec.onConfirm();
               onClose();

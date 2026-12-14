@@ -112,27 +112,41 @@ export function classifyQuestionDuplicates(
 export function applyDeduplicatedImport(
   existingQuestions: QuestionRecord[],
   candidates: QuestionImportCandidate[]
-): { nextQuestions: QuestionRecord[]; added: number; overwritten: number; skipped: number } {
+): {
+  nextQuestions: QuestionRecord[];
+  changedQuestions: QuestionRecord[];
+  added: number;
+  overwritten: number;
+  skipped: number;
+} {
   const next = [...existingQuestions];
+  const changedQuestions: QuestionRecord[] = [];
   let added = 0;
   let overwritten = 0;
   let skipped = 0;
 
   for (const c of candidates) {
+    // P1-18: Always honor SKIP first, even for NEW rows!
+    if (c.resolution === 'SKIP') {
+      skipped += 1;
+      continue;
+    }
     if (c.matchKind === 'NEW') {
       next.push(c.incoming);
+      changedQuestions.push(c.incoming);
       added += 1;
       continue;
     }
-    if (c.resolution === 'SKIP') {
-      skipped += 1;
-    } else if (c.resolution === 'OVERWRITE' && c.existingMatch) {
+    if (c.resolution === 'OVERWRITE' && c.existingMatch) {
       const idx = next.findIndex((q) => q.id === c.existingMatch!.id);
       if (idx >= 0) {
-        next[idx] = { ...c.incoming, id: c.existingMatch.id };
+        const merged = { ...c.incoming, id: c.existingMatch.id };
+        next[idx] = merged;
+        changedQuestions.push(merged);
         overwritten += 1;
       } else {
         next.push(c.incoming);
+        changedQuestions.push(c.incoming);
         added += 1;
       }
     } else {
@@ -140,17 +154,19 @@ export function applyDeduplicatedImport(
       const uniqueId = next.some((q) => q.id === c.incoming.id)
         ? `${c.incoming.id}_DUP_${Date.now()}_${added}`
         : c.incoming.id;
-      next.push({ ...c.incoming, id: uniqueId });
+      const copy = { ...c.incoming, id: uniqueId };
+      next.push(copy);
+      changedQuestions.push(copy);
       added += 1;
     }
   }
 
-  return { nextQuestions: next, added, overwritten, skipped };
+  return { nextQuestions: next, changedQuestions, added, overwritten, skipped };
 }
 
-function questionToExcelRow(q: QuestionRecord): Record<string, string | number | boolean> {
+function questionToExcelRow(q: QuestionRecord, includeAnswerKeys = true): Record<string, string | number | boolean> {
   const opt = (idx: number) => q.options?.[idx];
-  return {
+  const base: Record<string, string | number | boolean> = {
     ID: q.id,
     Type: q.typeId,
     Subject: q.subjectTag ?? 'General',
@@ -168,11 +184,14 @@ function questionToExcelRow(q: QuestionRecord): Record<string, string | number |
     OptC_EN: opt(2)?.label.en ?? '',
     OptD_MR: opt(3)?.label.mr ?? '',
     OptD_EN: opt(3)?.label.en ?? '',
-    CorrectKeys: (q.secretPayload.correctOptionIds ?? []).join('|'),
-    AnswerKey_MR: q.secretPayload.officialAnswerDisplay?.mr ?? '',
-    AnswerKey_EN: q.secretPayload.officialAnswerDisplay?.en ?? '',
-    HostNotes: q.secretPayload.hostNotes?.en ?? q.secretPayload.hostNotes?.mr ?? '',
   };
+  if (includeAnswerKeys) {
+    base.CorrectKeys = (q.secretPayload.correctOptionIds ?? []).join('|');
+    base.AnswerKey_MR = q.secretPayload.officialAnswerDisplay?.mr ?? '';
+    base.AnswerKey_EN = q.secretPayload.officialAnswerDisplay?.en ?? '';
+    base.HostNotes = q.secretPayload.hostNotes?.en ?? q.secretPayload.hostNotes?.mr ?? '';
+  }
+  return base;
 }
 
 /**
@@ -183,11 +202,13 @@ export function buildExcelWorkbookBuffer(params: {
   teams?: TeamRecord[];
   rounds?: RoundConfig[];
   teamScores?: Record<string, number>;
+  includeAnswerKeys?: boolean;
 }): Uint8Array {
   const wb = XLSX.utils.book_new();
+  const includeKeys = params.includeAnswerKeys ?? true;
 
   if (params.questions && params.questions.length > 0) {
-    const wsQ = XLSX.utils.json_to_sheet(params.questions.map(questionToExcelRow));
+    const wsQ = XLSX.utils.json_to_sheet(params.questions.map((q) => questionToExcelRow(q, includeKeys)));
     XLSX.utils.book_append_sheet(wb, wsQ, 'Questions');
   }
   if (params.teams && params.teams.length > 0) {
@@ -271,8 +292,8 @@ export function parseExcelQuestionsBuffer(
     const subjectTag = String(raw.Subject ?? raw.subjectTag ?? 'General').trim() || 'General';
     const rawDiff = String(raw.Difficulty ?? 'MEDIUM').trim().toUpperCase();
     const difficulty = (['EASY', 'MEDIUM', 'HARD'].includes(rawDiff) ? rawDiff : 'MEDIUM') as 'EASY' | 'MEDIUM' | 'HARD';
-    const timerSec = Math.max(5, Math.min(300, Number(raw.TimerSec) || 30));
-    const autoStartTimer = String(raw.AutoStart).toLowerCase() === 'true' || raw.AutoStart === true || raw.AutoStart === 1;
+    const timerSec = Math.max(5, Math.min(300, Number(raw.TimerSec ?? raw.Timer ?? raw.Timer_Sec) || 30));
+    const autoStartTimer = String(raw.AutoStart ?? raw.Auto_Start).toLowerCase() === 'true' || raw.AutoStart === true || raw.AutoStart === 1;
 
     const buildOpt = (key: string, mrVal: any, enVal: any) => {
       const m = String(mrVal ?? '').trim();
@@ -281,25 +302,31 @@ export function parseExcelQuestionsBuffer(
       return { optionId: key, displayKey: key, label: { mr: m || e, hi: m || e, en: e || m } };
     };
 
+    const optAFallback = raw.OptA ?? raw.Option_A ?? raw['Option A'];
+    const optBFallback = raw.OptB ?? raw.Option_B ?? raw['Option B'];
+    const optCFallback = raw.OptC ?? raw.Option_C ?? raw['Option C'];
+    const optDFallback = raw.OptD ?? raw.Option_D ?? raw['Option D'];
+
     const options = [
-      buildOpt('A', raw.OptA_MR ?? raw.OptA, raw.OptA_EN ?? raw.OptA),
-      buildOpt('B', raw.OptB_MR ?? raw.OptB, raw.OptB_EN ?? raw.OptB),
-      buildOpt('C', raw.OptC_MR ?? raw.OptC, raw.OptC_EN ?? raw.OptC),
-      buildOpt('D', raw.OptD_MR ?? raw.OptD, raw.OptD_EN ?? raw.OptD),
+      buildOpt('A', raw.OptA_MR ?? optAFallback, raw.OptA_EN ?? optAFallback),
+      buildOpt('B', raw.OptB_MR ?? optBFallback, raw.OptB_EN ?? optBFallback),
+      buildOpt('C', raw.OptC_MR ?? optCFallback, raw.OptC_EN ?? optCFallback),
+      buildOpt('D', raw.OptD_MR ?? optDFallback, raw.OptD_EN ?? optDFallback),
     ].filter((x): x is NonNullable<typeof x> => x !== null);
 
-    const correctKeysRaw = String(raw.CorrectKeys ?? raw.CorrectKey ?? 'A').trim();
+    const correctKeysRaw = String(raw.CorrectKeys ?? raw.CorrectKey ?? raw.Correct_Key ?? raw['Correct Key'] ?? 'A').trim();
     const correctOptionIds = correctKeysRaw
       .split(/[|,]/)
       .map((k) => k.trim().toUpperCase())
       .filter((k) => options.length === 0 || options.some((o) => o.optionId === k));
 
-    const ansMr = String(raw.AnswerKey_MR ?? raw.AnswerDisplay ?? '').trim();
-    const ansEn = String(raw.AnswerKey_EN ?? raw.AnswerDisplay ?? '').trim();
-    const hostNotes = String(raw.HostNotes ?? '').trim();
+    const ansMr = String(raw.AnswerKey_MR ?? raw.Official_Answer_MR ?? raw.Official_Answer ?? raw['Official Answer'] ?? raw.AnswerDisplay ?? '').trim();
+    const ansEn = String(raw.AnswerKey_EN ?? raw.Official_Answer_EN ?? raw.Official_Answer ?? raw['Official Answer'] ?? raw.AnswerDisplay ?? '').trim();
+    const hostNotes = String(raw.HostNotes ?? raw.Host_Notes ?? raw.Host_Clue ?? '').trim();
+    const didYouKnowText = String(raw.Did_You_Know ?? raw['Did You Know'] ?? raw.DidYouKnow ?? '').trim();
 
     const record: QuestionRecord = {
-      id: String(raw.ID ?? '').trim() || `XLSX_${Date.now()}_${idx}`,
+      id: String(raw.ID ?? raw.Question_ID ?? '').trim() || `XLSX_${Date.now()}_${idx}`,
       typeId,
       subjectTag,
       difficulty,
@@ -313,6 +340,7 @@ export function parseExcelQuestionsBuffer(
           mr: ansMr || ansEn || `पर्याय ${correctOptionIds.join(', ') || '—'}`,
           en: ansEn || ansMr || `Option ${correctOptionIds.join(', ') || '—'}`,
         },
+        ...(didYouKnowText ? { didYouKnow: { mr: didYouKnowText, en: didYouKnowText, hi: didYouKnowText } } : {}),
         hostNotes: hostNotes ? { mr: hostNotes, en: hostNotes } : undefined,
       },
       createdAtIso: new Date().toISOString().slice(0, 10),

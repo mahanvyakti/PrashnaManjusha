@@ -158,12 +158,15 @@ export class BackendClient {
 
   public async saveSnapshot(snapshot: PersistedLiveSnapshot, broadcastOnly = false): Promise<boolean> {
     this.localSeq += 1;
+    const nowMs = Date.now();
     const payload: PersistedLiveSnapshot = {
       ...snapshot,
       seq: this.localSeq,
       clientId: this.clientId,
-      timerSyncedAtMs: Date.now(),
+      timerSyncedAtMs: nowMs,
     };
+    this.hasLiveConductorSync = true;
+    this.lastAppliedSyncedAtMs = Math.max(this.lastAppliedSyncedAtMs, nowMs);
     // Instant local same-browser tab sync (zero latency, survives backend restart)
     try {
       this.ensureBroadcastChannel()?.postMessage({ frameType: 'STATE_SYNC', state: payload });

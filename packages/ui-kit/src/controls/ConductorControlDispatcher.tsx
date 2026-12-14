@@ -238,6 +238,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
             type="button"
             className="tool-btn"
             data-testid="rf-btn-pass"
+            disabled={stage.phase === 'REVEALED'}
             onClick={() => onRapidFireAttempt?.('PASS')}
             style={{
               padding: 'var(--space-md)',

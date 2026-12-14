@@ -37,6 +37,16 @@ export interface AudienceViewportShellProps {
   children: React.ReactNode;
 }
 
+function pickContrastInk(hex: string): '#11141c' | '#F8FAFC' {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#11141c';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.54 ? '#11141c' : '#F8FAFC';
+}
+
 export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
   themeMode = 'HIGH_CONTRAST_DARK',
   stageTemplate,
@@ -71,6 +81,12 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         accentBrandHex: stageTemplate.accentHex,
         primaryTextHex: stageTemplate.textHex,
         secondaryTextHex: stageTemplate.mutedTextHex,
+        correctTileBgHex: stageTemplate.optionCorrectHex,
+        correctTileBorderHex: '#86efac',
+        correctTileTextHex: pickContrastInk(stageTemplate.optionCorrectHex),
+        wrongTileBgHex: stageTemplate.optionWrongHex,
+        wrongTileBorderHex: '#fca5a5',
+        wrongTileTextHex: pickContrastInk(stageTemplate.optionWrongHex),
       }
     : baseTheme;
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
@@ -173,8 +189,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             top: '1.2vh',
             left: '50%',
             transform: 'translateX(-50%)',
-            backgroundColor: 'var(--color-accent)',
-            color: 'var(--color-accent-ink)',
+            backgroundColor: theme.accentBrandHex,
+            color: pickContrastInk(theme.accentBrandHex),
             fontWeight: 800,
             fontSize: '2.2vh',
             padding: '0.4vh 2vw',
@@ -258,7 +274,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
                   ? theme.correctTileBorderHex
                   : theme.wrongTileBorderHex
                 : passedToTeamBadge
-                ? 'var(--color-accent)'
+                ? theme.accentBrandHex
                 : theme.cardBorderHex
             }`,
             borderRadius: '1.4vh',
@@ -442,8 +458,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
               style={{
                 width: '100%',
                 minWidth: '10vw',
-                backgroundColor: isCriticalTimer ? 'var(--color-bad-soft)' : theme.cardSurfaceHex,
-                border: `3px solid ${isCriticalTimer ? 'var(--color-bad)' : theme.cardBorderHex}`,
+                backgroundColor: isCriticalTimer ? theme.wrongTileBgHex : theme.cardSurfaceHex,
+                border: `3px solid ${isCriticalTimer ? theme.wrongTileBorderHex : theme.cardBorderHex}`,
                 borderRadius: '1.4vh',
                 padding: '0.6vh 1vw',
                 textAlign: 'center',
@@ -455,7 +471,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
                   lineHeight: 1.05,
                   fontWeight: 900,
                   fontFamily: "var(--font-outlier), 'JetBrains Mono', monospace",
-                  color: isCriticalTimer ? 'var(--color-bad)' : theme.primaryTextHex,
+                  color: isCriticalTimer ? theme.wrongTileTextHex : theme.primaryTextHex,
                 }}
               >
                 {timerSeconds !== null

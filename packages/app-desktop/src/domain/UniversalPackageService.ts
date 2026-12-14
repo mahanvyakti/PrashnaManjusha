@@ -164,7 +164,11 @@ export async function buildCompleteQuizZipArchive(params: {
 
   zip.file('manifest.json', JSON.stringify(manifest, null, 2));
   if (selection.includeQuiz && quiz) {
-    zip.file('quiz.json', JSON.stringify(quiz, null, 2));
+    // P1-20: Strip scorecard/audit data when includeScorecard === false
+    const exportedQuiz = selection.includeScorecard
+      ? quiz
+      : { ...quiz, teamScores: {}, attemptLog: [], auditLog: [] };
+    zip.file('quiz.json', JSON.stringify(exportedQuiz, null, 2));
   }
   if (selection.includeQuestions) {
     zip.file('questions.json', JSON.stringify(questions, null, 2));
@@ -241,15 +245,24 @@ export function analyzePackageImportDiff(
 ): PackageDiffReport {
   const summaries: EntityDiffSummary[] = [];
 
-  // 1. Quiz
+  // 1. Quiz (P1-20: compare status, questions, attempts, and scores so live/completed conflicts are never missed!)
   if (parsed.quiz) {
     const found = existing.quizzes.find((q) => q.id === parsed.quiz!.id);
+    const isIdentical = Boolean(
+      found &&
+        found.title === parsed.quiz.title &&
+        found.status === parsed.quiz.status &&
+        found.rounds.length === parsed.quiz.rounds.length &&
+        found.questions.length === parsed.quiz.questions.length &&
+        (found.attemptLog?.length || 0) === (parsed.quiz.attemptLog?.length || 0) &&
+        JSON.stringify(found.teamScores || {}) === JSON.stringify(parsed.quiz.teamScores || {})
+    );
     summaries.push({
       entityType: 'QUIZ',
       newCount: found ? 0 : 1,
-      identicalCount: found && found.title === parsed.quiz.title && found.rounds.length === parsed.quiz.rounds.length ? 1 : 0,
-      conflictCount: found && (found.title !== parsed.quiz.title || found.rounds.length !== parsed.quiz.rounds.length) ? 1 : 0,
-      conflictIds: found ? [parsed.quiz.id] : [],
+      identicalCount: isIdentical ? 1 : 0,
+      conflictCount: found && !isIdentical ? 1 : 0,
+      conflictIds: found && !isIdentical ? [parsed.quiz.id] : [],
     });
   }
 
@@ -698,8 +711,15 @@ export function buildPrintableQuestionPaperHtml(params: {
   language: 'mr' | 'hi' | 'en';
 }): Uint8Array {
   const { title, organizationName, questions, includeAnswerKeys, includeCluesAndFacts, language } = params;
+  const escHtml = (s: unknown) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   const pick = (lt?: { mr?: string; hi?: string; en?: string }) =>
-    (lt?.[language] && lt[language]!.trim()) || lt?.mr || lt?.en || lt?.hi || '';
+    escHtml((lt?.[language] && lt[language]!.trim()) || lt?.mr || lt?.en || lt?.hi || '');
   const editionBadge = includeAnswerKeys ? 'HOST ANSWER KEY EDITION (CONFIDENTIAL)' : 'PARTICIPANT / PRACTICE PAPER';
 
   const itemsHtml = questions
@@ -709,7 +729,7 @@ export function buildPrintableQuestionPaperHtml(params: {
           ? `<div class="opts">${q.options
               .map((o) => {
                 const isCorr = includeAnswerKeys && q.secretPayload?.correctOptionIds?.includes(o.optionId);
-                return `<div class="opt ${isCorr ? 'corr' : ''}"><strong>${o.displayKey}.</strong> ${pick(o.label)}</div>`;
+                return `<div class="opt ${isCorr ? 'corr' : ''}"><strong>${escHtml(o.displayKey)}.</strong> ${pick(o.label)}</div>`;
               })
               .join('')}</div>`
           : '';
@@ -720,11 +740,11 @@ export function buildPrintableQuestionPaperHtml(params: {
         includeCluesAndFacts && (pick(q.secretPayload?.didYouKnow) || pick(q.secretPayload?.hostClue))
           ? `<div class="fact">${pick(q.secretPayload?.didYouKnow) || pick(q.secretPayload?.hostClue)}</div>`
           : '';
-      return `<article class="q-item"><div class="q-meta"><span>Q${idx + 1}</span><span>${q.subjectTag || 'General'} · ${q.difficulty || 'MEDIUM'} · ${q.typeId} · ${q.timerDurationSeconds || 30}s</span></div><div class="q-stem">${pick(q.prompt)}</div>${optsHtml}${keyHtml}${factHtml}</article>`;
+      return `<article class="q-item"><div class="q-meta"><span>Q${idx + 1}</span><span>${escHtml(q.subjectTag || 'General')} · ${escHtml(q.difficulty || 'MEDIUM')} · ${escHtml(q.typeId)} · ${q.timerDurationSeconds || 30}s</span></div><div class="q-stem">${pick(q.prompt)}</div>${optsHtml}${keyHtml}${factHtml}</article>`;
     })
     .join('');
 
-  const html = `<!DOCTYPE html><html lang="${language}"><head><meta charset="utf-8"/><title>${title}</title>
+  const html = `<!DOCTYPE html><html lang="${escHtml(language)}"><head><meta charset="utf-8"/><title>${escHtml(title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/>
   <style>

@@ -403,6 +403,7 @@ export class SoundManager {
   private timerLoopUrl = '';
   private timerLoopAudio: HTMLAudioElement | null = null;
   private timerLoopPlaying = false;
+  private timerLoopPausedAtSec = 0;
   private suspenseBedUrl = '';
   private suspenseBedAudio: HTMLAudioElement | null = null;
   private suspenseBedPlaying = false;
@@ -430,13 +431,14 @@ export class SoundManager {
     this.stopTimerLoop();
     this.timerLoopUrl = next;
     this.timerLoopAudio = null;
+    this.timerLoopPausedAtSec = 0;
   }
 
   public hasTimerLoop(): boolean {
     return Boolean(this.timerLoopUrl);
   }
 
-  public startTimerLoop(): boolean {
+  public startTimerLoop(resumeFromPause = false, fallbackElapsedSec = 0): boolean {
     const cfg = this.cueConfig.get('timer_tick') ?? { enabled: true, volume: 0.9 };
     if (
       typeof window === 'undefined' ||
@@ -456,14 +458,42 @@ export class SoundManager {
     this.timerLoopAudio.muted = this.masterMuted;
     this.timerLoopAudio.volume = Math.min(1, this.masterVolume * cfg.volume * 0.85);
     if (!this.timerLoopPlaying) {
-      this.timerLoopAudio.currentTime = 0;
+      if (resumeFromPause) {
+        const targetSec = this.timerLoopPausedAtSec > 0 ? this.timerLoopPausedAtSec : fallbackElapsedSec;
+        if (targetSec > 0 && Number.isFinite(targetSec)) {
+          try {
+            const dur = this.timerLoopAudio.duration;
+            this.timerLoopAudio.currentTime = Number.isFinite(dur) && dur > 0 ? targetSec % dur : targetSec;
+          } catch {
+            // Ignore seek before metadata ready
+          }
+        }
+      } else {
+        this.timerLoopPausedAtSec = 0;
+        this.timerLoopAudio.currentTime = 0;
+      }
       this.timerLoopAudio.play().catch(() => {});
       this.timerLoopPlaying = true;
     }
     return true;
   }
 
+  public pauseTimerLoop(): void {
+    if (this.timerLoopAudio) {
+      try {
+        if (this.timerLoopAudio.currentTime > 0) {
+          this.timerLoopPausedAtSec = this.timerLoopAudio.currentTime;
+        }
+        this.timerLoopAudio.pause();
+      } catch {
+        // Ignore
+      }
+    }
+    this.timerLoopPlaying = false;
+  }
+
   public stopTimerLoop(): void {
+    this.timerLoopPausedAtSec = 0;
     if (this.timerLoopAudio) {
       try {
         this.timerLoopAudio.pause();

@@ -159,10 +159,17 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
           };
         });
     }
-    return [...teams]
+    const sorted = [...teams]
       .map((t) => ({ team: t, scoreHalfPoints: teamScores[t.id] ?? 0 }))
-      .sort((a, b) => b.scoreHalfPoints - a.scoreHalfPoints)
-      .map((row, idx) => ({ ...row, rank: idx + 1 }));
+      .sort((a, b) => b.scoreHalfPoints - a.scoreHalfPoints || a.team.teamName.localeCompare(b.team.teamName));
+    // P1-19: Standard competition ranking (1, 1, 3) so tied teams share rank on certificates & score sheets
+    let lastRank = 1;
+    return sorted.map((row, idx) => {
+      if (idx > 0 && row.scoreHalfPoints < sorted[idx - 1].scoreHalfPoints) {
+        lastRank = idx + 1;
+      }
+      return { ...row, rank: lastRank };
+    });
   }, [dataSourceMode, customRecipientsText, teams, teamScores]);
 
   const borderCss =
@@ -175,6 +182,30 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       : `border: none;`;
 
   const generatedDoc = useMemo(() => {
+    // P2-5: Escape all user-authored text before interpolating into printable HTML
+    const esc = (raw: string | number | undefined | null): string =>
+      String(raw ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeUrl = (url: string): string => {
+      const trimmed = (url || '').trim();
+      if (/^(data:image\/|https?:\/\/|\/assets\/|\/api\/)/i.test(trimmed)) {
+        return esc(trimmed);
+      }
+      return '';
+    };
+    const safeLogo = safeUrl(logoDataUrl);
+    const safePhoto = safeUrl(photoDataUrl);
+    const safeOrg = esc(activeOrg);
+    const safeEvent = esc(activeEvent);
+    const safeCertHeading = esc(certHeading);
+    const safeCitation = esc(citationText);
+    const safeDate = esc(eventDate);
+    const safeVenue = esc(venue);
+
     const baseStyle = `
       @page { size: A4 ${orientation}; margin: 14mm; }
       * { box-sizing: border-box; }
@@ -214,34 +245,34 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
         .map((row) => {
           const membersLine =
             showMembers && row.team.members?.length
-              ? `<div style="font-size:13px;color:#4B5262;margin-top:4px;">Members: ${row.team.members.map((m) => m.fullName).join(', ')}</div>`
+              ? `<div style="font-size:13px;color:#4B5262;margin-top:4px;">Members: ${row.team.members.map((m) => esc(m.fullName)).join(', ')}</div>`
               : '';
           return `
             <section class="page" style="text-align:center;">
               <div class="brand-row">
-                ${logoDataUrl ? `<img class="brand-logo" src="${logoDataUrl}" alt="Logo" />` : ''}
+                ${safeLogo ? `<img class="brand-logo" src="${safeLogo}" alt="Logo" />` : ''}
                 <div>
-                  <div class="org">${activeOrg}</div>
-                  <div class="event">${activeEvent}</div>
+                  <div class="org">${safeOrg}</div>
+                  <div class="event">${safeEvent}</div>
                 </div>
               </div>
-              <div class="cert-heading">${certHeading}</div>
-              ${photoDataUrl ? `<img class="recipient-photo" src="${photoDataUrl}" alt="Event or Recipient Photo" />` : ''}
-              <div class="citation">${citationText}</div>
-              <div class="recipient">${row.team.teamName}</div>
-              ${showSchool && row.team.schoolName ? `<div class="school">${row.team.schoolName}${row.team.tableBadge ? ` (${row.team.tableBadge})` : ''}</div>` : ''}
+              <div class="cert-heading">${safeCertHeading}</div>
+              ${safePhoto ? `<img class="recipient-photo" src="${safePhoto}" alt="Event or Recipient Photo" />` : ''}
+              <div class="citation">${safeCitation}</div>
+              <div class="recipient">${esc(row.team.teamName)}</div>
+              ${showSchool && row.team.schoolName ? `<div class="school">${esc(row.team.schoolName)}${row.team.tableBadge ? ` (${esc(row.team.tableBadge)})` : ''}</div>` : ''}
               ${membersLine}
               <div class="meta-row">
-                ${showRank ? `<span class="pill">Rank #${formatNumerals(row.rank, useDevanagariNumerals)}</span>` : ''}
-                ${showScore ? `<span class="pill">Score: ${formatScoreHalfPoints(row.scoreHalfPoints, useDevanagariNumerals)} pts</span>` : ''}
+                ${showRank ? `<span class="pill">Rank #${esc(formatNumerals(row.rank, useDevanagariNumerals))}</span>` : ''}
+                ${showScore ? `<span class="pill">Score: ${esc(formatScoreHalfPoints(row.scoreHalfPoints, useDevanagariNumerals))} pts</span>` : ''}
               </div>
               <div class="footer-grid">
                 <div style="text-align:left;font-size:13px;color:#4B5262;">
-                  <div><strong>Date:</strong> ${eventDate}</div>
-                  <div><strong>Venue:</strong> ${venue}</div>
+                  <div><strong>Date:</strong> ${safeDate}</div>
+                  <div><strong>Venue:</strong> ${safeVenue}</div>
                 </div>
                 <div style="display:flex;gap:24px;">
-                  ${signatories.map((s) => `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">${s.name}</div><div class="sig-role">${s.role}</div></div>`).join('')}
+                  ${signatories.map((s) => `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">${esc(s.name)}</div><div class="sig-role">${esc(s.role)}</div></div>`).join('')}
                 </div>
               </div>
             </section>
@@ -253,42 +284,42 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
       filename = `SlideDeck-16x9-${language.toUpperCase()}.html`;
       bodyHtml = questions
         .map((q, idx) => {
-          const prompt = resolveLocalizedText(q.prompt, language).primary;
+          const prompt = esc(resolveLocalizedText(q.prompt, language).primary);
           const optsHtml = (q.options || [])
-            .map((o) => `<div style="padding:12px 16px;border:1px solid #C8CCD4;border-radius:6px;font-size:16px;"><strong>${o.displayKey}.</strong> ${resolveLocalizedText(o.label, language).primary}</div>`)
+            .map((o) => `<div style="padding:12px 16px;border:1px solid #C8CCD4;border-radius:6px;font-size:16px;"><strong>${esc(o.displayKey)}.</strong> ${esc(resolveLocalizedText(o.label, language).primary)}</div>`)
             .join('');
-          const ansText = resolveLocalizedText(q.secretPayload.officialAnswerDisplay, language).primary;
+          const ansText = esc(resolveLocalizedText(q.secretPayload.officialAnswerDisplay, language).primary);
           const qSlide = `
             <section class="page">
               <div style="display:flex;justify-content:space-between;align-items:center;">
-                <span class="org">${activeOrg} · ${activeEvent}</span>
-                <span class="pill">Q${formatNumerals(idx + 1, useDevanagariNumerals)}</span>
+                <span class="org">${safeOrg} · ${safeEvent}</span>
+                <span class="pill">Q${esc(formatNumerals(idx + 1, useDevanagariNumerals))}</span>
               </div>
               <h2 style="font-size:24px;margin:22px 0 16px 0;">${prompt}</h2>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">${optsHtml}</div>
             </section>
           `;
           if (!twoSlidesPerQuestion) return qSlide;
-          return `${qSlide}<section class="page"><div class="org">${activeOrg} · Official Answer</div><h2 style="font-size:20px;color:#4B5262;margin:18px 0 12px 0;">${prompt}</h2><div style="padding:18px;border:2px solid #1F6E43;background:#ECF6F0;border-radius:6px;font-size:22px;font-weight:700;color:#1F6E43;">${ansText}</div></section>`;
+          return `${qSlide}<section class="page"><div class="org">${safeOrg} · Official Answer</div><h2 style="font-size:20px;color:#4B5262;margin:18px 0 12px 0;">${prompt}</h2><div style="padding:18px;border:2px solid #1F6E43;background:#ECF6F0;border-radius:6px;font-size:22px;font-weight:700;color:#1F6E43;">${ansText}</div></section>`;
         })
         .join('');
     } else if (docType === 'CONDUCTOR_BOOKLET') {
       pageCount = Math.max(1, Math.ceil(questions.length / 6));
       filename = `Master-Conductor-Booklet-${language.toUpperCase()}.html`;
       const rows = questions
-        .map((q, idx) => `<tr><td>${idx + 1}</td><td>${q.typeId}</td><td>${resolveLocalizedText(q.prompt, language).primary}</td><td><strong>${resolveLocalizedText(q.secretPayload.officialAnswerDisplay, language).primary}</strong></td></tr>`)
+        .map((q, idx) => `<tr><td>${idx + 1}</td><td>${esc(q.typeId)}</td><td>${esc(resolveLocalizedText(q.prompt, language).primary)}</td><td><strong>${esc(resolveLocalizedText(q.secretPayload.officialAnswerDisplay, language).primary)}</strong></td></tr>`)
         .join('');
-      bodyHtml = `<section class="page"><div class="org">${activeOrg} — HOST CONFIDENTIAL</div><div class="event">${activeEvent} · Master Booklet</div><table><thead><tr><th>#</th><th>Format</th><th>Question</th><th>Official Key</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+      bodyHtml = `<section class="page"><div class="org">${safeOrg} — HOST CONFIDENTIAL</div><div class="event">${safeEvent} · Master Booklet</div><table><thead><tr><th>#</th><th>Format</th><th>Question</th><th>Official Key</th></tr></thead><tbody>${rows}</tbody></table></section>`;
     } else {
       pageCount = 1;
       filename = `Official-Score-Sheet-${language.toUpperCase()}.html`;
       const rows = rankedRecipients
-        .map((r) => `<tr><td>#${formatNumerals(r.rank, useDevanagariNumerals)}</td><td><strong>${r.team.teamName}</strong></td><td>${r.team.schoolName}</td><td><strong>${formatScoreHalfPoints(r.scoreHalfPoints, useDevanagariNumerals)} pts</strong></td></tr>`)
+        .map((r) => `<tr><td>#${esc(formatNumerals(r.rank, useDevanagariNumerals))}</td><td><strong>${esc(r.team.teamName)}</strong></td><td>${esc(r.team.schoolName)}</td><td><strong>${esc(formatScoreHalfPoints(r.scoreHalfPoints, useDevanagariNumerals))} pts</strong></td></tr>`)
         .join('');
-      bodyHtml = `<section class="page"><div class="org">${activeOrg}</div><div class="event">${activeEvent} · Official Score Sheet</div><table><thead><tr><th>Rank</th><th>Team / Recipient</th><th>School</th><th>Final Score</th></tr></thead><tbody>${rows}</tbody></table><div class="footer-grid"><div style="font-size:12px;color:#656B76;">Date: ${eventDate} · ${venue}</div><div style="display:flex;gap:24px;">${signatories.map((s) => `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">${s.name}</div><div class="sig-role">${s.role}</div></div>`).join('')}</div></div></section>`;
+      bodyHtml = `<section class="page"><div class="org">${safeOrg}</div><div class="event">${safeEvent} · Official Score Sheet</div><table><thead><tr><th>Rank</th><th>Team / Recipient</th><th>School</th><th>Final Score</th></tr></thead><tbody>${rows}</tbody></table><div class="footer-grid"><div style="font-size:12px;color:#656B76;">Date: ${safeDate} · ${safeVenue}</div><div style="display:flex;gap:24px;">${signatories.map((s) => `<div class="sig-block"><div class="sig-line"></div><div class="sig-name">${esc(s.name)}</div><div class="sig-role">${esc(s.role)}</div></div>`).join('')}</div></div></section>`;
     }
 
-    const htmlMarkup = `<!DOCTYPE html><html lang="${language}"><head><meta charset="utf-8"/><title>${activeEvent}</title><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/><style>${baseStyle}</style></head><body>${bodyHtml}</body></html>`;
+    const htmlMarkup = `<!DOCTYPE html><html lang="${esc(language)}"><head><meta charset="utf-8"/><title>${safeEvent}</title><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=Anek+Devanagari:wght@400..800&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/><style>${baseStyle}</style></head><body>${bodyHtml}</body></html>`;
     return { htmlMarkup, pageCount, filename };
   }, [
     docType,

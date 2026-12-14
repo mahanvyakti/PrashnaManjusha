@@ -22,6 +22,16 @@ export interface QuestionStageDispatcherProps {
   themeMode?: 'HIGH_CONTRAST_DARK' | 'HIGH_CONTRAST_LIGHT';
 }
 
+function pickContrastInk(hex: string): '#111827' | '#F8FAFC' {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#111827';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.54 ? '#111827' : '#F8FAFC';
+}
+
 export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = React.memo(({
   stage,
   stageTemplate,
@@ -47,13 +57,13 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
         secondaryTextHex: stageTemplate.mutedTextHex,
         selectedTileBgHex: stageTemplate.optionLockedHex,
         selectedTileBorderHex: stageTemplate.accentHex,
-        selectedTileTextHex: '#0b0e18',
+        selectedTileTextHex: pickContrastInk(stageTemplate.optionLockedHex),
         correctTileBgHex: stageTemplate.optionCorrectHex,
         correctTileBorderHex: '#86efac',
-        correctTileTextHex: '#ffffff',
+        correctTileTextHex: pickContrastInk(stageTemplate.optionCorrectHex),
         wrongTileBgHex: stageTemplate.optionWrongHex,
         wrongTileBorderHex: '#fca5a5',
-        wrongTileTextHex: '#ffffff',
+        wrongTileTextHex: pickContrastInk(stageTemplate.optionWrongHex),
       }
     : baseTheme;
   const strings = UI_TRANSLATIONS[language] ?? UI_TRANSLATIONS.mr;
@@ -343,7 +353,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
             }}
           >
             {(typeId === 'WAGER_RISK' || typeId === 'WAGER') && typeof stage.wageredHalfPoints === 'number' && (
-              <div style={{ fontSize: '3.2vh', fontWeight: 800, color: 'var(--color-accent)', marginBottom: '1.5vh' }}>
+              <div style={{ fontSize: '3.2vh', fontWeight: 800, color: theme.accentBrandHex, marginBottom: '1.5vh' }}>
                 Stake Locked: {formatNumerals(stage.wageredHalfPoints / 2, useDevanagariNumerals)} pts
               </div>
             )}
@@ -553,7 +563,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
             <div
               style={{
                 position: 'relative',
-                backgroundColor: 'var(--color-paper-3)',
+                backgroundColor: theme.cardSurfaceHex,
                 borderRadius: '1.6vh',
                 border: `2px solid ${theme.cardBorderHex}`,
                 height: '44vh',
@@ -909,7 +919,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
             <span
               style={{
                 backgroundColor: theme.accentBrandHex,
-                color: '#111827',
+                color: pickContrastInk(theme.accentBrandHex),
                 fontWeight: 900,
                 fontSize: '2vh',
                 padding: '0.4vh 1vw',
