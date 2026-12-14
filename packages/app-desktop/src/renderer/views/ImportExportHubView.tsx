@@ -68,7 +68,139 @@ export const ImportExportHubView: React.FC<ImportExportHubViewProps> = ({
   onApplyQuestionsExcelImport,
   onApplyTeamsExcelImport,
 }) => {
-  const [studioTab, setStudioTab] = useState<'EXPORT' | 'IMPORT' | 'TEMPLATES'>('EXPORT');
+  const [studioTab, setStudioTab] = useState<'EXPORT' | 'IMPORT' | 'TEMPLATES' | 'VAULT'>('EXPORT');
+  const [vaultInfo, setVaultInfo] = useState<{
+    appVersion: string;
+    schemaVersion: number;
+    dbSchemaVersion: number;
+    storageMode: string;
+    isPortableMode: boolean;
+    dataDir: string;
+    dbSizeBytes: number;
+    downgradeWarning: string | null;
+    backups: Array<{ filename: string; sizeBytes: number; createdAtIso: string }>;
+  } | null>(null);
+  const [vaultBusy, setVaultBusy] = useState(false);
+
+  const refreshVaultInfo = async () => {
+    try {
+      const res = await fetch('/api/v1/system/info');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.ok) {
+        setVaultInfo({
+          appVersion: String(data.appVersion || '1.0.0'),
+          schemaVersion: Number(data.schemaVersion || 1),
+          dbSchemaVersion: Number(data.dbSchemaVersion || 1),
+          storageMode: String(data.storageMode || 'DEV'),
+          isPortableMode: Boolean(data.isPortableMode),
+          dataDir: String(data.dataDir || ''),
+          dbSizeBytes: Number(data.dbSizeBytes || 0),
+          downgradeWarning: data.downgradeWarning || null,
+          backups: Array.isArray(data.backups) ? data.backups : [],
+        });
+      }
+    } catch {
+      // ignore offline
+    }
+  };
+
+  React.useEffect(() => {
+    if (studioTab === 'VAULT') {
+      void refreshVaultInfo();
+    }
+  }, [studioTab]);
+
+  const handleRestoreVaultOrSqliteFile = async (file: File) => {
+    const lower = file.name.toLowerCase();
+    const isVault = lower.endsWith('.pmvault.zip') || lower.endsWith('.zip');
+    const isSqlite = lower.endsWith('.sqlite') || lower.endsWith('.db');
+    if (!isVault && !isSqlite) {
+      setFeedback({ kind: 'bad', text: 'Please select a .pmvault.zip Vault archive or a .sqlite database file.' });
+      return;
+    }
+
+    setConfirmSpec({
+      title: isVault ? 'Restore Complete Vault (.pmvault.zip)?' : 'Restore Raw SQLite Database (.sqlite)?',
+      severity: 'danger',
+      message: `This will replace the current local database with "${file.name}"${isVault ? ' and restore all uploaded media assets' : ''}.`,
+      consequences: [
+        'An automatic safety backup of your current SQLite database will be saved in backups/ BEFORE replacing anything.',
+        'If this backup is from an older PrashnaManjusha version, schema migrations will run automatically.',
+        'All open browser tabs (Conductor & Audience Projector) will reload cleanly once restored.',
+      ],
+      confirmLabel: 'Create Safety Backup & Restore',
+      onConfirm: async () => {
+        setConfirmSpec(null);
+        setVaultBusy(true);
+        try {
+          const buf = await file.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          let binary = '';
+          const chunkSize = 0x8000;
+          for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+          }
+          const base64Data = btoa(binary);
+          const endpoint = isVault ? '/api/v1/system/restore/vault' : '/api/v1/system/restore/sqlite';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: file.name, base64Data }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data?.ok) {
+            setFeedback({ kind: 'bad', text: data?.error || 'Database restore failed.' });
+            return;
+          }
+          setFeedback({
+            kind: 'ok',
+            text: `Restored ${data.quizCount ?? 0} quizzes & ${data.questionCount ?? 0} questions cleanly (safety backup: ${data.safetyBackupFilename}). Reloading…`,
+          });
+          setTimeout(() => window.location.reload(), 900);
+        } catch (err: any) {
+          setFeedback({ kind: 'bad', text: `Restore error: ${err?.message || 'Unexpected error'}` });
+        } finally {
+          setVaultBusy(false);
+        }
+      },
+    });
+  };
+
+  const handleRollbackBackup = (filename: string) => {
+    setConfirmSpec({
+      title: 'Roll Back to Automatic Snapshot?',
+      severity: 'warn',
+      message: `Restore the database to snapshot "${filename}"?`,
+      consequences: [
+        'Your current database will be backed up automatically before rolling back.',
+        'All connected tabs will reload to reflect the restored snapshot.',
+      ],
+      confirmLabel: 'Roll Back Database',
+      onConfirm: async () => {
+        setConfirmSpec(null);
+        setVaultBusy(true);
+        try {
+          const res = await fetch('/api/v1/system/backups/rollback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data?.ok) {
+            setFeedback({ kind: 'bad', text: data?.error || 'Rollback failed.' });
+            return;
+          }
+          setFeedback({ kind: 'ok', text: `Rolled back cleanly to ${filename}. Reloading…` });
+          setTimeout(() => window.location.reload(), 900);
+        } catch (err: any) {
+          setFeedback({ kind: 'bad', text: `Rollback error: ${err?.message || 'Unexpected error'}` });
+        } finally {
+          setVaultBusy(false);
+        }
+      },
+    });
+  };
   const [exportQuizId, setExportQuizId] = useState<string>(activeQuizId || quizzes[0]?.id || '');
   React.useEffect(() => {
     if (activeQuizId) setExportQuizId(activeQuizId);
@@ -336,6 +468,9 @@ export const ImportExportHubView: React.FC<ImportExportHubViewProps> = ({
           </button>
           <button type="button" className={`segmented-btn ${studioTab === 'TEMPLATES' ? 'active' : ''}`} onClick={() => setStudioTab('TEMPLATES')}>
             Templates &amp; Log ({activityLog.length})
+          </button>
+          <button type="button" className={`segmented-btn ${studioTab === 'VAULT' ? 'active' : ''}`} onClick={() => setStudioTab('VAULT')}>
+            Database Vault (SQLite)
           </button>
         </div>
       </div>
@@ -849,6 +984,130 @@ export const ImportExportHubView: React.FC<ImportExportHubViewProps> = ({
                       <span>{a.summary}</span>
                     </div>
                     <span className="num" style={{ color: 'var(--color-muted)' }}>{a.timeLabel}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {studioTab === 'VAULT' && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-md)' }}>
+          <div className="panel-card" style={{ gap: 'var(--space-sm)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="panel-title">Full SQLite &amp; Vault Backup</span>
+              <span className="status-pill ok">
+                {vaultInfo ? `v${vaultInfo.appVersion} · Schema v${vaultInfo.dbSchemaVersion}` : 'Loading…'}
+              </span>
+            </div>
+            <div className="panel-subtext">
+              Export your entire PrashnaManjusha installation (all quizzes, rounds, matches, question versions, teams, POCs, audit logs &amp; uploaded media) using atomic WAL-safe snapshots.
+            </div>
+            {vaultInfo && (
+              <div className="quiet-well" style={{ fontSize: 'var(--text-xs)', gap: '4px' }}>
+                <div><strong>Storage Mode:</strong> {vaultInfo.isPortableMode ? 'USB Portable Mode' : vaultInfo.storageMode}</div>
+                <div style={{ wordBreak: 'break-all' }}><strong>Data Directory:</strong> {vaultInfo.dataDir}</div>
+                <div><strong>SQLite Size:</strong> {(vaultInfo.dbSizeBytes / 1024).toFixed(1)} KB</div>
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+              <a
+                href="/api/v1/system/backup/vault"
+                download
+                className="tool-btn accent"
+                style={{ textAlign: 'center', textDecoration: 'none' }}
+                onClick={() => recordActivity('EXPORT', '.pmvault.zip', 'Downloaded Complete Database + Media Vault')}
+              >
+                Download Complete Vault (.pmvault.zip) — Recommended
+              </a>
+              <a
+                href="/api/v1/system/backup/sqlite"
+                download
+                className="tool-btn"
+                style={{ textAlign: 'center', textDecoration: 'none' }}
+                onClick={() => recordActivity('EXPORT', '.sqlite', 'Downloaded Atomic SQLite Database Snapshot')}
+              >
+                Download Raw SQLite Database (.sqlite)
+              </a>
+            </div>
+          </div>
+
+          <div className="panel-card" style={{ gap: 'var(--space-sm)' }}>
+            <span className="panel-title">Restore Database or Move to Another PC</span>
+            <div className="panel-subtext">
+              Upload a <code>.pmvault.zip</code> or <code>.sqlite</code> file from another computer or an older version. An automatic safety backup is always created first, and schema migrations run automatically.
+            </div>
+            <label
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '22px 16px',
+                borderRadius: '10px',
+                border: '1.5px dashed var(--color-rule-strong)',
+                background: 'var(--color-surface-subtle)',
+                cursor: vaultBusy ? 'wait' : 'pointer',
+                textAlign: 'center',
+              }}
+            >
+              <strong style={{ fontSize: 'var(--text-sm)' }}>
+                {vaultBusy ? 'Restoring & Running Migrations…' : 'Choose .pmvault.zip or .sqlite Backup File'}
+              </strong>
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-muted)' }}>
+                Validated with SHA-256 checksum &amp; SQLite PRAGMA integrity_check before swapping
+              </span>
+              <input
+                type="file"
+                accept=".zip,.sqlite,.db"
+                disabled={vaultBusy}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleRestoreVaultOrSqliteFile(file);
+                }}
+              />
+            </label>
+          </div>
+
+          <div className="panel-card" style={{ gridColumn: '1 / -1', gap: 'var(--space-sm)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="panel-title">
+                Automatic Pre-Upgrade &amp; Pre-Restore Snapshots ({vaultInfo?.backups.length ?? 0})
+              </span>
+              <button type="button" className="tool-btn" onClick={() => void refreshVaultInfo()}>
+                Refresh List
+              </button>
+            </div>
+            {!vaultInfo || vaultInfo.backups.length === 0 ? (
+              <div className="quiet-well" style={{ textAlign: 'center', fontSize: 'var(--text-xs)' }}>
+                Automatic snapshots appear here whenever you upgrade to a newer app version or restore a backup.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {vaultInfo.backups.map((b) => (
+                  <div
+                    key={b.filename}
+                    className="quiet-well"
+                    style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-xs)', gap: '10px' }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, wordBreak: 'break-all' }}>{b.filename}</div>
+                      <div style={{ color: 'var(--color-muted)' }}>
+                        {new Date(b.createdAtIso).toLocaleString()} · {(b.sizeBytes / 1024).toFixed(1)} KB
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="tool-btn warn"
+                      disabled={vaultBusy}
+                      onClick={() => handleRollbackBackup(b.filename)}
+                    >
+                      Roll Back
+                    </button>
                   </div>
                 ))}
               </div>

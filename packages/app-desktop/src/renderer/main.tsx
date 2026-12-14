@@ -54,6 +54,7 @@ const ImportExportHubView = lazy(() => import('./views/ImportExportHubView').the
 const TeamsHubView = lazy(() => import('./views/TeamsHubView').then((m) => ({ default: m.TeamsHubView })));
 const QuizWrappedView = lazy(() => import('./views/QuizWrappedView').then((m) => ({ default: m.QuizWrappedView })));
 const CommitteeReportsView = lazy(() => import('./views/CommitteeReportsView').then((m) => ({ default: m.CommitteeReportsView })));
+const UserManualView = lazy(() => import('./views/UserManualView').then((m) => ({ default: m.UserManualView })));
 import {
   advanceRoundWinnersToNextRound,
   assignMatchSeat,
@@ -64,6 +65,7 @@ import {
   shuffleMatchSeats,
 } from '../domain/MatchStructureEngine';
 import { RiskConfirmDialog, type RiskConfirmSpec } from './components/RiskConfirmDialog';
+import { StageErrorBoundary } from './components/StageErrorBoundary';
 import './app.css';
 
 const sound = new SoundManager();
@@ -86,7 +88,8 @@ type AppTab =
   | 'PRINT_CENTER'
   | 'ANALYTICS'
   | 'WRAPPED'
-  | 'REPORTS';
+  | 'REPORTS'
+  | 'USER_MANUAL';
 
 const VALID_TABS: readonly AppTab[] = [
   'QUIZZES',
@@ -106,6 +109,7 @@ const VALID_TABS: readonly AppTab[] = [
   'ANALYTICS',
   'WRAPPED',
   'REPORTS',
+  'USER_MANUAL',
 ];
 
 export const PrashnaManjushaApp: React.FC = () => {
@@ -422,9 +426,17 @@ export const PrashnaManjushaApp: React.FC = () => {
   const [auditLog, setAuditLog] = useState<QuizAuditEvent[]>([]);
   const [operatorName, setOperatorName] = useState<string>('Primary Conductor');
 
-  // Backend Sync State (Loop-safe)
+  // Backend Sync & Crash-Recovery State (Loop-safe)
   const [backendConnected, setBackendConnected] = useState(false);
   const [hasHydratedBackend, setHasHydratedBackend] = useState(false);
+  const [systemInfo, setSystemInfo] = useState<{
+    appVersion: string;
+    schemaVersion: number;
+    storageMode: string;
+    isPortableMode: boolean;
+    downgradeWarning: string | null;
+  } | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
   const lastSyncedJsonRef = useRef('');
   const isApplyingRemoteRef = useRef(false);
   const lastCatalogJsonRef = useRef('');
@@ -770,6 +782,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       setCurrentQuestionIdx(next.currentQuestionIdx);
       setActiveTeamIdx(next.activeTeamIdx);
       setPassedToTeamIdx(next.passedToTeamIdx);
+      if (typeof remote.passCount === 'number') passCountRef.current = remote.passCount;
       setScreenMode(next.screenMode);
       if (next.selectedOptionIds !== undefined) setSelectedOptionIds(next.selectedOptionIds);
       if (next.isSelectionLocked !== undefined) setIsSelectionLocked(next.isSelectionLocked);
@@ -837,17 +850,48 @@ export const PrashnaManjushaApp: React.FC = () => {
       setQuestions(next.questions);
     };
 
-    Promise.all([backendClient.fetchBootstrap(), backendClient.fetchCatalog()]).then(([boot, catRes]) => {
+    const prepareRecoveredSnapshot = (snap: PersistedLiveSnapshot): PersistedLiveSnapshot => {
+      if (snap.timerStatus === 'RUNNING') {
+        const safeRemMs = Math.max(0, typeof snap.timerRemainingMs === 'number' ? snap.timerRemainingMs : 30000);
+        const remSec = Math.ceil(safeRemMs / 1000);
+        setRecoveryNotice(`Live session recovered — Timer safely paused at ${remSec}s (Press Space to resume)`);
+        return {
+          ...snap,
+          timerStatus: safeRemMs <= 0 ? 'EXPIRED' : 'PAUSED',
+          timerRemainingMs: safeRemMs,
+          timerEndsAtEpochMs: null,
+        };
+      }
+      return snap;
+    };
+
+    Promise.all([
+      backendClient.fetchBootstrap(),
+      backendClient.fetchCatalog(),
+      fetch('/api/v1/system/info').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([boot, catRes, sysRes]) => {
       if (!active) return;
       setBackendConnected(boot.connected || catRes.connected);
+      if (sysRes?.ok) {
+        setSystemInfo({
+          appVersion: String(sysRes.appVersion || '1.0.0'),
+          schemaVersion: Number(sysRes.schemaVersion || 1),
+          storageMode: String(sysRes.storageMode || 'DEV'),
+          isPortableMode: Boolean(sysRes.isPortableMode),
+          downgradeWarning: sysRes.downgradeWarning || null,
+        });
+      }
       if (boot.state && !(boot.state as { reset?: boolean }).reset) {
-        bootSnapshotRef.current = boot.state;
+        const recovered = isReadOnlyReceiverTabRef.current
+          ? boot.state
+          : prepareRecoveredSnapshot(boot.state);
+        bootSnapshotRef.current = recovered;
         if (
           !isReadOnlyReceiverTabRef.current &&
-          boot.state.quizId &&
-          boot.state.quizId === activeQuizIdRef.current
+          recovered.quizId &&
+          recovered.quizId === activeQuizIdRef.current
         ) {
-          applyRemoteState(boot.state);
+          applyRemoteState(recovered);
         }
       }
       setHasHydratedBackend(true);
@@ -910,6 +954,10 @@ export const PrashnaManjushaApp: React.FC = () => {
         if (isThisTabAudioOwnerRef.current) {
           executeLocalAudioCue(audioCmd.cueId);
         }
+      },
+      () => {
+        // Full SQLite / Vault DB restore or rollback completed on server -> reload cleanly!
+        window.location.reload();
       }
     );
 
@@ -936,6 +984,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       currentQuestionIdx,
       activeTeamIdx,
       passedToTeamIdx,
+      passCount: passCountRef.current,
       screenMode,
       selectedOptionIds,
       isSelectionLocked,
@@ -983,6 +1032,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       currentQuestionIdx,
       activeTeamIdx,
       passedToTeamIdx,
+      passCount: passCountRef.current,
       screenMode,
       selectedOptionIds,
       isSelectionLocked,
@@ -1007,6 +1057,13 @@ export const PrashnaManjushaApp: React.FC = () => {
     });
     const isTimerTickOnly = structuralKey === lastStructuralSnapRef.current;
     lastStructuralSnapRef.current = structuralKey;
+    if (!isTimerTickOnly) {
+      try {
+        window.localStorage?.setItem('pm_crash_recovery_v1', JSON.stringify(snap));
+      } catch {
+        // ignore quota errors
+      }
+    }
     backendClient.saveSnapshot(snap, isTimerTickOnly);
   }, [
     hasHydratedBackend,
@@ -1045,6 +1102,53 @@ export const PrashnaManjushaApp: React.FC = () => {
     teamScores,
     attemptLog,
   ]);
+
+  // Zero-Loss Crash Recovery:
+  // 1) Lightweight 1s SQLite WAL checkpoint ONLY while timerStatus === 'RUNNING' (zero UI FPS impact)
+  // 2) Instant navigator.sendBeacon flush on pagehide / beforeunload / visibilitychange with exact live ms
+  useEffect(() => {
+    if (isReadOnlyReceiverTab || !hasHydratedBackend || !hasHydratedQuizzes) return;
+
+    const buildExactInstantSnapshot = (): PersistedLiveSnapshot | null => {
+      const cur = latestSnapshotRef.current;
+      if (!cur) return null;
+      if (cur.timerStatus === 'RUNNING' && typeof cur.timerEndsAtEpochMs === 'number') {
+        const liveRemainingMs = Math.max(0, cur.timerEndsAtEpochMs - Date.now());
+        return { ...cur, timerRemainingMs: liveRemainingMs };
+      }
+      return cur;
+    };
+
+    const handleUrgentFlush = () => {
+      const exact = buildExactInstantSnapshot();
+      if (exact) backendClient.flushSnapshotBeacon(exact);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') handleUrgentFlush();
+    };
+
+    window.addEventListener('pagehide', handleUrgentFlush);
+    window.addEventListener('beforeunload', handleUrgentFlush);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    let checkpointTimer: ReturnType<typeof setInterval> | null = null;
+    if (timerStatus === 'RUNNING') {
+      checkpointTimer = setInterval(() => {
+        const exact = buildExactInstantSnapshot();
+        if (exact) {
+          void backendClient.saveSnapshot(exact, false);
+        }
+      }, 1000);
+    }
+
+    return () => {
+      window.removeEventListener('pagehide', handleUrgentFlush);
+      window.removeEventListener('beforeunload', handleUrgentFlush);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (checkpointTimer) clearInterval(checkpointTimer);
+    };
+  }, [isReadOnlyReceiverTab, hasHydratedBackend, hasHydratedQuizzes, timerStatus]);
 
   // Persist Authoring Catalog to SQLite WAL on genuine local changes
   useEffect(() => {
@@ -1726,21 +1830,35 @@ export const PrashnaManjushaApp: React.FC = () => {
   };
 
   const handleSelectOption = (optId: string) => {
-    if (!isLiveMutable || revealedPhase === 'REVEALED' || timerStatus === 'EXPIRED') return;
+    if (
+      !isLiveMutable ||
+      revealedPhase === 'REVEALED' ||
+      revealedPhase === 'LOCKED' ||
+      timerStatus === 'EXPIRED' ||
+      timerStatus === 'IDLE'
+    ) {
+      return;
+    }
     const isMulti = activeQuestion.typeId === 'MULTI_SELECT' || activeQuestion.typeId === 'MCQ_MULTI';
     if (isMulti) {
       setSelectedOptionIds((prev) => (prev.includes(optId) ? prev.filter((id) => id !== optId) : [...prev, optId]));
     } else {
       setSelectedOptionIds([optId]);
     }
-    // Avoid double-triggering long KBC Lock MP3 on highlight; play Lock cue on actual Lock click
-    if (!activeStageTemplate.customCueUrls?.option_lock) {
-      emitStageAudio('option_lock');
-    }
+    // Highlighting an option is silent; option_lock audio fires ONLY when the conductor clicks Lock (L).
   };
 
   const handleLockSelection = () => {
-    if (!isLiveMutable || revealedPhase === 'REVEALED' || timerStatus === 'EXPIRED') return;
+    if (
+      !isLiveMutable ||
+      revealedPhase === 'REVEALED' ||
+      revealedPhase === 'LOCKED' ||
+      timerStatus === 'EXPIRED' ||
+      timerStatus === 'IDLE'
+    ) {
+      return;
+    }
+    if (isAutoEval && selectedOptionIds.length === 0) return;
     // Synchronously kill timer ref BEFORE React batching so time_up can NEVER fire after Lock!
     timerRunningRef.current = false;
     timerDeadlineRef.current = null;
@@ -1813,6 +1931,8 @@ export const PrashnaManjushaApp: React.FC = () => {
     ruleLabel: string;
   }) => {
     if (!isLiveMutable || revealedPhase === 'REVEALED') return;
+    // Never score or blast correct/wrong buzzer before the timer has been started!
+    if (timerStatus === 'IDLE' && params.outcome !== 'NO_ANSWER') return;
     timerRunningRef.current = false;
     timerDeadlineRef.current = null;
     const effectiveRemainingMs =
@@ -1871,7 +1991,12 @@ export const PrashnaManjushaApp: React.FC = () => {
 
     sound.stopTimerLoop();
     sound.stopSuspenseBed();
-    emitStageAudio(params.outcome === 'CORRECT' || params.outcome === 'PARTIAL' ? 'correct_answer' : 'wrong_answer');
+    // Play correct/wrong audio ONLY for actual scored outcomes (neutral silent reveal for NO_ANSWER)
+    if (params.outcome === 'CORRECT' || params.outcome === 'PARTIAL') {
+      emitStageAudio('correct_answer');
+    } else if (params.outcome === 'WRONG') {
+      emitStageAudio('wrong_answer');
+    }
 
     // Optional Round-End sound when the final question of the current round is revealed
     const isLastQInCurrentRound = posInRound >= Math.max(0, roundQuestionIndices.length - 1);
@@ -2025,11 +2150,20 @@ export const PrashnaManjushaApp: React.FC = () => {
   const handlePassOrBounce = () => {
     if (!isLiveMutable || revealedPhase === 'REVEALED') return;
     const stageLen = Math.max(1, liveStageTeams.length);
-    const maxPasses = activeRound?.scoringRule?.maxPasses ?? Math.max(1, stageLen - 1);
+    const maxPasses =
+      activeRound?.mode === 'DIRECT_ONLY'
+        ? 0
+        : activeRound?.scoringRule?.maxPasses ?? Math.max(1, stageLen - 1);
     const nextIdx = (passedToTeamIdx !== null ? passedToTeamIdx + 1 : safeTeamIdx + 1) % stageLen;
-    // P1-2: Enforce maxPasses and never wrap back to the original answering team!
-    if (passCountRef.current >= maxPasses || nextIdx === safeTeamIdx) return;
+    // P1-2: Enforce maxPasses (including 0 for DIRECT_ONLY) and never wrap back to the original answering team!
+    if (maxPasses <= 0 || passCountRef.current >= maxPasses || nextIdx === safeTeamIdx) return;
     passCountRef.current += 1;
+    // Synchronously kill any running timer ref & clock loop before resetting to IDLE for the passed team!
+    timerRunningRef.current = false;
+    timerDeadlineRef.current = null;
+    sound.stopTimerLoop();
+    sound.stopSuspenseBed();
+    emitStageAudio('__STOP_TIMER__');
     setPassedToTeamIdx(nextIdx);
     setSelectedOptionIds([]);
     setIsSelectionLocked(false);
@@ -2063,6 +2197,12 @@ export const PrashnaManjushaApp: React.FC = () => {
 
   const handleUndo = () => {
     if (!isLiveMutable) return;
+    // If an option was locked but NOT yet revealed/scored, Undo cleanly unlocks it!
+    if (revealedPhase === 'LOCKED') {
+      setIsSelectionLocked(false);
+      setRevealedPhase('SHOWN');
+      return;
+    }
     const fallbackAtt = [...attemptLog].reverse().find((a) => a.questionId === activeQuestion?.id);
     const txTeamId = lastScoreTransaction?.teamId || fallbackAtt?.teamId;
     const txDelta = lastScoreTransaction?.deltaHalfPoints ?? fallbackAtt?.deltaHalfPoints ?? 0;
@@ -2410,6 +2550,10 @@ export const PrashnaManjushaApp: React.FC = () => {
       (activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER') &&
       buzzerState.status === 'OPEN';
     if (isBuzzerWaiting) return;
+    // Guard against accidental option/lock/score hotkeys before the timer has started!
+    if (timerStatus === 'IDLE' && ['1', '2', '3', '4', 'l', 'L', 'r', 'R', 'w', 'W'].includes(e.key)) {
+      return;
+    }
     if (['1', '2', '3', '4'].includes(e.key)) {
       if (activeQuestion?.typeId === 'RAPID_FIRE') {
         if (e.key === '1') handleRapidFireAttempt('CORRECT');
@@ -2660,9 +2804,11 @@ export const PrashnaManjushaApp: React.FC = () => {
           </div>
           {sidebarOpen && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span className="brand-badge">QPMS 2.0</span>
+              <span className="brand-badge">
+                {systemInfo ? `v${systemInfo.appVersion}` : 'QPMS 2.0'}
+              </span>
               <span className={`status-pill ${backendConnected ? 'ok' : 'warn'}`}>
-                {backendConnected ? 'SQLite' : 'Local'}
+                {backendConnected ? (systemInfo?.isPortableMode ? 'USB · SQLite' : 'SQLite') : 'Local'}
               </span>
             </div>
           )}
@@ -2807,6 +2953,7 @@ export const PrashnaManjushaApp: React.FC = () => {
               { id: 'ANALYTICS' as const, short: 'AN', label: 'Analytics' },
               { id: 'WRAPPED' as const, short: 'WR', label: 'Quiz Wrapped' },
               { id: 'REPORTS' as const, short: 'RP', label: 'Committee Reports' },
+              { id: 'USER_MANUAL' as const, short: 'UM', label: 'User Manual' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -2902,6 +3049,47 @@ export const PrashnaManjushaApp: React.FC = () => {
 
         {/* Main Workspace */}
         <main className="workspace-content">
+          {systemInfo?.downgradeWarning && (
+            <div
+              role="alert"
+              style={{
+                marginBottom: 12,
+                padding: '10px 14px',
+                borderRadius: 8,
+                backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.5)',
+                color: 'var(--color-ink)',
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              ⚠️ {systemInfo.downgradeWarning}
+            </div>
+          )}
+          {recoveryNotice && (
+            <div
+              role="status"
+              style={{
+                marginBottom: 12,
+                padding: '10px 14px',
+                borderRadius: 8,
+                backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                border: '1px solid rgba(16, 185, 129, 0.45)',
+                color: 'var(--color-ink)',
+                fontSize: 13,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <span>🛡️ {recoveryNotice}</span>
+              <button type="button" className="tool-btn" onClick={() => setRecoveryNotice(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
           <Suspense fallback={<div className="lazy-view-fallback">Loading workspace…</div>}>
           {(activeTab === 'QUIZZES' || activeTab === 'ROUNDS' || activeTab === 'TOURNAMENT') && (
             <QuizBuilderView
@@ -3939,6 +4127,13 @@ export const PrashnaManjushaApp: React.FC = () => {
             useDevanagariNumerals={effectiveDevanagari}
           />
         )}
+
+        {activeTab === 'USER_MANUAL' && (
+          <UserManualView
+            appLanguage={language}
+            appVersion={systemInfo?.appVersion || '1.0.0'}
+          />
+        )}
           </Suspense>
       </main>
       </div>
@@ -3992,8 +4187,8 @@ class RootErrorBoundary extends React.Component<
 const rootEl = document.getElementById('root');
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
-    <RootErrorBoundary>
+    <StageErrorBoundary>
       <PrashnaManjushaApp />
-    </RootErrorBoundary>
+    </StageErrorBoundary>
   );
 }

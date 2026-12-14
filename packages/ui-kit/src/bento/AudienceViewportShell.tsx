@@ -545,6 +545,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           style={{
             flex: 1,
             minWidth: 0,
+            position: 'relative',
             display: 'grid',
             gridTemplateColumns: 'repeat(12, 1fr)',
             gap: '1.8vh 1.5vw',

@@ -5,98 +5,78 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import Fastify from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
+import { resolveStoragePaths } from './storagePaths.mjs';
+import {
+  buildVaultZipBuffer,
+  createAtomicSqliteBackup,
+  getMeta,
+  inspectVaultZipBuffer,
+  listAutoBackups,
+  runDatabaseMigrations,
+  setMeta,
+  validateSqliteFile,
+} from './MigrationEngine.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const repoRoot = path.resolve(__dirname, '../../../../');
-const dataDir = path.join(repoRoot, 'data');
-const assetsDir = path.join(repoRoot, 'public', 'assets');
-fs.mkdirSync(dataDir, { recursive: true });
-fs.mkdirSync(assetsDir, { recursive: true });
 
-const dbPath = process.env.PM_DB_PATH || path.join(dataDir, 'prashnamanjusha.sqlite');
-const port = Number(process.env.PM_BACKEND_PORT || 4200);
+const storage = resolveStoragePaths();
+const {
+  mode: storageMode,
+  isPortableMode,
+  isPackagedLayout,
+  dataDir,
+  dbPath,
+  backupsDir,
+  uploadsDir,
+  logsDir,
+  bundledAssetsDir,
+  distDir,
+  runtimeInfoPath,
+  versionInfo,
+} = storage;
+
+const preferredPort = Number(process.env.PM_BACKEND_PORT || 4200);
+let boundPort = preferredPort;
 const host = process.env.PM_BACKEND_HOST || '0.0.0.0';
+const serveBuiltUi =
+  process.env.PM_SERVE_UI === '1' ||
+  process.env.PM_PRODUCTION === '1' ||
+  isPackagedLayout;
 
-// Initialize SQLite WAL with synchronous=FULL durability
-const db = new DatabaseSync(dbPath);
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA synchronous = FULL;
-  CREATE TABLE IF NOT EXISTS live_session_state (
-    session_id TEXT PRIMARY KEY,
-    state_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS live_audit_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id TEXT NOT NULL,
-    action_type TEXT NOT NULL,
-    payload_json TEXT NOT NULL,
-    created_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS authoring_catalog (
-    catalog_id TEXT PRIMARY KEY,
-    catalog_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS print_templates (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    doc_type TEXT NOT NULL,
-    config_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS print_artifacts (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    event_title TEXT NOT NULL,
-    template_name TEXT NOT NULL,
-    doc_type TEXT NOT NULL,
-    page_count INTEGER NOT NULL,
-    html_markup TEXT NOT NULL,
-    created_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS quizzes (
-    id TEXT PRIMARY KEY,
-    quiz_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS team_registry (
-    id TEXT PRIMARY KEY,
-    team_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS stage_templates (
-    id TEXT PRIMARY KEY,
-    template_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS question_library (
-    id TEXT PRIMARY KEY,
-    current_version INTEGER NOT NULL DEFAULT 1,
-    source_origin TEXT NOT NULL DEFAULT 'MANUAL',
-    payload_json TEXT NOT NULL,
-    updated_at_iso TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS question_versions (
-    id TEXT PRIMARY KEY,
-    question_id TEXT NOT NULL,
-    version INTEGER NOT NULL,
-    change_summary TEXT NOT NULL,
-    payload_json TEXT NOT NULL,
-    created_at_iso TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_qver_qid ON question_versions(question_id, version);
-  CREATE TABLE IF NOT EXISTS quiz_audit_events (
-    event_id TEXT PRIMARY KEY,
-    quiz_id TEXT NOT NULL,
-    seq INTEGER NOT NULL,
-    event_json TEXT NOT NULL,
-    created_at_iso TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_qaudit_quiz ON quiz_audit_events(quiz_id, seq);
-`);
+function logServerEvent(level, message) {
+  const line = `[${new Date().toISOString()}] [${level}] ${message}\n`;
+  try {
+    const logPath = path.join(logsDir, 'server.log');
+    if (fs.existsSync(logPath) && fs.statSync(logPath).size > 5 * 1024 * 1024) {
+      fs.renameSync(logPath, path.join(logsDir, 'server.prev.log'));
+    }
+    fs.appendFileSync(logPath, line, 'utf8');
+  } catch {
+    // ignore log write failures
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  logServerEvent('ERROR', `uncaughtException: ${err?.stack || err}`);
+});
+process.on('unhandledRejection', (reason) => {
+  logServerEvent('ERROR', `unhandledRejection: ${reason?.stack || reason}`);
+});
+
+// Initialize SQLite WAL + Transactional Schema Migrations (with automatic pre-upgrade backup)
+let db = new DatabaseSync(dbPath);
+let migrationStatus = runDatabaseMigrations(db, {
+  backupsDir,
+  appVersion: versionInfo.appVersion,
+  targetSchemaVersion: versionInfo.schemaVersion,
+});
+if (migrationStatus.backupCreated) {
+  logServerEvent('INFO', `Created automatic pre-upgrade snapshot: ${migrationStatus.backupCreated}`);
+}
+if (migrationStatus.downgradeBlocked) {
+  logServerEvent('WARN', migrationStatus.warning || 'Database schema is newer than app binary.');
+}
 
 // Auto-harvest existing quiz questions into Global Question Library on first boot (zero data loss)
 (() => {
@@ -188,8 +168,17 @@ function writePersistedState(state, actionType = 'SNAPSHOT') {
   return nowIso;
 }
 
-const app = Fastify({ logger: false });
+const app = Fastify({ logger: false, bodyLimit: 100 * 1024 * 1024 });
 await app.register(fastifyWebsocket);
+
+// Allow navigator.sendBeacon (text/plain JSON) for instant zero-loss tab-close flushes
+app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_req, body, done) => {
+  try {
+    done(null, JSON.parse(String(body || '{}')));
+  } catch {
+    done(null, body);
+  }
+});
 
 const wsClients = new Set();
 
@@ -244,8 +233,12 @@ app.get('/api/v1/health', async () => {
   const journalMode = db.prepare('PRAGMA journal_mode').get();
   return {
     ok: true,
+    app: 'PrashnaManjusha',
     service: 'prashnamanjusha-backend',
-    port,
+    appVersion: versionInfo.appVersion,
+    schemaVersion: versionInfo.schemaVersion,
+    port: boundPort,
+    pid: process.pid,
     dbPath,
     journalMode: journalMode?.journal_mode ?? 'wal',
     clientsConnected: wsClients.size,
@@ -283,6 +276,17 @@ app.put('/api/v1/live/snapshot', async (req, reply) => {
     return { ok: true, ignoredStale: true, updatedAtIso: current.updatedAtIso };
   }
   const updatedAtIso = writePersistedState(body, body.actionType || 'STATE_UPDATE');
+  broadcastState({ ...body, updatedAtIso });
+  return { ok: true, updatedAtIso };
+});
+
+// Zero-loss pagehide/beforeunload beacon flush (exact timerRemainingMs at close instant)
+app.post('/api/v1/live/snapshot-beacon', async (req, reply) => {
+  const body = req.body;
+  if (!body || typeof body !== 'object') {
+    return reply.status(400).send({ ok: false, error: 'Invalid beacon payload' });
+  }
+  const updatedAtIso = writePersistedState(body, 'BEACON_FLUSH');
   broadcastState({ ...body, updatedAtIso });
   return { ok: true, updatedAtIso };
 });
@@ -507,14 +511,24 @@ const ALLOWED_MIME_PREFIXES = ['image/', 'audio/', 'video/'];
 const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 
 app.get('/api/v1/assets', async () => {
-  const files = fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir) : [];
+  const map = new Map();
+  const scanDir = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      if (map.has(entry.name)) continue;
+      map.set(entry.name, {
+        assetId: entry.name,
+        url: `/assets/${entry.name}`,
+        bytes: fs.statSync(path.join(dir, entry.name)).size,
+      });
+    }
+  };
+  scanDir(uploadsDir);
+  scanDir(bundledAssetsDir);
   return {
     ok: true,
-    assets: files.map((file) => ({
-      assetId: file,
-      url: `/assets/${file}`,
-      bytes: fs.statSync(path.join(assetsDir, file)).size,
-    })),
+    assets: Array.from(map.values()),
   };
 });
 
@@ -539,10 +553,20 @@ app.post('/api/v1/assets/upload', async (req, reply) => {
   const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
   const rawExt = path.extname(filename).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.bin';
   const assetId = `sha256_${hash}${rawExt}`;
-  const destPath = path.join(assetsDir, assetId);
+  // Persist teacher uploads to isolated uploadsDir (never overwritten on app upgrades!)
+  const destPath = path.join(uploadsDir, assetId);
   const deduplicated = fs.existsSync(destPath);
   if (!deduplicated) {
     fs.writeFileSync(destPath, buf);
+  }
+  // In DEV mode, Vite serves /assets/* from public/assets; mirror upload there so previews work seamlessly
+  if (storageMode === 'DEV' && bundledAssetsDir && bundledAssetsDir !== uploadsDir) {
+    try {
+      const devMirror = path.join(bundledAssetsDir, assetId);
+      if (!fs.existsSync(devMirror)) fs.writeFileSync(devMirror, buf);
+    } catch {
+      // non-fatal
+    }
   }
   return { ok: true, assetId, url: `/assets/${assetId}`, bytes: buf.byteLength, deduplicated };
 });
@@ -763,8 +787,37 @@ app.delete('/api/v1/questions/:id', async (req) => {
   return { ok: true };
 });
 
-// LAN Team Buzzer First-Come-First-Served Atomic Lock
-let liveBuzzerState = { status: 'OPEN', claimedTeamId: null, claimedTeamName: null, claimedAtMs: null, lockedOutTeamIds: [] };
+// LAN Team Buzzer First-Come-First-Served Atomic Lock (SQLite-persisted for crash recovery!)
+const DEFAULT_BUZZER_STATE = {
+  status: 'OPEN',
+  claimedTeamId: null,
+  claimedTeamName: null,
+  claimedAtMs: null,
+  lockedOutTeamIds: [],
+};
+
+function loadPersistedBuzzerState() {
+  try {
+    const raw = getMeta(db, 'live_buzzer_state', null);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.status === 'string') return { ...DEFAULT_BUZZER_STATE, ...parsed };
+    }
+  } catch {
+    // fallback to default
+  }
+  return { ...DEFAULT_BUZZER_STATE };
+}
+
+function savePersistedBuzzerState(state) {
+  try {
+    setMeta(db, 'live_buzzer_state', JSON.stringify(state));
+  } catch {
+    // non-fatal
+  }
+}
+
+let liveBuzzerState = loadPersistedBuzzerState();
 
 app.get('/api/v1/live/buzzer/state', async () => {
   return { ok: true, buzzer: liveBuzzerState };
@@ -786,6 +839,7 @@ app.post('/api/v1/live/buzzer/press', async (req, reply) => {
     claimedTeamName: String(teamName || teamId),
     claimedAtMs: Date.now(),
   };
+  savePersistedBuzzerState(liveBuzzerState);
   const frame = JSON.stringify({ frameType: 'BUZZER_UPDATE', buzzer: liveBuzzerState });
   for (const sock of wsClients) {
     if (sock.readyState === 1) sock.send(frame);
@@ -802,6 +856,7 @@ app.post('/api/v1/live/buzzer/reset', async (req) => {
     claimedAtMs: claimedTeamId ? Date.now() : null,
     lockedOutTeamIds: Array.isArray(lockedOutTeamIds) ? lockedOutTeamIds : [],
   };
+  savePersistedBuzzerState(liveBuzzerState);
   const frame = JSON.stringify({ frameType: 'BUZZER_UPDATE', buzzer: liveBuzzerState });
   for (const sock of wsClients) {
     if (sock.readyState === 1) sock.send(frame);
@@ -825,6 +880,215 @@ app.post('/api/v1/quizzes/:id/audit-events', async (req, reply) => {
   return { ok: true };
 });
 
+// =========================================================================
+// System Info, Versioning, Full SQLite & Complete Vault (.pmvault.zip) APIs
+// =========================================================================
+
+function broadcastDbRestored(reason = 'RESTORE') {
+  const frame = JSON.stringify({ frameType: 'DB_RESTORED_RELOAD', reason, timestampIso: new Date().toISOString() });
+  for (const sock of wsClients) {
+    if (sock.readyState === 1) sock.send(frame);
+  }
+}
+
+function swapDatabaseFileAtomically(sourceSqlitePath, safetyTag) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const safetyBackupPath = path.join(backupsDir, `auto-pre-${safetyTag}-v${versionInfo.appVersion}-${stamp}.sqlite`);
+  try {
+    createAtomicSqliteBackup(db, safetyBackupPath);
+  } catch (err) {
+    logServerEvent('WARN', `Pre-restore safety backup failed: ${err?.message || err}`);
+  }
+
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+  } catch {
+    // ignore
+  }
+  db.close();
+
+  // Remove stale WAL/SHM sidecar files before swapping main SQLite file
+  for (const suffix of ['-wal', '-shm']) {
+    const sidecar = `${dbPath}${suffix}`;
+    if (fs.existsSync(sidecar)) {
+      try {
+        fs.rmSync(sidecar, { force: true });
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  fs.copyFileSync(sourceSqlitePath, dbPath);
+  db = new DatabaseSync(dbPath);
+  migrationStatus = runDatabaseMigrations(db, {
+    backupsDir,
+    appVersion: versionInfo.appVersion,
+    targetSchemaVersion: versionInfo.schemaVersion,
+  });
+  liveBuzzerState = loadPersistedBuzzerState();
+  return { safetyBackupFilename: path.basename(safetyBackupPath), migrationStatus };
+}
+
+app.get('/api/v1/system/info', async () => {
+  const dbSizeBytes = fs.existsSync(dbPath) ? fs.statSync(dbPath).size : 0;
+  const seeded = getMeta(db, 'seeded', '0') === '1';
+  const dbSchemaVersion = Number.parseInt(getMeta(db, 'schema_version', String(versionInfo.schemaVersion)) || '1', 10);
+  return {
+    ok: true,
+    appVersion: versionInfo.appVersion,
+    schemaVersion: versionInfo.schemaVersion,
+    dbSchemaVersion,
+    releaseChannel: versionInfo.releaseChannel,
+    storageMode,
+    isPortableMode,
+    dataDir,
+    dbPath,
+    dbSizeBytes,
+    seeded,
+    downgradeBlocked: Boolean(migrationStatus.downgradeBlocked),
+    downgradeWarning: migrationStatus.warning || null,
+    lastUpgradeBackup: migrationStatus.backupCreated || null,
+    backups: listAutoBackups(backupsDir),
+  };
+});
+
+app.post('/api/v1/system/mark-seeded', async () => {
+  setMeta(db, 'seeded', '1');
+  return { ok: true };
+});
+
+app.get('/api/v1/system/backup/sqlite', async (_req, reply) => {
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const tmpFile = path.join(backupsDir, `.tmp-export-${Date.now()}-${crypto.randomInt(1000, 9999)}.sqlite`);
+  try {
+    createAtomicSqliteBackup(db, tmpFile);
+    const bytes = fs.readFileSync(tmpFile);
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    const filename = `PrashnaManjusha-DB-v${versionInfo.appVersion}-${stamp}.sqlite`;
+    reply
+      .header('Content-Type', 'application/x-sqlite3')
+      .header('Content-Disposition', `attachment; filename="${filename}"`)
+      .header('X-PM-SHA256', sha256)
+      .send(bytes);
+  } finally {
+    try {
+      fs.rmSync(tmpFile, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+app.post('/api/v1/system/restore/sqlite', async (req, reply) => {
+  const { base64Data } = req.body || {};
+  if (!base64Data || typeof base64Data !== 'string') {
+    return reply.status(400).send({ ok: false, error: 'Missing base64Data for SQLite restore.' });
+  }
+  const cleanB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+  const buf = Buffer.from(cleanB64, 'base64');
+  const tmpFile = path.join(backupsDir, `.tmp-restore-${Date.now()}-${crypto.randomInt(1000, 9999)}.sqlite`);
+  try {
+    fs.writeFileSync(tmpFile, buf);
+    const check = validateSqliteFile(tmpFile);
+    if (!check.valid) {
+      return reply.status(400).send({ ok: false, error: check.error });
+    }
+    const swapped = swapDatabaseFileAtomically(tmpFile, 'sqlite-restore');
+    broadcastDbRestored('SQLITE_RESTORE');
+    return {
+      ok: true,
+      quizCount: check.quizCount,
+      questionCount: check.questionCount,
+      safetyBackupFilename: swapped.safetyBackupFilename,
+      downgradeWarning: swapped.migrationStatus.warning || null,
+    };
+  } finally {
+    try {
+      fs.rmSync(tmpFile, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+app.get('/api/v1/system/backup/vault', async (_req, reply) => {
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const { buffer, manifest } = await buildVaultZipBuffer(db, uploadsDir, versionInfo, backupsDir);
+  const filename = `PrashnaManjusha-Vault-v${versionInfo.appVersion}-${stamp}.pmvault.zip`;
+  reply
+    .header('Content-Type', 'application/zip')
+    .header('Content-Disposition', `attachment; filename="${filename}"`)
+    .header('X-PM-SHA256', manifest.databaseSha256)
+    .send(buffer);
+});
+
+app.post('/api/v1/system/restore/vault', async (req, reply) => {
+  const { base64Data } = req.body || {};
+  if (!base64Data || typeof base64Data !== 'string') {
+    return reply.status(400).send({ ok: false, error: 'Missing base64Data for Vault restore.' });
+  }
+  const cleanB64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+  const buf = Buffer.from(cleanB64, 'base64');
+  const inspected = await inspectVaultZipBuffer(buf, backupsDir);
+  if (!inspected.valid) {
+    return reply.status(400).send({ ok: false, error: inspected.error });
+  }
+  try {
+    const swapped = swapDatabaseFileAtomically(inspected.tempDbPath, 'vault-restore');
+    let restoredUploads = 0;
+    for (const u of inspected.uploads) {
+      const target = path.resolve(uploadsDir, u.relPath);
+      if (!target.startsWith(path.resolve(uploadsDir))) continue;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, u.bytes);
+      restoredUploads += 1;
+    }
+    broadcastDbRestored('VAULT_RESTORE');
+    return {
+      ok: true,
+      quizCount: inspected.dbValidation.quizCount,
+      questionCount: inspected.dbValidation.questionCount,
+      restoredUploads,
+      safetyBackupFilename: swapped.safetyBackupFilename,
+      downgradeWarning: swapped.migrationStatus.warning || null,
+    };
+  } finally {
+    try {
+      fs.rmSync(inspected.tempDbPath, { force: true });
+    } catch {
+      // ignore
+    }
+  }
+});
+
+app.post('/api/v1/system/backups/rollback', async (req, reply) => {
+  const { filename } = req.body || {};
+  const safeName = path.basename(String(filename || ''));
+  if (!safeName || !safeName.endsWith('.sqlite')) {
+    return reply.status(400).send({ ok: false, error: 'Invalid backup filename.' });
+  }
+  const fullPath = path.join(backupsDir, safeName);
+  const check = validateSqliteFile(fullPath);
+  if (!check.valid) {
+    return reply.status(400).send({ ok: false, error: check.error });
+  }
+  const swapped = swapDatabaseFileAtomically(fullPath, 'rollback');
+  broadcastDbRestored('ROLLBACK');
+  return {
+    ok: true,
+    restoredFrom: safeName,
+    safetyBackupFilename: swapped.safetyBackupFilename,
+  };
+});
+
+app.post('/api/v1/system/shutdown', async (_req, reply) => {
+  reply.send({ ok: true, message: 'Shutting down PrashnaManjusha server cleanly...' });
+  setTimeout(() => {
+    void shutdown(0);
+  }, 150);
+});
+
 app.get('/ws/v1/live', { websocket: true }, (socket) => {
   wsClients.add(socket);
   const current = readPersistedState();
@@ -836,17 +1100,142 @@ app.get('/ws/v1/live', { websocket: true }, (socket) => {
   });
 });
 
-await app.listen({ port, host });
-console.log(`[PrashnaManjusha Backend] Listening on http://127.0.0.1:${port} (SQLite WAL: ${dbPath})`);
-
-const shutdown = async () => {
-  for (const sock of wsClients) {
-    sock.close();
-  }
-  await app.close();
-  db.close();
-  process.exit(0);
+// =========================================================================
+// Static Media Assets (Uploads -> Bundled -> Built JS/CSS) & Production SPA
+// =========================================================================
+const MIME_BY_EXT = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
 };
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+function sendSafeStaticFile(reply, baseDir, relPath) {
+  const cleanRel = decodeURIComponent(String(relPath || '')).replace(/^\/+/, '');
+  if (!cleanRel || cleanRel.includes('..')) return false;
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, cleanRel);
+  if (!resolvedTarget.startsWith(resolvedBase)) return false;
+  if (!fs.existsSync(resolvedTarget) || !fs.statSync(resolvedTarget).isFile()) return false;
+  const ext = path.extname(resolvedTarget).toLowerCase();
+  reply.header('Content-Type', MIME_BY_EXT[ext] || 'application/octet-stream');
+  reply.send(fs.readFileSync(resolvedTarget));
+  return true;
+}
+
+app.get('/assets/*', async (req, reply) => {
+  const wildcard = req.params?.['*'] || '';
+  if (sendSafeStaticFile(reply, uploadsDir, wildcard)) return reply;
+  if (sendSafeStaticFile(reply, bundledAssetsDir, wildcard)) return reply;
+  if (serveBuiltUi && sendSafeStaticFile(reply, path.join(distDir, 'assets'), wildcard)) return reply;
+  return reply.status(404).send({ ok: false, error: 'Asset not found' });
+});
+
+if (serveBuiltUi && fs.existsSync(path.join(distDir, 'index.html'))) {
+  app.get('/', async (_req, reply) => {
+    reply.header('Content-Type', 'text/html; charset=utf-8').send(fs.readFileSync(path.join(distDir, 'index.html')));
+    return reply;
+  });
+  app.setNotFoundHandler(async (req, reply) => {
+    if (req.url.startsWith('/api/') || req.url.startsWith('/ws/')) {
+      return reply.status(404).send({ ok: false, error: 'Endpoint not found' });
+    }
+    const clean = req.url.split('?')[0].replace(/^\/+/, '');
+    if (clean && sendSafeStaticFile(reply, distDir, clean)) return reply;
+    reply.header('Content-Type', 'text/html; charset=utf-8').send(fs.readFileSync(path.join(distDir, 'index.html')));
+    return reply;
+  });
+}
+
+async function startListeningWithFallback() {
+  const maxAttempts = serveBuiltUi ? 21 : 1;
+  for (let offset = 0; offset < maxAttempts; offset++) {
+    const candidatePort = preferredPort + offset;
+    try {
+      await app.listen({ port: candidatePort, host });
+      boundPort = candidatePort;
+      try {
+        fs.writeFileSync(
+          runtimeInfoPath,
+          JSON.stringify(
+            {
+              appVersion: versionInfo.appVersion,
+              schemaVersion: versionInfo.schemaVersion,
+              port: boundPort,
+              pid: process.pid,
+              url: `http://127.0.0.1:${boundPort}`,
+              startedAtIso: new Date().toISOString(),
+            },
+            null,
+            2
+          ),
+          'utf8'
+        );
+      } catch {
+        // non-fatal
+      }
+      logServerEvent(
+        'INFO',
+        `Listening on http://127.0.0.1:${boundPort} (Mode=${storageMode}, v${versionInfo.appVersion}, Schema v${versionInfo.schemaVersion}, SQLite=${dbPath})`
+      );
+      console.log(
+        `[PrashnaManjusha Backend v${versionInfo.appVersion}] Listening on http://127.0.0.1:${boundPort} (Mode: ${storageMode}, SQLite WAL: ${dbPath})`
+      );
+      return;
+    } catch (err) {
+      if (err?.code === 'EADDRINUSE' && offset + 1 < maxAttempts) {
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+await startListeningWithFallback();
+
+const shutdown = async (exitCode = 0) => {
+  for (const sock of wsClients) {
+    try {
+      sock.close();
+    } catch {
+      // ignore
+    }
+  }
+  try {
+    await app.close();
+  } catch {
+    // ignore
+  }
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    db.close();
+  } catch {
+    // ignore
+  }
+  try {
+    if (fs.existsSync(runtimeInfoPath)) fs.rmSync(runtimeInfoPath, { force: true });
+  } catch {
+    // ignore
+  }
+  process.exit(exitCode);
+};
+
+process.on('SIGINT', () => void shutdown(0));
+process.on('SIGTERM', () => void shutdown(0));

@@ -7,6 +7,7 @@ dist/
 build/
 out/
 release/
+.build-cache/
 *.tsbuildinfo
 
 # Coverage & Test artifacts

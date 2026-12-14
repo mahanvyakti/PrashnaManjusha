@@ -17,6 +17,7 @@ export interface PersistedLiveSnapshot {
   currentQuestionIdx: number;
   activeTeamIdx: number;
   passedToTeamIdx: number | null;
+  passCount?: number;
   screenMode: string;
   selectedOptionIds?: string[];
   isSelectionLocked?: boolean;
@@ -186,6 +187,36 @@ export class BackendClient {
     }
   }
 
+  public flushSnapshotBeacon(snapshot: PersistedLiveSnapshot): boolean {
+    this.localSeq += 1;
+    const nowMs = Date.now();
+    const payload: PersistedLiveSnapshot = {
+      ...snapshot,
+      seq: this.localSeq,
+      clientId: this.clientId,
+      timerSyncedAtMs: nowMs,
+    };
+    try {
+      window.localStorage?.setItem('pm_crash_recovery_v1', JSON.stringify(payload));
+    } catch {
+      // ignore quota errors
+    }
+    try {
+      this.ensureBroadcastChannel()?.postMessage({ frameType: 'STATE_SYNC', state: payload });
+    } catch {
+      // ignore
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      try {
+        const blob = new Blob([JSON.stringify(payload)], { type: 'text/plain;charset=UTF-8' });
+        return navigator.sendBeacon('/api/v1/live/snapshot-beacon', blob);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
   public requestSyncFromPeers(): void {
     try {
       this.ensureBroadcastChannel()?.postMessage({ frameType: 'REQUEST_FULL_SYNC', clientId: this.clientId });
@@ -234,7 +265,8 @@ export class BackendClient {
     onBuzzerUpdate?: (buzzer: BuzzerState) => void,
     onSyncRequested?: () => void,
     onProjectorHeartbeat?: (meta?: { quizId?: string; lastSeq?: number }) => void,
-    onAudioCommand?: (command: StageAudioCommand) => void
+    onAudioCommand?: (command: StageAudioCommand) => void,
+    onDbRestored?: (reason: string) => void
   ): () => void {
     if (typeof window === 'undefined') {
       return () => {};
@@ -246,6 +278,10 @@ export class BackendClient {
 
     const handleFrame = (msg: any) => {
       if (!msg || typeof msg !== 'object') return;
+      if (msg.frameType === 'DB_RESTORED_RELOAD') {
+        onDbRestored?.(String(msg.reason || 'RESTORE'));
+        return;
+      }
       if (msg.frameType === 'REQUEST_FULL_SYNC' && msg.clientId !== this.clientId) {
         onSyncRequested?.();
       } else if (

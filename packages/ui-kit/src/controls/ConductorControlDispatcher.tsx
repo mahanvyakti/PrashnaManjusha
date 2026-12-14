@@ -9,6 +9,9 @@ export interface ConductorControlDispatcherProps {
   useDevanagariNumerals?: boolean;
   isAutoEvaluated?: boolean;
   isTimerExpired?: boolean;
+  isTimerIdle?: boolean;
+  canPass?: boolean;
+  onStartTimer?: () => void;
   autoEvalPreview?: AutoEvalResult | null;
   scoreTransaction?: PublicAudienceProjection['lastScoreEvent'] | null;
   openEndedAnswerText?: string;
@@ -34,6 +37,9 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
   useDevanagariNumerals = false,
   isAutoEvaluated = false,
   isTimerExpired = false,
+  isTimerIdle = false,
+  canPass = true,
+  onStartTimer,
   autoEvalPreview = null,
   scoreTransaction,
   openEndedAnswerText = '',
@@ -200,6 +206,33 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
         )}
       </div>
 
+      {/* Timer Not Started Guard Banner — prevents accidental option/wrong-buzzer clicks while reading question */}
+      {isTimerIdle && stage.phase === 'SHOWN' && (
+        <div
+          data-testid="conductor-timer-idle-banner"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-pill)',
+            border: '1px solid var(--color-rule-strong)',
+            backgroundColor: 'var(--color-surface-subtle)',
+            color: 'var(--color-ink-2)',
+            fontSize: 'var(--text-xs)',
+            fontWeight: 600,
+          }}
+        >
+          <span>⏱ Timer not started — Press <strong>Start (Space)</strong> to unlock answering &amp; scoring.</span>
+          {onStartTimer && (
+            <button type="button" className="tool-btn accent" onClick={onStartTimer} style={{ padding: '4px 10px', fontSize: 'var(--text-xs)' }}>
+              Start Timer
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Type-Specific Conductor Action Surface */}
       {stage.typeId === 'RAPID_FIRE' ? (
         <div
@@ -210,6 +243,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
             type="button"
             className="tool-btn success"
             data-testid="rf-btn-correct"
+            disabled={stage.phase === 'REVEALED' || isTimerIdle}
             onClick={() => onRapidFireAttempt?.('CORRECT')}
             style={{
               padding: 'var(--space-md)',
@@ -224,6 +258,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
             type="button"
             className="tool-btn danger"
             data-testid="rf-btn-wrong"
+            disabled={stage.phase === 'REVEALED' || isTimerIdle}
             onClick={() => onRapidFireAttempt?.('WRONG')}
             style={{
               padding: 'var(--space-md)',
@@ -238,7 +273,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
             type="button"
             className="tool-btn"
             data-testid="rf-btn-pass"
-            disabled={stage.phase === 'REVEALED'}
+            disabled={stage.phase === 'REVEALED' || !canPass}
             onClick={() => onRapidFireAttempt?.('PASS')}
             style={{
               padding: 'var(--space-md)',
@@ -280,7 +315,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   <button
                     key={opt.optionId}
                     type="button"
-                    disabled={stage.phase === 'REVEALED' || isTimerExpired}
+                    disabled={stage.phase === 'REVEALED' || stage.phase === 'LOCKED' || isTimerExpired || isTimerIdle}
                     className={`tool-btn ${isSelected ? 'accent' : ''}`}
                     data-testid={`conductor-opt-btn-${opt.optionId}`}
                     aria-pressed={isSelected}
@@ -290,7 +325,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                       textAlign: 'left',
                       justifyContent: 'space-between',
                       whiteSpace: 'normal',
-                      opacity: isTimerExpired && stage.phase !== 'REVEALED' ? 0.55 : 1,
+                      opacity: (isTimerExpired || isTimerIdle || stage.phase === 'LOCKED') && stage.phase !== 'REVEALED' ? 0.6 : 1,
                     }}
                   >
                     <span>
@@ -508,16 +543,22 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   type="button"
                   className="tool-btn accent"
                   data-testid="conductor-lock-btn"
-                  disabled={stage.phase === 'REVEALED' || isTimerExpired || (stage.selectedOptionIds?.length ?? 0) === 0}
+                  disabled={
+                    stage.phase === 'REVEALED' ||
+                    stage.phase === 'LOCKED' ||
+                    isTimerExpired ||
+                    isTimerIdle ||
+                    (stage.selectedOptionIds?.length ?? 0) === 0
+                  }
                   onClick={() => onLockSelection?.()}
                 >
-                  {strings.lockOptionButton} (L)
+                  {stage.phase === 'LOCKED' ? '✓ Option Locked' : `${strings.lockOptionButton} (L)`}
                 </button>
                 <button
                   type="button"
                   className="tool-btn success"
                   data-testid="conductor-auto-score-btn"
-                  disabled={stage.phase === 'REVEALED'}
+                  disabled={stage.phase === 'REVEALED' || isTimerIdle}
                   onClick={() => onRevealAndAutoScore?.()}
                 >
                   {(stage.selectedOptionIds?.length ?? 0) > 0
@@ -531,7 +572,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   type="button"
                   className="tool-btn success"
                   data-testid="conductor-score-correct-btn"
-                  disabled={stage.phase === 'REVEALED'}
+                  disabled={stage.phase === 'REVEALED' || isTimerIdle}
                   onClick={() => onRevealAndScore?.('CORRECT')}
                 >
                   Mark Correct (R)
@@ -540,7 +581,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   type="button"
                   className="tool-btn danger"
                   data-testid="conductor-score-wrong-btn"
-                  disabled={stage.phase === 'REVEALED'}
+                  disabled={stage.phase === 'REVEALED' || isTimerIdle}
                   onClick={() => onRevealAndScore?.('WRONG')}
                 >
                   Mark Wrong (W)
@@ -551,7 +592,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
               type="button"
               className="tool-btn"
               data-testid="conductor-pass-bounce-btn"
-              disabled={stage.phase === 'REVEALED'}
+              disabled={stage.phase === 'REVEALED' || !canPass}
               onClick={() => onPassOrBounce?.()}
             >
               {strings.passBounceButton} (P)
@@ -562,7 +603,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
               data-testid="conductor-undo-btn"
               onClick={() => onUndoLastAction?.()}
             >
-              {strings.undoLastActionButton} (Ctrl+Z)
+              {stage.phase === 'LOCKED' ? 'Unlock Option (Ctrl+Z)' : `${strings.undoLastActionButton} (Ctrl+Z)`}
             </button>
           </div>
         </>

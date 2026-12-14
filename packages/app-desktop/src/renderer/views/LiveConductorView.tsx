@@ -415,6 +415,10 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   };
 
   const requestUndoScore = () => {
+    if (conductorProjection.questionStage?.phase === 'LOCKED') {
+      onUndo();
+      return;
+    }
     setConfirmSpec({
       severity: 'danger',
       title: 'Undo Last Scored Outcome?',
@@ -1158,6 +1162,9 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
               useDevanagariNumerals={useDevanagariNumerals}
               isAutoEvaluated={isAutoEvaluated}
               isTimerExpired={timerStatus === 'EXPIRED'}
+              isTimerIdle={timerStatus === 'IDLE'}
+              canPass={activeRound?.mode !== 'DIRECT_ONLY' && (activeRound?.scoringRule?.maxPasses ?? 1) > 0}
+              onStartTimer={onToggleTimer}
               autoEvalPreview={autoEvalPreview}
               scoreTransaction={lastScoreTransaction}
               openEndedAnswerText={openEndedAnswerText}

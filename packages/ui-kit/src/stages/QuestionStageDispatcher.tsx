@@ -898,7 +898,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
       {/* Type-Specific Interactive Stage */}
       {renderTypeSpecificStage(stage.typeId)}
 
-      {/* Optional Post-Reveal "Did You Know?" Knowledge Strip (Strictly gated on phase === 'REVEALED' && showDidYouKnow) */}
+      {/* Optional Post-Reveal "Did You Know?" Knowledge Strip (Docked lower-third overlay so it is NEVER clipped by tall Picture/Video/MCQ stages!) */}
       {stage.phase === 'REVEALED' && stage.showDidYouKnow && stage.revealedDidYouKnow && (() => {
         const factResolved = resolveLocalizedText(stage.revealedDidYouKnow, language, secondaryLanguage);
         if (!factResolved.primary) return null;
@@ -906,14 +906,19 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
           <div
             data-testid="audience-did-you-know-banner"
             style={{
-              gridColumn: 'span 12',
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 25,
               backgroundColor: theme.cardSurfaceHex,
-              border: `2px solid ${theme.accentBrandHex}`,
+              border: `2.5px solid ${theme.accentBrandHex}`,
               borderRadius: '1.4vh',
-              padding: '1.4vh 2vw',
+              padding: '1.5vh 2vw',
               display: 'flex',
               alignItems: 'center',
-              gap: '1.2vw',
+              gap: '1.4vw',
+              boxShadow: '0 -12px 32px rgba(0, 0, 0, 0.48), 0 6px 18px rgba(0, 0, 0, 0.35)',
             }}
           >
             <span
@@ -921,16 +926,25 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
                 backgroundColor: theme.accentBrandHex,
                 color: pickContrastInk(theme.accentBrandHex),
                 fontWeight: 900,
-                fontSize: '2vh',
-                padding: '0.4vh 1vw',
+                fontSize: '2.1vh',
+                padding: '0.55vh 1.2vw',
                 borderRadius: '999px',
                 flexShrink: 0,
+                letterSpacing: '0.03em',
               }}
             >
               {language === 'mr' ? 'अधिक माहिती' : language === 'hi' ? 'क्या आप जानते हैं?' : 'DID YOU KNOW?'}
             </span>
-            <div style={{ fontSize: factResolved.primary.length > 110 ? '2.2vh' : '2.7vh', fontWeight: 700, lineHeight: 1.35, color: theme.primaryTextHex }}>
-              {factResolved.primary}
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: factResolved.primary.length > 120 ? '2.2vh' : '2.7vh', fontWeight: 700, lineHeight: 1.35, color: theme.primaryTextHex }}>
+                {factResolved.primary}
+              </div>
+              {factResolved.secondary &&
+                factResolved.secondary.trim().toLowerCase() !== factResolved.primary.trim().toLowerCase() && (
+                  <div style={{ fontSize: '1.9vh', fontWeight: 600, lineHeight: 1.3, color: theme.secondaryTextHex, marginTop: '0.35vh' }}>
+                    {factResolved.secondary}
+                  </div>
+                )}
             </div>
           </div>
         );
