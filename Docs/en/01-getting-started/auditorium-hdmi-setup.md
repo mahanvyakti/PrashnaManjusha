@@ -15,6 +15,17 @@ Show the Audience Projector on the hall screen while you control the quiz privat
 ![Audience Projector Stage with KBC theme, school emblem, and timer.](../../../assets/images/audience-projector.png)
 *Audience Projector Stage with KBC theme, school emblem, and timer.*
 
+```mermaid
+flowchart LR
+  L["Conductor Laptop
+#LIVE_CONDUCTOR
+(Private Answer Key)"] ==>|"HDMI · Extend Mode"| P["Hall Projector / TV
+#FULL_PROJECTOR (F11)
+(KBC Stage + Audio)"]
+  L -.->|"Local Wi-Fi (Optional)"| B["Team Buzzer Phones
+/#BUZZER"]
+```
+
 ## Procedure
 
 1. Connect the auditorium projector or TV to your laptop with an HDMI cable.

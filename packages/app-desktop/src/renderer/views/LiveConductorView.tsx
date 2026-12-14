@@ -1110,17 +1110,42 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                 <span className={`timer-readout ${isCritical ? 'critical' : ''}`}>
                   {formatNumerals(Math.ceil(timerRemainingMs / 1000), useDevanagariNumerals)}s
                 </span>
-                <button
-                  type="button"
-                  className={`tool-btn ${timerStatus === 'RUNNING' ? 'accent' : ''}`}
-                  disabled={isLockedByStatus}
-                  onClick={onToggleTimer}
-                >
-                  {timerStatus === 'RUNNING' ? 'Pause' : 'Start'}
-                </button>
-                <button type="button" className="tool-btn" disabled={isLockedByStatus} onClick={requestResetTimer}>
-                  Reset
-                </button>
+                {(() => {
+                  const stagePhase = conductorProjection.questionStage?.phase;
+                  const isTimerBlockedByPhase =
+                    stagePhase === 'LOCKED' || stagePhase === 'REVEALED' || screenMode !== 'QUESTION_STAGE';
+                  const timerDisabled = isLockedByStatus || isTimerBlockedByPhase;
+                  const disabledTitle =
+                    stagePhase === 'LOCKED'
+                      ? 'Answer is locked — unlock (Ctrl+Z) to resume timer'
+                      : stagePhase === 'REVEALED'
+                      ? 'Answer already revealed — undo score to re-run question'
+                      : screenMode !== 'QUESTION_STAGE'
+                      ? 'Switch projector back to Question mode to run timer'
+                      : undefined;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className={`tool-btn ${timerStatus === 'RUNNING' ? 'accent' : ''}`}
+                        disabled={timerDisabled}
+                        title={disabledTitle}
+                        onClick={onToggleTimer}
+                      >
+                        {timerStatus === 'RUNNING' ? 'Pause' : 'Start'}
+                      </button>
+                      <button
+                        type="button"
+                        className="tool-btn"
+                        disabled={timerDisabled}
+                        title={disabledTitle}
+                        onClick={requestResetTimer}
+                      >
+                        Reset
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </div>
             {/* Crisp 3px Timer Progress Hairline */}

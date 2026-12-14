@@ -1785,7 +1785,10 @@ export const PrashnaManjushaApp: React.FC = () => {
   const isLiveMutable = activeQuizStatus === 'LIVE';
 
   const handleToggleTimer = () => {
-    if (!isLiveMutable) return;
+    // Strictly block starting/resuming timer once option is LOCKED, answer is REVEALED, or away from QUESTION_STAGE
+    if (!isLiveMutable || revealedPhase === 'LOCKED' || revealedPhase === 'REVEALED' || screenMode !== 'QUESTION_STAGE') {
+      return;
+    }
     if (timerStatus === 'RUNNING') {
       const frozen = timerEndsAtEpochMs !== null ? Math.max(0, timerEndsAtEpochMs - Date.now()) : timerRemainingMs;
       timerRunningRef.current = false;
@@ -3298,7 +3301,9 @@ export const PrashnaManjushaApp: React.FC = () => {
             onJumpToQuestion={(idx) => resetForQuestion(idx)}
             onToggleTimer={handleToggleTimer}
             onResetTimer={() => {
-              if (!isLiveMutable) return;
+              if (!isLiveMutable || revealedPhase === 'LOCKED' || revealedPhase === 'REVEALED' || screenMode !== 'QUESTION_STAGE') {
+                return;
+              }
               timerRunningRef.current = false;
               timerDeadlineRef.current = null;
               const totalMs = (activeQuestion?.timerDurationSeconds ?? activeRound?.timerDurationSeconds ?? 30) * 1000;
@@ -3348,6 +3353,15 @@ export const PrashnaManjushaApp: React.FC = () => {
                 if (activeQuizStatus !== 'COMPLETED' && !(onFinalRound && onFinalMatch && finalMatchDone)) {
                   return;
                 }
+              }
+              if (mode !== 'QUESTION_STAGE' && timerStatus === 'RUNNING') {
+                const frozen = timerEndsAtEpochMs !== null ? Math.max(0, timerEndsAtEpochMs - Date.now()) : timerRemainingMs;
+                timerRunningRef.current = false;
+                timerDeadlineRef.current = null;
+                setTimerRemainingMs(frozen);
+                setTimerEndsAtEpochMs(null);
+                setTimerStatus('PAUSED');
+                emitStageAudio('__PAUSE_TIMER__');
               }
               setScreenMode(mode);
               if (mode === 'ROUND_INTRO') emitStageAudio('round_intro');
@@ -4088,6 +4102,7 @@ export const PrashnaManjushaApp: React.FC = () => {
             isOpen={tutorialOpen}
             onClose={() => setTutorialOpen(false)}
             onNavigate={(tab) => handleTabChange(tab as AppTab)}
+            language={language}
           />
         )}
 
@@ -4132,6 +4147,7 @@ export const PrashnaManjushaApp: React.FC = () => {
           <UserManualView
             appLanguage={language}
             appVersion={systemInfo?.appVersion || '1.0.0'}
+            onNavigate={(tab) => handleTabChange(tab as AppTab)}
           />
         )}
           </Suspense>

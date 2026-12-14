@@ -15,6 +15,17 @@ nav_order: 2
 ![KBC थीम, शाळेचे बोधचिन्ह आणि टायमरसह प्रेक्षक प्रोजेक्टर स्क्रीन.](../../../assets/images/audience-projector.png)
 *KBC थीम, शाळेचे बोधचिन्ह आणि टायमरसह प्रेक्षक प्रोजेक्टर स्क्रीन.*
 
+```mermaid
+flowchart LR
+  L["Conductor Laptop
+#LIVE_CONDUCTOR
+(Private Answer Key)"] ==>|"HDMI · Extend Mode"| P["Hall Projector / TV
+#FULL_PROJECTOR (F11)
+(KBC Stage + Audio)"]
+  L -.->|"Local Wi-Fi (Optional)"| B["Team Buzzer Phones
+/#BUZZER"]
+```
+
 ## पायऱ्या
 
 1. HDMI केबलने सभागृहाचा प्रोजेक्टर किंवा टीव्ही लॅपटॉपला जोडा.

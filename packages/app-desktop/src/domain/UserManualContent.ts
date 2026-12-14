@@ -16,9 +16,13 @@ export interface ManualTable {
   rows: Array<{ en: string[]; mr: string[] }>;
 }
 
+export type ManualDiagramId = 'HDMI_SETUP' | 'LIVE_RHYTHM' | 'BRACKET_16' | 'VAULT_HANDOVER';
+export type ManualInteractiveWidget = 'HOTKEY_TRAINER' | 'STAGE_CHECKLIST';
+
 export interface ManualScreenshot {
   filename: string; // e.g. 'live-conductor.png' -> /assets/manual/... in app, assets/images/... in Jekyll docs
   caption: BilingualStr;
+  annotations?: Array<{ num: string; label: BilingualStr }>;
 }
 
 export interface ManualArticle {
@@ -26,6 +30,11 @@ export interface ManualArticle {
   slug: string;
   title: BilingualStr;
   summary: BilingualStr;
+  estimatedMin?: number;
+  appTab?: string;
+  appTabLabel?: BilingualStr;
+  diagramId?: ManualDiagramId;
+  interactiveWidget?: ManualInteractiveWidget;
   steps?: { en: string[]; mr: string[] };
   bullets?: { en: string[]; mr: string[] };
   callout?: ManualCallout;
@@ -109,6 +118,14 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Show the Audience Projector on the hall screen while you control the quiz privately on your laptop.',
           mr: 'लॅपटॉपवर स्पर्धा खाजगीरित्या नियंत्रित करा आणि सभागृहाच्या स्क्रीनवर प्रेक्षक दृश्य दाखवा.',
         },
+        estimatedMin: 2,
+        appTab: 'FULL_PROJECTOR',
+        appTabLabel: { en: 'Open Audience Projector', mr: 'प्रेक्षक प्रोजेक्टर उघडा' },
+        diagramId: 'HDMI_SETUP',
+        interactiveWidget: 'STAGE_CHECKLIST',
+        mermaid: `flowchart LR
+  L["Conductor Laptop\n#LIVE_CONDUCTOR\n(Private Answer Key)"] ==>|"HDMI · Extend Mode"| P["Hall Projector / TV\n#FULL_PROJECTOR (F11)\n(KBC Stage + Audio)"]
+  L -.->|"Local Wi-Fi (Optional)"| B["Team Buzzer Phones\n/#BUZZER"]`,
         steps: {
           en: [
             'Connect the auditorium projector or TV to your laptop with an HDMI cable.',
@@ -132,6 +149,12 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
             en: 'Audience Projector Stage with KBC theme, school emblem, and timer.',
             mr: 'KBC थीम, शाळेचे बोधचिन्ह आणि टायमरसह प्रेक्षक प्रोजेक्टर स्क्रीन.',
           },
+          annotations: [
+            { num: '1', label: { en: 'School Emblem & Round Header', mr: 'शाळेचे बोधचिन्ह व फेरी शीर्षक' } },
+            { num: '2', label: { en: 'Active Team & Circular Countdown', mr: 'चालू संघ व गोलाकार टायमर' } },
+            { num: '3', label: { en: 'President Tribute Portrait', mr: 'माजी अध्यक्ष आदरांजली फोटो' } },
+            { num: '4', label: { en: 'Depleting LED Bar & KBC Options', mr: 'LED प्रगती पट्टी व KBC पर्याय' } },
+          ],
         },
         callout: {
           kind: 'warning',
@@ -151,6 +174,10 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Switch between Marathi, Hindi, and English at any time. Run Pre-Flight Check 10 minutes before the event.',
           mr: 'केव्हाही मराठी, हिंदी किंवा इंग्रजी भाषा बदला. कार्यक्रमापूर्वी १० मिनिटे Pre-Flight Check तपासा.',
         },
+        estimatedMin: 1,
+        appTab: 'PRE_FLIGHT',
+        appTabLabel: { en: 'Open Pre-Flight Check', mr: 'Pre-Flight Check उघडा' },
+        interactiveWidget: 'STAGE_CHECKLIST',
         steps: {
           en: [
             'Click मराठी, हिं, or En in the top-right bar to change the display language immediately.',
@@ -188,6 +215,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Store all school questions in one searchable library. Assign questions to any quiz or round.',
           mr: 'शाळेचे सर्व प्रश्न एकाच प्रश्नसंचात ठेवा आणि कोणत्याही स्पर्धेला किंवा फेरीला जोडा.',
         },
+        estimatedMin: 2,
+        appTab: 'QUESTION_STUDIO',
+        appTabLabel: { en: 'Open Question Studio', mr: 'प्रश्न स्टुडिओ उघडा' },
         steps: {
           en: [
             'Open Question Studio from the left menu.',
@@ -210,6 +240,11 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
             en: 'Unified Question Studio with subject filters, quick edit, and version history.',
             mr: 'विषय फिल्टर, त्वरित संपादन आणि आवृत्ती इतिहासासह प्रश्न स्टुडिओ.',
           },
+          annotations: [
+            { num: '1', label: { en: 'Instant Search & Subject/Difficulty Filters', mr: 'त्वरित शोध व विषय/काठिण्य फिल्टर्स' } },
+            { num: '2', label: { en: 'Bulk Select & Assign to Any Round', mr: 'एकत्रित निवड व कोणत्याही फेरीत समावेश' } },
+            { num: '3', label: { en: 'Trilingual Quick Editor & Version History', mr: 'त्रिभाषिक संपादन व आवृत्ती इतिहास' } },
+          ],
         },
         keywords: ['question', 'studio', 'filter', 'search', 'edit', 'bulk', 'assign'],
       },
@@ -302,6 +337,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Every round and match belongs to a parent quiz. Set dates, venue, officials, scoring rules, and rules text.',
           mr: 'प्रत्येक फेरी आणि सामना स्पर्धेशी जोडलेला असतो. तारीख, ठिकाण, पंच आणि गुणदान नियम येथे ठरवा.',
         },
+        estimatedMin: 2,
+        appTab: 'QUIZZES',
+        appTabLabel: { en: 'Open Quizzes & Builder', mr: 'Quizzes & Builder उघडा' },
         steps: {
           en: [
             'Open Quizzes & Builder from the left menu.',
@@ -335,6 +373,10 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Split 16 teams into 4 matches of 4 teams. Advance the top teams automatically to Semi-Finals and Finals.',
           mr: '१६ संघांचे ४-४ चे चार सामने तयार करा आणि विजेत्यांना आपोआप उपांत्य व अंतिम फेरीत पाठवा.',
         },
+        estimatedMin: 2,
+        appTab: 'QUIZZES',
+        appTabLabel: { en: 'Open Bracket Builder', mr: 'ब्रॅकेट बिल्डर उघडा' },
+        diagramId: 'BRACKET_16',
         mermaid: `flowchart LR
   R1["Round 1 · 16 Teams\n4 Matches x 4 Teams"] -->|"Top 2 per Match"| R2["Round 2 · 8 Teams\n2 Semi-Finals x 4 Teams"]
   R2 -->|"Top 2 per Match"| R3["Round 3 · 4 Teams\nGrand Finale"]`,
@@ -362,6 +404,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Select the authentic KBC theme or create custom school themes with custom sound effects.',
           mr: 'अस्सल KBC थीम निवडा किंवा शाळेसाठी स्वतःची रंगसंगती व ध्वनी असलेले टेम्पलेट तयार करा.',
         },
+        estimatedMin: 2,
+        appTab: 'STAGE_THEMES',
+        appTabLabel: { en: 'Open Question Templates', mr: 'प्रश्न टेम्पलेट्स उघडा' },
         steps: {
           en: [
             'Open Question Templates from the left menu.',
@@ -399,6 +444,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Register teams once and reuse them across quizzes. Record student rosters and teacher mobile numbers.',
           mr: 'संघ एकदा नोंदवा आणि कोणत्याही स्पर्धेत वापरा. विद्यार्थी नावे व शिक्षक मोबाईल क्रमांक जतन करा.',
         },
+        estimatedMin: 2,
+        appTab: 'TEAMS',
+        appTabLabel: { en: 'Open Teams & POCs', mr: 'संघ व संपर्क उघडा' },
         steps: {
           en: [
             'Open Teams & POCs from the left menu.',
@@ -451,6 +499,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Control matches, stage tables, questions, and the live 16:9 projector mirror from one screen.',
           mr: 'एकाच स्क्रीनवरून सामने, टेबल, प्रश्न आणि प्रोजेक्टरचे थेट प्रतिबिंब नियंत्रित करा.',
         },
+        estimatedMin: 2,
+        appTab: 'LIVE_CONDUCTOR',
+        appTabLabel: { en: 'Open Live Conductor', mr: 'Live Conductor उघडा' },
         steps: {
           en: [
             'Set the quiz status dropdown at the top to Live.',
@@ -473,6 +524,12 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
             en: 'Live Conductor Desk with match switcher, stage tables, private answer key, and 16:9 live mirror.',
             mr: 'सामना निवड, स्टेज टेबल, खाजगी उत्तरसूची आणि प्रोजेक्टर मिररसह Live Conductor डेस्क.',
           },
+          annotations: [
+            { num: '1', label: { en: 'Match Switcher & Finish Match', mr: 'सामना निवड व सामना पूर्ण करा' } },
+            { num: '2', label: { en: 'Active Match Stage Tables (Turn & Pts)', mr: 'सध्याच्या सामन्यातील टेबल व गुण' } },
+            { num: '3', label: { en: 'Private Answer Key & Did You Know Toggle', mr: 'खाजगी उत्तरसूची व अधिक माहिती बटण' } },
+            { num: '4', label: { en: 'Live 16:9 Projector Mirror & Screen Modes', mr: 'थेट 16:9 प्रोजेक्टर मिरर व स्क्रीन मोड्स' } },
+          ],
         },
         keywords: ['conductor', 'live', 'simplified', 'mirror', 'tables', 'match'],
       },
@@ -484,6 +541,15 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Follow a safe 4-step rhythm for every question so no accidental clicks or wrong buzzers happen.',
           mr: 'चुकून क्लिक किंवा चुकीचा बझर टाळण्यासाठी प्रत्येक प्रश्नासाठी सुरक्षित ४ पायऱ्या वापरा.',
         },
+        estimatedMin: 2,
+        appTab: 'LIVE_CONDUCTOR',
+        appTabLabel: { en: 'Practice on Live Conductor', mr: 'Live Conductor वर सराव करा' },
+        diagramId: 'LIVE_RHYTHM',
+        mermaid: `flowchart LR
+  S1["1. Read Question\n(Timer Idle · Safe)"] -->|"Press Space"| S2["2. Timer Running\n(Select Option A-D)"]
+  S2 -->|"Press L"| S3["3. Option Locked\n(Timer Paused)"]
+  S3 -->|"Press R"| S4["4. Revealed & Scored\n(Audio + Points)"]
+  S3 -.->|"Ctrl+Z"| S2`,
         steps: {
           en: [
             'Read the question aloud. Answering buttons stay safely locked until you start the timer.',
@@ -520,6 +586,8 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Operate the entire stage without touching the mouse.',
           mr: 'माऊस न वापरता संपूर्ण स्पर्धा कीबोर्डवरून वेगाने चालवा.',
         },
+        estimatedMin: 1,
+        interactiveWidget: 'HOTKEY_TRAINER',
         table: {
           headers: {
             en: ['Key', 'Action'],
@@ -559,6 +627,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Create shareable visual recap cards for the entire quiz, every team, and every participating student.',
           mr: 'संपूर्ण स्पर्धा, प्रत्येक संघ आणि प्रत्येक विद्यार्थ्याच्या नावाने सुंदर पोस्टर्स तयार करा.',
         },
+        estimatedMin: 1,
+        appTab: 'WRAPPED',
+        appTabLabel: { en: 'Open Quiz Wrapped', mr: 'Quiz Wrapped उघडा' },
         steps: {
           en: [
             'Open Quiz Wrapped from the left menu.',
@@ -590,6 +661,9 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Present tamper-evident official reports to the school committee and print custom certificates.',
           mr: 'शाळा समितीसाठी अधिकृत ऑडिट व सारांश अहवाल आणि सानुकूल प्रमाणपत्रे तयार करा.',
         },
+        estimatedMin: 2,
+        appTab: 'REPORTS',
+        appTabLabel: { en: 'Open Committee Reports', mr: 'समिती अहवाल उघडा' },
         steps: {
           en: [
             'Open Committee Reports from the left menu to view the Executive Summary, Detailed Scorecard, Round-by-Round Audit, and Tamper-Evident Event Log.',
@@ -619,6 +693,10 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'Back up your entire installation—every quiz, question, score, logo, and audio file—in one click.',
           mr: 'एका क्लिकमध्ये सर्व स्पर्धा, प्रश्न, गुण, लोगो आणि ऑडिओ फाईल्सचा संपूर्ण बॅकअप घ्या.',
         },
+        estimatedMin: 2,
+        appTab: 'IMPORT_BACKUP',
+        appTabLabel: { en: 'Open Database Vault', mr: 'Database Vault उघडा' },
+        diagramId: 'VAULT_HANDOVER',
         steps: {
           en: [
             'Open Import & Export from the left menu, then click the Database Vault (SQLite) tab.',
@@ -663,6 +741,10 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
           en: 'From preparation at home to handing over the stage laptop and printing final certificates.',
           mr: 'घरून प्रश्नतयारीपासून ते सभागृहात स्पर्धा घेणे आणि प्रमाणपत्रे वाटपापर्यंतचा संपूर्ण क्रम.',
         },
+        estimatedMin: 3,
+        appTab: 'QUIZZES',
+        appTabLabel: { en: 'Start Building a Quiz', mr: 'नवीन स्पर्धा तयार करा' },
+        diagramId: 'VAULT_HANDOVER',
         mermaid: `flowchart TD
   A["1. Home Laptop: Build Quiz, 3 Rounds & 16 Slots"] --> B["2. Export Complete Vault (.pmvault.zip)"]
   B --> C["3. Auditorium PC: Restore Vault & Check HDMI"]

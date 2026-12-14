@@ -12,6 +12,18 @@ nav_order: 2
 
 चुकून क्लिक किंवा चुकीचा बझर टाळण्यासाठी प्रत्येक प्रश्नासाठी सुरक्षित ४ पायऱ्या वापरा.
 
+```mermaid
+flowchart LR
+  S1["1. Read Question
+(Timer Idle · Safe)"] -->|"Press Space"| S2["2. Timer Running
+(Select Option A-D)"]
+  S2 -->|"Press L"| S3["3. Option Locked
+(Timer Paused)"]
+  S3 -->|"Press R"| S4["4. Revealed & Scored
+(Audio + Points)"]
+  S3 -.->|"Ctrl+Z"| S2
+```
+
 ## पायऱ्या
 
 1. प्रश्न मोठ्याने वाचून दाखवा. टायमर सुरू होईपर्यंत पर्याय आणि गुणदान बटणे सुरक्षितपणे बंद राहतात.
