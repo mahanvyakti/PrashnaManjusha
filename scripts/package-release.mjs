@@ -245,7 +245,14 @@ for (const target of requestedTargets) {
 
   // 2. Copy server scripts + version.json + package.json (type: module)
   const mainSrcDir = path.join(repoRoot, 'packages', 'app-desktop', 'src', 'main');
-  for (const f of ['devBackendServer.mjs', 'storagePaths.mjs', 'MigrationEngine.mjs', 'launcherSupervisor.mjs']) {
+  for (const f of [
+    'devBackendServer.mjs',
+    'storagePaths.mjs',
+    'MigrationEngine.mjs',
+    'launcherSupervisor.mjs',
+    'LicenseService.mjs',
+    'licensePublicKey.mjs',
+  ]) {
     fs.copyFileSync(path.join(mainSrcDir, f), path.join(serverDir, f));
   }
   fs.copyFileSync(path.join(repoRoot, 'version.json'), path.join(appDir, 'version.json'));

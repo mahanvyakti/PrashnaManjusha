@@ -41,6 +41,8 @@ Thumbs.db
 .env
 .env.*
 
-# Local agent skills
+# Local agent skills & private license signing keys (NEVER commit private.pem!)
 .agents/
+.license-keys/
+*.pmlicense
 skills-lock.json

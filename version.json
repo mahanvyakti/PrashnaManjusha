@@ -1,8 +1,8 @@
 {
-  "appVersion": "1.0.1",
+  "appVersion": "1.0.2",
   "schemaVersion": 1,
   "minCompatibleSchemaVersion": 1,
   "releaseChannel": "stable",
-  "releasedAtIso": "2026-12-14T06:57:28.521Z",
-  "changelogSummary": "Interactive bilingual User Manual & Quick-Start Studio, light/dark token fixes, and locked/revealed timer guards"
+  "releasedAtIso": "2026-12-18T18:08:24.640Z",
+  "changelogSummary": "Add offline Ed25519 .pmlicense school licensing, About & License studio, and stage layout/header improvements"
 }

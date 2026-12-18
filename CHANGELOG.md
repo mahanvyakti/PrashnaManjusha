@@ -1,5 +1,8 @@
 # PrashnaManjusha Release Changelog
 
+## v1.0.2 (Schema v1) — 2026-12-18
+- Add offline Ed25519 .pmlicense school licensing, About & License studio, and stage layout/header improvements
+
 ## v1.0.1 (Schema v1) — 2026-12-14
 - Interactive bilingual User Manual & Quick-Start Studio, light/dark token fixes, and locked/revealed timer guards
 

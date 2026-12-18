@@ -16,6 +16,11 @@ import {
   setMeta,
   validateSqliteFile,
 } from './MigrationEngine.mjs';
+import {
+  installLicenseString,
+  loadInstalledLicense,
+  removeInstalledLicense,
+} from './LicenseService.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -76,6 +81,16 @@ if (migrationStatus.backupCreated) {
 }
 if (migrationStatus.downgradeBlocked) {
   logServerEvent('WARN', migrationStatus.warning || 'Database schema is newer than app binary.');
+}
+
+// Verify offline Ed25519 .pmlicense (persisted in isolated userData, survives all upgrades!)
+const prevSeenUtcRaw = getMeta(db, 'last_seen_utc_ms', null);
+const prevSeenUtcMs = prevSeenUtcRaw ? Number(prevSeenUtcRaw) : null;
+let licenseState = loadInstalledLicense(storage, { lastSeenUtcMs: Number.isFinite(prevSeenUtcMs) ? prevSeenUtcMs : null });
+try {
+  setMeta(db, 'last_seen_utc_ms', String(Math.max(prevSeenUtcMs || 0, Date.now())));
+} catch {
+  // non-fatal
 }
 
 // Auto-harvest existing quiz questions into Global Question Library on first boot (zero data loss)
@@ -950,7 +965,48 @@ app.get('/api/v1/system/info', async () => {
     downgradeWarning: migrationStatus.warning || null,
     lastUpgradeBackup: migrationStatus.backupCreated || null,
     backups: listAutoBackups(backupsDir),
+    license: licenseState,
   };
+});
+
+function broadcastLicenseUpdated() {
+  const frame = JSON.stringify({ frameType: 'LICENSE_UPDATED', license: licenseState });
+  for (const sock of wsClients) {
+    if (sock.readyState === 1) sock.send(frame);
+  }
+}
+
+app.get('/api/v1/system/license', async () => {
+  const seenRaw = getMeta(db, 'last_seen_utc_ms', null);
+  const seenMs = seenRaw ? Number(seenRaw) : null;
+  licenseState = loadInstalledLicense(storage, { lastSeenUtcMs: Number.isFinite(seenMs) ? seenMs : null });
+  return { ok: true, ...licenseState };
+});
+
+app.post('/api/v1/system/license/install', async (req, reply) => {
+  const { licenseText } = req.body || {};
+  if (!licenseText || typeof licenseText !== 'string') {
+    return reply.status(400).send({ ok: false, error: 'Missing licenseText payload.' });
+  }
+  const seenRaw = getMeta(db, 'last_seen_utc_ms', null);
+  const seenMs = seenRaw ? Number(seenRaw) : null;
+  const result = installLicenseString(licenseText, dataDir, {
+    lastSeenUtcMs: Number.isFinite(seenMs) ? seenMs : null,
+  });
+  if (!result.valid) {
+    return reply.status(400).send({ ok: false, status: result.status, error: result.error });
+  }
+  licenseState = result;
+  logServerEvent('INFO', `Installed valid license ${result.license?.licenseId} for ${result.license?.schoolName}`);
+  broadcastLicenseUpdated();
+  return { ok: true, ...licenseState };
+});
+
+app.delete('/api/v1/system/license', async () => {
+  licenseState = removeInstalledLicense(dataDir);
+  logServerEvent('INFO', 'Removed installed license (switched to Evaluation Mode).');
+  broadcastLicenseUpdated();
+  return { ok: true, ...licenseState };
 });
 
 app.post('/api/v1/system/mark-seeded', async () => {

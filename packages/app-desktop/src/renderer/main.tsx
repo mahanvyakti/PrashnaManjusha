@@ -56,6 +56,8 @@ const TeamsHubView = lazy(() => import('./views/TeamsHubView').then((m) => ({ de
 const QuizWrappedView = lazy(() => import('./views/QuizWrappedView').then((m) => ({ default: m.QuizWrappedView })));
 const CommitteeReportsView = lazy(() => import('./views/CommitteeReportsView').then((m) => ({ default: m.CommitteeReportsView })));
 const UserManualView = lazy(() => import('./views/UserManualView').then((m) => ({ default: m.UserManualView })));
+const AboutAndLicenseView = lazy(() => import('./views/AboutAndLicenseView').then((m) => ({ default: m.AboutAndLicenseView })));
+import type { LicenseStatusInfo } from './views/AboutAndLicenseView';
 import {
   advanceRoundWinnersToNextRound,
   assignMatchSeat,
@@ -90,7 +92,8 @@ type AppTab =
   | 'ANALYTICS'
   | 'WRAPPED'
   | 'REPORTS'
-  | 'USER_MANUAL';
+  | 'USER_MANUAL'
+  | 'ABOUT';
 
 const VALID_TABS: readonly AppTab[] = [
   'QUIZZES',
@@ -111,6 +114,7 @@ const VALID_TABS: readonly AppTab[] = [
   'WRAPPED',
   'REPORTS',
   'USER_MANUAL',
+  'ABOUT',
 ];
 
 export const PrashnaManjushaApp: React.FC = () => {
@@ -446,6 +450,7 @@ export const PrashnaManjushaApp: React.FC = () => {
     storageMode: string;
     isPortableMode: boolean;
     downgradeWarning: string | null;
+    license: LicenseStatusInfo | null;
   } | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
   const lastSyncedJsonRef = useRef('');
@@ -891,6 +896,7 @@ export const PrashnaManjushaApp: React.FC = () => {
           storageMode: String(sysRes.storageMode || 'DEV'),
           isPortableMode: Boolean(sysRes.isPortableMode),
           downgradeWarning: sysRes.downgradeWarning || null,
+          license: sysRes.license || null,
         });
       }
       if (boot.state && !(boot.state as { reset?: boolean }).reset) {
@@ -3182,6 +3188,7 @@ export const PrashnaManjushaApp: React.FC = () => {
               { id: 'WRAPPED' as const, short: 'WR', label: 'Quiz Wrapped' },
               { id: 'REPORTS' as const, short: 'RP', label: 'Committee Reports' },
               { id: 'USER_MANUAL' as const, short: 'UM', label: 'User Manual' },
+              { id: 'ABOUT' as const, short: 'IN', label: 'About & License' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -4391,11 +4398,83 @@ export const PrashnaManjushaApp: React.FC = () => {
         {activeTab === 'USER_MANUAL' && (
           <UserManualView
             appLanguage={language}
-            appVersion={systemInfo?.appVersion || '1.0.0'}
+            appVersion={systemInfo?.appVersion || '1.0.1'}
             onNavigate={(tab) => handleTabChange(tab as AppTab)}
           />
         )}
+
+        {activeTab === 'ABOUT' && (
+          <AboutAndLicenseView
+            language={language}
+            appVersion={systemInfo?.appVersion || '1.0.1'}
+            schemaVersion={systemInfo?.schemaVersion || 1}
+            storageMode={systemInfo?.storageMode || 'DEV'}
+            isPortableMode={Boolean(systemInfo?.isPortableMode)}
+            licenseInfo={systemInfo?.license || null}
+            onLicenseChanged={(nextLic) =>
+              setSystemInfo((prev) =>
+                prev
+                  ? { ...prev, license: nextLic }
+                  : {
+                      appVersion: '1.0.1',
+                      schemaVersion: 1,
+                      storageMode: 'DEV',
+                      isPortableMode: false,
+                      downgradeWarning: null,
+                      license: nextLic,
+                    }
+              )
+            }
+          />
+        )}
           </Suspense>
+          <footer
+            aria-label="Application attribution"
+            style={{
+              marginTop: 'auto',
+              paddingTop: '14px',
+              paddingBottom: '4px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+              fontSize: '10.5px',
+              color: 'var(--color-muted)',
+              opacity: 0.78,
+              borderTop: '1px solid var(--color-rule)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleTabChange('ABOUT')}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                fontSize: '10.5px',
+                color: 'var(--color-muted)',
+                cursor: 'pointer',
+              }}
+            >
+              {systemInfo?.license?.valid && systemInfo.license.license
+                ? `Licensed to ${systemInfo.license.license.schoolName}`
+                : 'Evaluation Mode · Activate .pmlicense'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabChange('ABOUT')}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                fontSize: '10.5px',
+                color: 'var(--color-muted)',
+                cursor: 'pointer',
+              }}
+            >
+              Created by Rajan Gaul
+            </button>
+          </footer>
       </main>
       </div>
       <RiskConfirmDialog spec={pendingConfirm} onClose={() => setPendingConfirm(null)} />

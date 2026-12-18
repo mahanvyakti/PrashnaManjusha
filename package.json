@@ -1,6 +1,6 @@
 {
   "name": "prashna-manjusha-monorepo",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "PrashnaManjusha (प्रश्नमंजुषा) — Offline-First Quiz Presentation & Management System (QPMS)",
   "main": "packages/app-desktop/src/main/electronMain.ts",
@@ -21,6 +21,8 @@
     "dist:win": "npm run build:web && electron-builder --win --config electron-builder.json",
     "version:bump": "node scripts/bump-version.mjs",
     "docs:build": "node scripts/build-docs.mjs",
+    "license:keygen": "node scripts/license-keygen.mjs",
+    "license:issue": "node scripts/generate-license.mjs",
     "start:prod": "node packages/app-desktop/src/main/launcherSupervisor.mjs",
     "package:win": "node scripts/package-release.mjs --target win-x64",
     "package:mac": "node scripts/package-release.mjs --target darwin-arm64 --target darwin-x64",
