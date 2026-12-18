@@ -31,6 +31,7 @@ import {
 } from '@quiz/ui-kit';
 import { createBuiltInDemoQuizSeed } from '../seed/DemoQuizSeed';
 import { BackendClient, type PersistedLiveSnapshot } from './api/BackendClient';
+import { computeQuizWrapped } from '../domain/WrappedAnalyticsEngine';
 import { LiveConductorView, type AttemptRecord } from './views/LiveConductorView';
 import type { LanLeaseInfo, UserRole } from './views/LanSessionModal';
 import type { QuizLifecycleStatus, StoredQuizRecord } from './views/QuizzesHubView';
@@ -290,6 +291,16 @@ export const PrashnaManjushaApp: React.FC = () => {
   const [rulesViewScope, setRulesViewScope] = useState<'QUIZ' | 'ROUND' | 'MATCH'>('ROUND');
   const [activeMatchId, setActiveMatchId] = useState<string>('');
   const [matchTieNotice, setMatchTieNotice] = useState<string | null>(null);
+  const [tieBreakerModal, setTieBreakerModal] = useState<{
+    roundId: string;
+    matchId: string;
+    matchTitle: string;
+    advanceCount: number;
+    guaranteedSlotIds: string[];
+    tiedSlots: Array<{ slotId: string; label: string; scoreHalfPoints: number }>;
+  } | null>(null);
+  const [parkedTieMatchIds, setParkedTieMatchIds] = useState<string[]>([]);
+  const [wrappedSlideIdx, setWrappedSlideIdx] = useState<number>(0);
   const [pendingConfirm, setPendingConfirm] = useState<RiskConfirmSpec | null>(null);
   const [buzzerState, setBuzzerState] = useState<BuzzerState>({ status: 'OPEN', lockedOutTeamIds: [] });
   const quizzesRef = useRef<StoredQuizRecord[]>(quizzes);
@@ -784,6 +795,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       setPassedToTeamIdx(next.passedToTeamIdx);
       if (typeof remote.passCount === 'number') passCountRef.current = remote.passCount;
       setScreenMode(next.screenMode);
+      if (typeof remote.wrappedSlideIdx === 'number') setWrappedSlideIdx(remote.wrappedSlideIdx);
       if (next.selectedOptionIds !== undefined) setSelectedOptionIds(next.selectedOptionIds);
       if (next.isSelectionLocked !== undefined) setIsSelectionLocked(next.isSelectionLocked);
       if (next.revealedPhase !== undefined) setRevealedPhase(next.revealedPhase);
@@ -986,6 +998,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       passedToTeamIdx,
       passCount: passCountRef.current,
       screenMode,
+      wrappedSlideIdx,
       selectedOptionIds,
       isSelectionLocked,
       revealedPhase,
@@ -1034,6 +1047,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       passedToTeamIdx,
       passCount: passCountRef.current,
       screenMode,
+      wrappedSlideIdx,
       selectedOptionIds,
       isSelectionLocked,
       revealedPhase,
@@ -1077,6 +1091,7 @@ export const PrashnaManjushaApp: React.FC = () => {
     activeTeamIdx,
     passedToTeamIdx,
     screenMode,
+    wrappedSlideIdx,
     selectedOptionIds,
     isSelectionLocked,
     revealedPhase,
@@ -1263,7 +1278,8 @@ export const PrashnaManjushaApp: React.FC = () => {
     setTimerEndsAtEpochMs(null);
     const st = q.status || 'OPEN';
     setTimerStatus(st === 'PAUSED' ? 'PAUSED' : 'IDLE');
-    setScreenMode(st === 'COMPLETED' ? 'FINAL_PODIUM' : st === 'PAUSED' ? 'PAUSED' : st === 'OPEN' ? 'WELCOME' : 'QUESTION_STAGE');
+    // Always show ROUND_INTRO instead of jumping straight into QUESTION_STAGE when entering a LIVE quiz
+    setScreenMode(st === 'COMPLETED' ? 'FINAL_PODIUM' : st === 'PAUSED' ? 'PAUSED' : st === 'OPEN' ? 'WELCOME' : 'ROUND_INTRO');
   };
 
   const persistQuizToBackend = (q: StoredQuizRecord) => {
@@ -1602,7 +1618,14 @@ export const PrashnaManjushaApp: React.FC = () => {
         setIsSelectionLocked(false);
         setScreenMode('FINAL_PODIUM');
       } else if (nextStatus === 'LIVE') {
-        setScreenMode((prev) => (prev === 'PAUSED' || prev === 'WELCOME' || prev === 'FINAL_PODIUM' ? 'QUESTION_STAGE' : prev));
+        setScreenMode((prev) => {
+          if (prev === 'WELCOME' || prev === 'FINAL_PODIUM') {
+            emitStageAudio('round_intro');
+            return 'ROUND_INTRO';
+          }
+          if (prev === 'PAUSED') return 'QUESTION_STAGE';
+          return prev;
+        });
       } else if (nextStatus === 'OPEN') {
         setTimerStatus('IDLE');
       }
@@ -2093,7 +2116,24 @@ export const PrashnaManjushaApp: React.FC = () => {
   };
 
   const handleRevealAndAutoScore = () => {
-    if (!isAutoEval || !activeQuestion) return;
+    if (!activeQuestion) return;
+    // If timer expired without a locked answer, NEVER award points or play correct_answer music!
+    if (timerStatus === 'EXPIRED' && !isSelectionLocked) {
+      commitScoredOutcome({
+        outcome: 'NO_ANSWER',
+        deltaHalfPoints: 0,
+        ruleLabel: 'Time Up · Official Answer Revealed (0 pts)',
+      });
+      return;
+    }
+    if (!isAutoEval) {
+      commitScoredOutcome({
+        outcome: 'NO_ANSWER',
+        deltaHalfPoints: 0,
+        ruleLabel: timerStatus === 'EXPIRED' ? 'Time Up · Official Answer Revealed (0 pts)' : 'Official Answer Revealed (No Answer · 0 pts)',
+      });
+      return;
+    }
     const isPassed = passedToTeamIdx !== null;
     const { isWager, effectiveDirect, effectivePenalty } = resolveEffectiveScoring(isPassed);
     const res = evaluateObjectiveSelection({
@@ -2397,7 +2437,7 @@ export const PrashnaManjushaApp: React.FC = () => {
     syncBuzzerToServer({ status: 'OPEN', lockedOutTeamIds: buzzerState.lockedOutTeamIds });
   };
 
-  const handleSelectRound = (roundIdx: number, showIntro = false) => {
+  const handleSelectRound = (roundIdx: number, showIntro = true) => {
     const clampedR = Math.max(0, Math.min(roundIdx, rounds.length - 1));
     setActiveRoundIdx(clampedR);
     const targetRound = rounds[clampedR];
@@ -2426,6 +2466,9 @@ export const PrashnaManjushaApp: React.FC = () => {
       const idx = questions.findIndex((q) => q.id === firstQId);
       if (idx >= 0) resetForQuestion(idx, safeRoundIdx);
     }
+    // Always display ROUND_INTRO when entering a match so Q1 is never flashed prematurely
+    setScreenMode('ROUND_INTRO');
+    emitStageAudio('round_intro');
   };
 
   const handleShuffleActiveMatchTables = () => {
@@ -2464,18 +2507,33 @@ export const PrashnaManjushaApp: React.FC = () => {
     const evalRes = evaluateMatchCompletion(activeMatch, advanceCount);
     if (!evalRes.canComplete) {
       if (evalRes.tiedSlotIdsAtCutoff.length > 0) {
-        const tiedNames = evalRes.tiedSlotIdsAtCutoff
-          .map((sid) => resolveSlotDisplayLabel(sid, fixtureSlots, teams))
-          .join(', ');
-        setMatchTieNotice(
-          `Tie detected at advancement cutoff (${tiedNames}). Run a tie-breaker question or adjust scores to break the tie.`
-        );
+        // Conductor-first tie-breaker decision: DO NOT push raw tie warning to Audience screen!
+        const cutoffIdx = Math.min(Math.max(1, advanceCount), evalRes.rankedSlots.length) - 1;
+        const cutoffScore = evalRes.rankedSlots[cutoffIdx]?.scoreHalfPoints ?? 0;
+        const guaranteedSlotIds = evalRes.rankedSlots
+          .filter((r) => r.scoreHalfPoints > cutoffScore)
+          .map((r) => r.slotId);
+        const tiedSlots = evalRes.tiedSlotIdsAtCutoff.map((sid) => ({
+          slotId: sid,
+          label: resolveSlotDisplayLabel(sid, fixtureSlots, teams),
+          scoreHalfPoints: evalRes.rankedSlots.find((r) => r.slotId === sid)?.scoreHalfPoints ?? 0,
+        }));
+        setTieBreakerModal({
+          roundId: activeRound.id,
+          matchId: activeMatch.id,
+          matchTitle: activeMatch.title,
+          advanceCount,
+          guaranteedSlotIds,
+          tiedSlots,
+        });
       } else {
         setMatchTieNotice(evalRes.reason || 'Match cannot be completed yet.');
       }
       return;
     }
     setMatchTieNotice(null);
+    setTieBreakerModal(null);
+    setParkedTieMatchIds((prev) => prev.filter((id) => id !== activeMatch.id));
     setRounds((prev) =>
       prev.map((r) => {
         if (r.id !== activeRound.id || !r.matches) return r;
@@ -2502,6 +2560,110 @@ export const PrashnaManjushaApp: React.FC = () => {
       matchLabel: activeMatch.title,
       summary: `Completed ${activeMatch.title} · Advancing: ${evalRes.advancingSlotIds.map((sid) => resolveSlotDisplayLabel(sid, fixtureSlots, teams)).join(', ') || 'None'}`,
     });
+  };
+
+  const handleRunTieBreakerQuestionNow = () => {
+    if (!activeRound || !activeMatch || !tieBreakerModal) return;
+    const usedInMatch = new Set(activeMatch.questionIds || []);
+    const usedInQuiz = new Set(rounds.flatMap((r) => r.matches?.flatMap((m) => m.questionIds || []) || r.questionIds || []));
+    // Prefer a fresh question from the global library not used anywhere in this quiz; fallback to any unused in this match
+    const candidate =
+      questionLibrary.find((q) => !usedInQuiz.has(q.id)) ||
+      questions.find((q) => !usedInMatch.has(q.id)) ||
+      questionLibrary.find((q) => !usedInMatch.has(q.id));
+    if (!candidate) {
+      setMatchTieNotice('No spare tie-breaker question available in the library. Select advancing team(s) manually or add a question first.');
+      return;
+    }
+    const existingIdx = questions.findIndex((q) => q.id === candidate.id);
+    const targetIdx = existingIdx >= 0 ? existingIdx : questions.length;
+    if (existingIdx < 0) {
+      setQuestions((prev) => [...prev, candidate]);
+    }
+    setRounds((prev) =>
+      prev.map((r) => {
+        if (r.id !== activeRound.id || !r.matches) return r;
+        return {
+          ...r,
+          matches: r.matches.map((m) =>
+            m.id === activeMatch.id
+              ? { ...m, questionIds: [...(m.questionIds || []), candidate.id] }
+              : m
+          ),
+        };
+      })
+    );
+    setTieBreakerModal(null);
+    setMatchTieNotice(`Sudden-Death Tie-Breaker Question loaded for ${tieBreakerModal.tiedSlots.map((t) => t.label).join(' vs ')}.`);
+    setParkedTieMatchIds((prev) => prev.filter((id) => id !== activeMatch.id));
+    // Focus first tied team
+    const firstTiedSlot = tieBreakerModal.tiedSlots[0]?.slotId;
+    const firstTiedIdx = firstTiedSlot
+      ? liveStageTeams.findIndex((t) => slotIdByTeamId.get(t.id) === firstTiedSlot)
+      : 0;
+    resetForQuestion(targetIdx, safeRoundIdx);
+    if (firstTiedIdx >= 0) setActiveTeamIdx(firstTiedIdx);
+    setScreenMode('QUESTION_STAGE');
+    recordAuditEvent({
+      category: 'ROUND_MATCH',
+      actionType: 'TIE_BREAKER_QUESTION_LAUNCHED',
+      severity: 'NOTICE',
+      actorRole: 'CONDUCTOR',
+      roundId: activeRound.id,
+      matchId: activeMatch.id,
+      matchLabel: activeMatch.title,
+      questionId: candidate.id,
+      summary: `Launched sudden-death tie-breaker question for ${tieBreakerModal.tiedSlots.map((t) => t.label).join(', ')}`,
+    });
+  };
+
+  const handleResolveTieBreakerManually = (selectedTiedSlotIds: string[]) => {
+    if (!activeRound || !activeMatch || !tieBreakerModal) return;
+    const advancingSlotIds = [...tieBreakerModal.guaranteedSlotIds, ...selectedTiedSlotIds];
+    setRounds((prev) =>
+      prev.map((r) => {
+        if (r.id !== activeRound.id || !r.matches) return r;
+        return {
+          ...r,
+          matches: r.matches.map((m) =>
+            m.id === activeMatch.id
+              ? {
+                  ...m,
+                  status: 'COMPLETED',
+                  advancingSlotIds,
+                  resolvedTieSlotIds: advancingSlotIds,
+                }
+              : m
+          ),
+        };
+      })
+    );
+    setTieBreakerModal(null);
+    setMatchTieNotice(null);
+    setParkedTieMatchIds((prev) => prev.filter((id) => id !== activeMatch.id));
+    setScreenMode('ROUND_SUMMARY');
+    emitStageAudio('round_end');
+    recordAuditEvent({
+      category: 'ROUND_MATCH',
+      actionType: 'MATCH_TIE_RESOLVED_MANUAL',
+      severity: 'NOTICE',
+      actorRole: 'CONDUCTOR',
+      roundId: activeRound.id,
+      roundLabel: activeRound.title?.en || activeRound.title?.mr || `Round ${activeRound.index}`,
+      matchId: activeMatch.id,
+      matchLabel: activeMatch.title,
+      summary: `Tie-breaker resolved by conductor for ${activeMatch.title} · Advancing: ${advancingSlotIds.map((sid) => resolveSlotDisplayLabel(sid, fixtureSlots, teams)).join(', ')}`,
+    });
+  };
+
+  const handleParkTieBreakerForLater = () => {
+    if (!tieBreakerModal) return;
+    const { matchId, matchTitle, tiedSlots } = tieBreakerModal;
+    setParkedTieMatchIds((prev) => Array.from(new Set([...prev, matchId])));
+    setMatchTieNotice(
+      `Tie-breaker parked for later on ${matchTitle} (${tiedSlots.map((t) => t.label).join(' vs ')}). Audience screen untouched — you can run other matches and return anytime.`
+    );
+    setTieBreakerModal(null);
   };
 
   const handleAdvanceRoundWinners = () => {
@@ -2722,6 +2884,60 @@ export const PrashnaManjushaApp: React.FC = () => {
     };
   }, [rulesViewScope, quizRules, activeRound, activeMatch]);
 
+  const wrappedShowcaseCards = useMemo(() => {
+    const activeQuizRec = quizzes.find((q) => q.id === activeQuizId);
+    if (!activeQuizRec) return [];
+    const liveQuizRec: StoredQuizRecord = {
+      ...activeQuizRec,
+      teams,
+      rounds,
+      questions,
+      teamScores,
+      attemptLog,
+      stageBranding,
+    };
+    const bundle = computeQuizWrapped(liveQuizRec, mergedQuestionLibrary, effectiveDevanagari);
+    const pickText = (lt: any) =>
+      (lt && typeof lt === 'object' ? (lt[language] || lt.en || lt.mr || lt.hi || '') : String(lt || ''));
+    return bundle.quizCards.map((c) => ({
+      id: c.id,
+      eyebrow: pickText(c.eyebrow),
+      headline: pickText(c.headline),
+      subheadline: pickText(c.subheadline),
+      heroValue: c.heroMetric,
+      heroLabel: pickText(c.heroMetricLabel),
+      accentHex: c.persona?.accentHex || activeStageTemplate.accentHex,
+      podium: c.podium?.map((p) => ({
+        rank: p.rank,
+        teamName: p.teamName,
+        schoolName: p.schoolName,
+        scorePts: p.scoreHalfPoints / 2,
+      })),
+      stats: c.stats?.map((s) => ({ label: pickText(s.label), value: s.value })),
+      bars: c.bars?.map((b) => ({
+        label: b.label,
+        value: b.valuePct,
+        max: 100,
+        display: b.valueText,
+      })),
+      badges: c.awards?.map((a) => `${a.icon} ${pickText(a.title)}`),
+      quote: pickText(c.editorialQuote) || undefined,
+    }));
+  }, [
+    quizzes,
+    activeQuizId,
+    teams,
+    rounds,
+    questions,
+    teamScores,
+    attemptLog,
+    stageBranding,
+    mergedQuestionLibrary,
+    language,
+    effectiveDevanagari,
+    activeStageTemplate.accentHex,
+  ]);
+
   const audienceProjection: PublicAudienceProjection = {
     quizId: activeQuizId,
     seq: 1,
@@ -2745,6 +2961,15 @@ export const PrashnaManjushaApp: React.FC = () => {
       advancingTeamIds: sortedLeaderboard.slice(0, activeRound?.keepTopN ?? 4).map((t) => t.teamId),
       eliminatedTeamIds: sortedLeaderboard.slice(activeRound?.keepTopN ?? 4).map((t) => t.teamId),
     },
+    wrappedShowcase:
+      screenMode === 'QUIZ_WRAPPED_SHOWCASE' && wrappedShowcaseCards.length > 0
+        ? {
+            slideIndex: Math.min(wrappedSlideIdx, wrappedShowcaseCards.length - 1),
+            totalSlides: wrappedShowcaseCards.length,
+            quizTitle: eventTitle,
+            card: wrappedShowcaseCards[Math.min(wrappedSlideIdx, wrappedShowcaseCards.length - 1)],
+          }
+        : undefined,
   };
 
   const conductorProjection: PrivateConductorProjection = {
@@ -3288,7 +3513,7 @@ export const PrashnaManjushaApp: React.FC = () => {
               setActiveTeamIdx(idx);
               setPassedToTeamIdx(null);
             }}
-            onSelectRound={(rIdx) => handleSelectRound(rIdx, false)}
+            onSelectRound={(rIdx) => handleSelectRound(rIdx, true)}
             onAdvanceToNextRound={() => handleSelectRound(safeRoundIdx + 1, true)}
             onLaunchFinalPodium={() => {
               setScreenMode('FINAL_PODIUM');
@@ -3395,6 +3620,20 @@ export const PrashnaManjushaApp: React.FC = () => {
             onToggleShowDidYouKnowOnAudience={() => setShowDidYouKnowOnAudience((p) => !p)}
             activeMatch={activeMatch}
             matchTieNotice={matchTieNotice}
+            tieBreakerModal={tieBreakerModal}
+            parkedTieMatchIds={parkedTieMatchIds}
+            onRunTieBreakerQuestionNow={handleRunTieBreakerQuestionNow}
+            onResolveTieBreakerManually={handleResolveTieBreakerManually}
+            onParkTieBreakerForLater={handleParkTieBreakerForLater}
+            onCloseTieBreakerModal={() => setTieBreakerModal(null)}
+            wrappedSlideIdx={wrappedSlideIdx}
+            wrappedTotalSlides={wrappedShowcaseCards.length}
+            onChangeWrappedSlide={(idx) => setWrappedSlideIdx(idx)}
+            onPresentWrappedOnProjector={() => {
+              setWrappedSlideIdx(0);
+              setScreenMode('QUIZ_WRAPPED_SHOWCASE');
+              emitStageAudio('podium_fanfare');
+            }}
             slotIdByTeamId={Object.fromEntries(slotIdByTeamId.entries())}
             onSelectMatch={handleSelectMatch}
             onCompleteMatch={handleCompleteActiveMatch}
@@ -3532,7 +3771,7 @@ export const PrashnaManjushaApp: React.FC = () => {
                 washedOutSimulatorEnabled={washedOutSimulator}
                 organizationName={organizationName}
                 eventTitle={eventTitle}
-                sponsorFooterText="Sponsored by Maharashtra State Education Board"
+                sponsorFooterText={stageBranding?.footerText ?? ''}
               />
             </ProjectorStageScaler>
           </div>
@@ -4130,6 +4369,12 @@ export const PrashnaManjushaApp: React.FC = () => {
             questionLibrary={questions}
             language={language}
             useDevanagariNumerals={effectiveDevanagari}
+            onPresentOnProjector={(slideIdx) => {
+              setWrappedSlideIdx(slideIdx);
+              setScreenMode('QUIZ_WRAPPED_SHOWCASE');
+              emitStageAudio('podium_fanfare');
+              handleTabChange('LIVE_CONDUCTOR');
+            }}
           />
         )}
 

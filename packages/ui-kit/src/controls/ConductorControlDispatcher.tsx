@@ -556,12 +556,14 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                 </button>
                 <button
                   type="button"
-                  className="tool-btn success"
+                  className={`tool-btn ${isTimerExpired && stage.phase !== 'LOCKED' ? '' : 'success'}`}
                   data-testid="conductor-auto-score-btn"
                   disabled={stage.phase === 'REVEALED' || isTimerIdle}
                   onClick={() => onRevealAndAutoScore?.()}
                 >
-                  {(stage.selectedOptionIds?.length ?? 0) > 0
+                  {isTimerExpired && stage.phase !== 'LOCKED'
+                    ? 'Reveal Official Answer (Time Up · 0 pts) (R)'
+                    : (stage.selectedOptionIds?.length ?? 0) > 0
                     ? `${strings.revealAndScoreButton} (R)`
                     : 'Reveal (No Answer · 0 pts) (R)'}
                 </button>
@@ -572,7 +574,7 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   type="button"
                   className="tool-btn success"
                   data-testid="conductor-score-correct-btn"
-                  disabled={stage.phase === 'REVEALED' || isTimerIdle}
+                  disabled={stage.phase === 'REVEALED' || isTimerIdle || isTimerExpired}
                   onClick={() => onRevealAndScore?.('CORRECT')}
                 >
                   Mark Correct (R)
@@ -585,6 +587,15 @@ export const ConductorControlDispatcher: React.FC<ConductorControlDispatcherProp
                   onClick={() => onRevealAndScore?.('WRONG')}
                 >
                   Mark Wrong (W)
+                </button>
+                <button
+                  type="button"
+                  className={`tool-btn ${isTimerExpired ? 'accent' : ''}`}
+                  data-testid="conductor-reveal-no-answer-btn"
+                  disabled={stage.phase === 'REVEALED' || isTimerIdle}
+                  onClick={() => onRevealAndAutoScore?.()}
+                >
+                  {isTimerExpired ? 'Reveal Official Answer (Time Up · 0 pts)' : 'Reveal Only (0 pts)'}
                 </button>
               </>
             )}

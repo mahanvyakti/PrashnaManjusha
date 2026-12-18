@@ -1186,21 +1186,38 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                     </div>
                   ))}
                 </div>
-                <label className="form-field">
-                  <span className="form-label">Tribute Name (Shown beside President Portrait)</span>
-                  <input
-                    className="form-input"
-                    disabled={isCompleted}
-                    value={selectedQuiz.stageBranding?.presidentTributeName || ''}
-                    onChange={(e) =>
-                      mutateQuiz((qz) => ({
-                        ...qz,
-                        stageBranding: { ...(qz.stageBranding || {}), presidentTributeName: e.target.value || undefined },
-                      }))
-                    }
-                    placeholder="Late Dr. Pandurang Navandar"
-                  />
-                </label>
+                <div className="form-grid-2">
+                  <label className="form-field">
+                    <span className="form-label">Tribute Name (Shown beside President Portrait)</span>
+                    <input
+                      className="form-input"
+                      disabled={isCompleted}
+                      value={selectedQuiz.stageBranding?.presidentTributeName || ''}
+                      onChange={(e) =>
+                        mutateQuiz((qz) => ({
+                          ...qz,
+                          stageBranding: { ...(qz.stageBranding || {}), presidentTributeName: e.target.value || undefined },
+                        }))
+                      }
+                      placeholder="Late Dr. Pandurang Navandar"
+                    />
+                  </label>
+                  <label className="form-field">
+                    <span className="form-label">Projector Footer / Sponsor Text (Blank = Hidden)</span>
+                    <input
+                      className="form-input"
+                      disabled={isCompleted}
+                      value={selectedQuiz.stageBranding?.footerText ?? ''}
+                      onChange={(e) =>
+                        mutateQuiz((qz) => ({
+                          ...qz,
+                          stageBranding: { ...(qz.stageBranding || {}), footerText: e.target.value },
+                        }))
+                      }
+                      placeholder="e.g. Hosted by Bal Vidya Mandir Shikshan Sanstha, Parbhani"
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Officials & Prize Details (Editable in Overview) */}

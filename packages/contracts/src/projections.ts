@@ -28,6 +28,7 @@ export type AudienceScreenMode =
   | 'ROUND_SUMMARY'
   | 'ELIMINATION_ANNOUNCEMENT'
   | 'FINAL_PODIUM'
+  | 'QUIZ_WRAPPED_SHOWCASE'
   | 'HOLD_BLANK'
   | 'PAUSED'
   | 'RECOVERY_WAIT'
@@ -134,6 +135,25 @@ export interface PublicAudienceProjection {
       title: LocalizedText;
       team: PublicTeamBadge;
     }>;
+  };
+  wrappedShowcase?: {
+    slideIndex: number;
+    totalSlides: number;
+    quizTitle: string;
+    card: {
+      id: string;
+      eyebrow: string;
+      headline: string;
+      subheadline?: string;
+      heroValue?: string;
+      heroLabel?: string;
+      accentHex?: string;
+      podium?: Array<{ rank: number; teamName: string; schoolName: string; scorePts: number }>;
+      stats?: Array<{ label: string; value: string; sub?: string }>;
+      bars?: Array<{ label: string; value: number; max: number; display: string }>;
+      badges?: string[];
+      quote?: string;
+    };
   };
 }
 

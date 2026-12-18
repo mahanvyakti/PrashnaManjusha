@@ -27,6 +27,7 @@ export interface QuizWrappedViewProps {
   questionLibrary: QuestionRecord[];
   language: LanguageCode;
   useDevanagariNumerals: boolean;
+  onPresentOnProjector?: (slideIdx: number) => void;
 }
 
 function pickLocalized(lt: LocalizedText | undefined, lang: LanguageCode): string {
@@ -111,6 +112,7 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
   questionLibrary,
   language,
   useDevanagariNumerals,
+  onPresentOnProjector,
 }) => {
   const [selectedQuizId, setSelectedQuizId] = useState<string>(activeQuizId || quizzes[0]?.id || '');
   const [scopeMode, setScopeMode] = useState<'QUIZ' | 'TEAM'>('QUIZ');
@@ -675,10 +677,21 @@ export const QuizWrappedView: React.FC<QuizWrappedViewProps> = ({
                   type="button"
                   className="tool-btn accent"
                   onClick={() => setTheaterOpen(true)}
-                  title="Present Wrapped Story Fullscreen on Projector"
+                  title="Present Wrapped Story Fullscreen on This Screen"
                 >
                   ⛶ Present Story
                 </button>
+                {onPresentOnProjector && scopeMode === 'QUIZ' && (
+                  <button
+                    type="button"
+                    className="tool-btn accent"
+                    data-testid="wrapped-send-to-projector-btn"
+                    onClick={() => onPresentOnProjector(activeCardIdx)}
+                    title="Project this Quiz Wrapped deck live onto the connected Audience Projector tab"
+                  >
+                    📽 Project to Audience
+                  </button>
+                )}
               </div>
               <div
                 style={{

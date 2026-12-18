@@ -1,0 +1,137 @@
+{
+  "voice": "en-IN-PrabhatNeural",
+  "rate": "+5%",
+  "pitch": "+0Hz",
+  "defaultBufferMs": 600,
+  "scenes": [
+    {
+      "id": "ex_01",
+      "title": "Opening Hook & Offline Architecture",
+      "narration": "Running an inter-school quiz shouldn't mean stitching together fragile slides, paper scorecards, and unreliable auditorium Wi-Fi. Welcome to the complete admin and conductor walkthrough of PrashnaManjusha — an offline-first quiz studio built for Bal Vidyamandir's sixteen-school championship, opening with the institution's emblem and Late Dr. Pandurang Navandar's tribute right on the stage.",
+      "audioFile": "audio/ex_01.mp3",
+      "durationMs": 25968,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_02",
+      "title": "Quiz Lifecycle — Creation, Metadata & Rules",
+      "narration": "Let's start at the beginning of a quiz's lifecycle inside Quizzes and Builder. Creating a new event captures dates, venue, presiding officials, prize details, fixture count, and stage template in one modal. Inside the Overview tab, admins customize trilingual rules across Marathi, Hindi, and English, tweak officials, and toggle every sound cue before moving on.",
+      "audioFile": "audio/ex_02.mp3",
+      "durationMs": 27312,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_03",
+      "title": "Tournament Architecture — Bracket, Mindmap & Fixtures",
+      "narration": "In Rounds and Bracket Canvas, we structure sixteen regional schools into four primary heats, two semi-finals, and a grand finale with automatic snake-seeding. Switch to Round Questions and you get an interactive Mindmap Canvas alongside a Subject Fairness check so no team gets an unbalanced mix of topics. Finally, Fixtures maps all sixteen school teams cleanly to stage slots A through P.",
+      "audioFile": "audio/ex_03.mp3",
+      "durationMs": 28008,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_04",
+      "title": "Question Lifecycle — Authoring, Versioning & Grouping",
+      "narration": "Now let's walk through the full question lifecycle in Question Studio. All two hundred and forty teacher-curated questions live here across Marathi, Hindi, and English. Admins can author a brand-new trilingual question with options, private host clues, and fun facts — or edit any existing question knowing every save creates an immutable version history you can roll back in one click. Grouping by subject makes bulk curation fast.",
+      "audioFile": "audio/ex_04.mp3",
+      "durationMs": 30480,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_05",
+      "title": "Teams 360 Hub & Pre-Flight Readiness",
+      "narration": "Over in Teams and POCs, every school carries a three-sixty profile — student rosters, teacher coordinator contacts, historical accuracy, direct hits versus pass steals, and subject strengths, all editable inline. Right before the event starts, Pre-Flight Check runs an automated readiness sweep across team seating, disjoint matches, verified answer keys, HDMI scaling, and local SQLite durability.",
+      "audioFile": "audio/ex_05.mp3",
+      "durationMs": 30048,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_06",
+      "title": "Stage Themes, Branding Sliders & UI Color Modes",
+      "narration": "Visual polish matters when hundreds of students are watching a projector. In Question Templates, admins can flip between School Classic, Heritage Tribute for bright daylight halls, and the dramatic KBC Studio theme. Dedicated sliders tune the school emblem, organization title, and Dr. Navandar's portrait in the top ribbon — while Display settings let the host switch between Dark, Light, Bronze, and Monochrome console themes anytime.",
+      "audioFile": "audio/ex_06.mp3",
+      "durationMs": 30624,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_07",
+      "title": "Pre-Stage Ritual — Rules, Graphical Stage Seating & Round Intro",
+      "narration": "On show day, the Live Conductor Console separates what the host sees from what the hall sees. You can project trilingual round rules first, open the Stage Table Seating draw to inspect the graphical venue layout or shuffle tables fairly, and beam that seating map straight to the auditorium. Then flash the Round Intro banner so Question One is never spoiled early.",
+      "audioFile": "audio/ex_07.mp3",
+      "durationMs": 25128,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_08",
+      "title": "Live KBC Conducting — Trilingual Switch & 4-Step Rhythm",
+      "narration": "Once you launch the question, watch how smoothly the four-step stage rhythm runs. Switch the entire hall live between Marathi, Hindi, and English with automatic Devanagari numerals. Start the thirty-second KBC clock, lock Option A for Team Shivneri, and reveal. Points credit automatically, and a single click shares the Did You Know note right onto the audience screen.",
+      "audioFile": "audio/ex_08.mp3",
+      "durationMs": 27000,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_09",
+      "title": "Pass/Bounce, Atomic Undo & Pause/Resume Lifecycle",
+      "narration": "Real quizzes get intense, so the console expects the unexpected. On Question Two, a single pass bounces the turn to the next table for half points. Scored a question by mistake? One-click Undo reverses the ledger atomically so you can re-score cleanly. And if the hall needs a tea break or a judge review, switching the quiz status to Paused locks scoring and holds the auditorium screen safely until you resume.",
+      "audioFile": "audio/ex_09.mp3",
+      "durationMs": 29544,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_10",
+      "title": "Sound Cues, Simplified Mode, Synced Projector & LAN Buzzer",
+      "narration": "Power operators also get a live Sound Cues drawer with single-owner projector audio routing, plus a distraction-free Simplified layout toggle. Flipping to Leaderboard updates the synced full-screen Audience Projector instantly over local WebSockets. And for multi-device setups, Display and LAN unlocks role-PIN conductor leases alongside a live mobile team buzzer screen.",
+      "audioFile": "audio/ex_10.mp3",
+      "durationMs": 26136,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_11",
+      "title": "Universal Import/Export, Excel Dedupe & SQLite Vault",
+      "narration": "Between competitions, Import and Export handles complete quiz archives, master Excel workbooks, and printable question papers. The Import and Dedupe workflow catches duplicate questions automatically before they pollute your bank. And Database Vault packs your entire SQLite database and uploaded portraits into an atomic backup archive with one-click rollback.",
+      "audioFile": "audio/ex_11.mp3",
+      "durationMs": 26496,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_12",
+      "title": "Multi-Year Analytics Engine",
+      "narration": "When the competition wraps up, Multi-Year Analytics aggregates scores across both current and historical seasons. Organizers can compare school accuracy, average response speed, direct hits versus pass steals, and subject difficulty curves — or drill straight down into the full attempt ledger.",
+      "audioFile": "audio/ex_12.mp3",
+      "durationMs": 20928,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_13",
+      "title": "PrashnaManjusha Wrapped Studio & Live Projector Showcase",
+      "narration": "Here's the feature students and teachers talk about all week — PrashnaManjusha Wrapped. It turns every logged attempt into editorial highlight posters rendered right in the browser, styled with the school emblem and Dr. Navandar's tribute. Pick from seven palettes like KBC Midnight Gold, switch to per-team cards or widescreen slides, and beam any Wrapped card straight onto the auditorium projector.",
+      "audioFile": "audio/ex_13.mp3",
+      "durationMs": 27384,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_14",
+      "title": "School Committee Reports & Tamper-Evident SHA-256 Audit",
+      "narration": "For the school management committee, accountability is built into the core. Committee Reports generates four official printable dossiers — Summary Report, a tamper-evident SHA-256 hash-chained Audit Ledger recording every score and override, Item Analysis, and a Fairness Report — complete with customizable principal and coordinator signature blocks.",
+      "audioFile": "audio/ex_14.mp3",
+      "durationMs": 24168,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_15",
+      "title": "Print & Certificate Studio — All Four Print Formats",
+      "narration": "Right next door, the Print and Certificate Studio removes hours of post-event formatting. Preview and print ranked A4 certificates for every school team, export a 16-by-9 offline fallback slide deck, print a private Conductor Booklet with answer keys, or generate clean physical score sheets in seconds.",
+      "audioFile": "audio/ex_15.mp3",
+      "durationMs": 22968,
+      "bufferAfterMs": 600
+    },
+    {
+      "id": "ex_16",
+      "title": "Bilingual User Manual & Championship Final Podium",
+      "narration": "Finally, the built-in User Manual gives every teacher an interactive English and Marathi quick-start guide, a ten-minute pre-stage checklist, and visual hotkey cards. And when a championship closes, one click launches the Final Podium on the auditorium projector — honoring the winning schools under Bal Vidyamandir's emblem and Late Dr. Pandurang Navandar's tribute. That's PrashnaManjusha, end to end.",
+      "audioFile": "audio/ex_16.mp3",
+      "durationMs": 27312,
+      "bufferAfterMs": 800
+    }
+  ],
+  "totalAudioWithBuffersMs": 439304
+}

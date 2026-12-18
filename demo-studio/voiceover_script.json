@@ -1,0 +1,89 @@
+{
+  "voice": "en-IN-PrabhatNeural",
+  "rate": "+4%",
+  "pitch": "+0Hz",
+  "defaultBufferMs": 650,
+  "scenes": [
+    {
+      "id": "scene_01",
+      "title": "Hook — Broadcast-Grade Offline Quiz Stage",
+      "narration": "Running a sixteen-school quiz shouldn't mean juggling fragile slides, handwritten score sheets, and shaky Wi-Fi. Here's PrashnaManjusha — built completely offline for Bal Vidyamandir's inter-school championship, with the school's emblem and Late Dr. Pandurang Navandar's tribute framed right onto the stage.",
+      "audioFile": "audio/scene_01.mp3",
+      "durationMs": 20904,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_02",
+      "title": "Core Workflow 1 — 16-Team Tournament Architecture",
+      "narration": "Everything starts in the Quiz Builder. We've organized sixteen regional schools into four primary heats, two semi-finals, and a grand finale. Instead of manually copying winners between spreadsheets, the bracket tracks every physical table seat and seeds top teams forward automatically.",
+      "audioFile": "audio/scene_02.mp3",
+      "durationMs": 20328,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_03",
+      "title": "Core Workflow 2 — Trilingual Question Studio & Teams 360",
+      "narration": "All two hundred and forty teacher-curated questions live in one searchable library across Marathi, Hindi, and English. Every edit keeps a full version history you can roll back anytime. And over in Teams, each school gets a three-sixty profile tracking student rosters, teacher coordinators, and past accuracy.",
+      "audioFile": "audio/scene_03.mp3",
+      "durationMs": 22656,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_04",
+      "title": "Stage Branding Studio & Pre-Flight Readiness",
+      "narration": "Before the auditorium fills up, organizers brand the entire stage from one screen — pairing the classic quiz-show layout with the school emblem and Dr. Navandar's portrait in the top ribbon. Then Pre-Flight sweeps answer keys, match seating, and local backups so there aren't any surprises on stage.",
+      "audioFile": "audio/scene_04.mp3",
+      "durationMs": 21432,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_05",
+      "title": "Core Workflow 3 — Live KBC Stage Conducting",
+      "narration": "Now we're live on stage. The host sees the private answer key and fun facts on their laptop, while the hall only sees the clean widescreen display. You can switch between Marathi and English mid-round, start the thirty-second countdown, lock Option A for Team Shivneri, and reveal. Points land automatically, and one tap shares the Did You Know note with the audience.",
+      "audioFile": "audio/scene_05.mp3",
+      "durationMs": 27600,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_06",
+      "title": "Power Feature — Pass/Bounce, Undo & Synced Projector",
+      "narration": "When a team gets stumped, a single pass bounces the question to the next table with half points applied automatically. Made a misclick under pressure? Undo reverses the ledger cleanly. And because the Audience Projector stays synced over local WebSockets, the hall leaderboard updates the moment the host scores.",
+      "audioFile": "audio/scene_06.mp3",
+      "durationMs": 21912,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_07",
+      "title": "Edge Feature — Display Guard, LAN Roles & Vault Backup",
+      "narration": "School auditoriums can't gamble on internet access or a mid-event crash. Display settings include a washed-out projector simulator and role-based LAN sessions. Everything commits locally to SQLite, with one-click Vault backups that bundle the database and uploaded portraits together — plus smart Excel imports that catch duplicates early.",
+      "audioFile": "audio/scene_07.mp3",
+      "durationMs": 24048,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_08",
+      "title": "Post-Quiz Delight — PrashnaManjusha Wrapped Studio",
+      "narration": "Once the final buzzer sounds, PrashnaManjusha turns every logged attempt into Quiz Wrapped — shareable highlight posters rendered right in the browser. Teachers can export custom cards for every participating school, complete with the institution's emblem and Dr. Navandar's tribute banner.",
+      "audioFile": "audio/scene_08.mp3",
+      "durationMs": 19992,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_09",
+      "title": "Governance — Multi-Year Analytics, SHA-256 Reports & Certificates",
+      "narration": "For the school committee, transparency matters just as much as stage energy. Multi-year analytics compare performance across seasons, Committee Reports package a tamper-evident SHA-256 audit ledger of every score, and the Print Center generates ready-to-sign certificates for every winning team in seconds.",
+      "audioFile": "audio/scene_09.mp3",
+      "durationMs": 22152,
+      "bufferAfterMs": 650
+    },
+    {
+      "id": "scene_10",
+      "title": "Wrap-Up — Bilingual Manual & Championship Podium",
+      "narration": "There's even a built-in bilingual manual and stage checklist so any teacher can run the console confidently on day one. That's PrashnaManjusha — offline-first, audit-ready, and built to make inter-school quiz day unforgettable.",
+      "audioFile": "audio/scene_10.mp3",
+      "durationMs": 16128,
+      "bufferAfterMs": 800
+    }
+  ],
+  "totalAudioWithBuffersMs": 223802
+}

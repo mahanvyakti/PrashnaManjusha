@@ -1,8 +1,8 @@
 {
-  "appVersion": "1.0.0",
+  "appVersion": "1.0.1",
   "schemaVersion": 1,
   "minCompatibleSchemaVersion": 1,
   "releaseChannel": "stable",
-  "releasedAtIso": "2026-12-14T00:00:00Z",
-  "changelogSummary": "Initial BVM MVP distributable release with upgrade-safe SQLite migrations, full Vault backup/restore, and zero-loss crash recovery."
+  "releasedAtIso": "2026-12-14T06:57:28.521Z",
+  "changelogSummary": "Interactive bilingual User Manual & Quick-Start Studio, light/dark token fixes, and locked/revealed timer guards"
 }

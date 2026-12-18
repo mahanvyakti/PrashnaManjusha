@@ -300,6 +300,94 @@ export const StageTemplateStudioView: React.FC<StageTemplateStudioViewProps> = (
               </label>
             </div>
 
+            <label className="form-field">
+              <span className="form-label">Projector Footer / Sponsor Text (Per Quiz — leave blank to hide)</span>
+              <input
+                className="form-input"
+                value={branding.footerText ?? ''}
+                onChange={(e) => setBranding((prev) => ({ ...prev, footerText: e.target.value }))}
+                placeholder="e.g. Hosted by Bal Vidya Mandir Shikshan Sanstha, Parbhani"
+              />
+            </label>
+
+            {/* Resizable Header Proportions for Large Auditorium Projectors */}
+            <div className="quiet-well" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="panel-title" style={{ fontSize: 'var(--text-xs)' }}>
+                  Header Element Sizing (Auto-Wraps Text Safely)
+                </span>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                  onClick={() => {
+                    const next = {
+                      ...branding,
+                      schoolLogoScale: 1,
+                      schoolNameScale: 1,
+                      presidentPortraitScale: 1,
+                      tributeTextScale: 1,
+                    };
+                    setBranding(next);
+                    onUpdateStageBranding(next);
+                    showMsg('ok', 'Reset header branding sizes to default.');
+                  }}
+                >
+                  Reset Sizes
+                </button>
+              </div>
+              <div className="form-grid-2">
+                <label className="form-field">
+                  <span className="form-label">School Logo ({Math.round((branding.schoolLogoScale ?? 1) * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={70}
+                    max={150}
+                    value={Math.round((branding.schoolLogoScale ?? 1) * 100)}
+                    onChange={(e) =>
+                      setBranding((prev) => ({ ...prev, schoolLogoScale: Number(e.target.value) / 100 }))
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  <span className="form-label">School Name ({Math.round((branding.schoolNameScale ?? 1) * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={75}
+                    max={150}
+                    value={Math.round((branding.schoolNameScale ?? 1) * 100)}
+                    onChange={(e) =>
+                      setBranding((prev) => ({ ...prev, schoolNameScale: Number(e.target.value) / 100 }))
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  <span className="form-label">President Photo ({Math.round((branding.presidentPortraitScale ?? 1) * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={80}
+                    max={150}
+                    value={Math.round((branding.presidentPortraitScale ?? 1) * 100)}
+                    onChange={(e) =>
+                      setBranding((prev) => ({ ...prev, presidentPortraitScale: Number(e.target.value) / 100 }))
+                    }
+                  />
+                </label>
+                <label className="form-field">
+                  <span className="form-label">President Name ({Math.round((branding.tributeTextScale ?? 1) * 100)}%)</span>
+                  <input
+                    type="range"
+                    min={75}
+                    max={145}
+                    value={Math.round((branding.tributeTextScale ?? 1) * 100)}
+                    onChange={(e) =>
+                      setBranding((prev) => ({ ...prev, tributeTextScale: Number(e.target.value) / 100 }))
+                    }
+                  />
+                </label>
+              </div>
+            </div>
+
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
               <label className="tool-btn" style={{ cursor: 'pointer' }}>
                 {branding.schoolLogoUrl ? 'Change School Logo' : '+ Upload School Logo'}
@@ -583,7 +671,7 @@ export const StageTemplateStudioView: React.FC<StageTemplateStudioViewProps> = (
               themeMode={themeMode}
               organizationName={organizationName}
               eventTitle={eventTitle}
-              sponsorFooterText={organizationName}
+              sponsorFooterText={branding.footerText ?? ''}
             />
           </ProjectorStageScaler>
 

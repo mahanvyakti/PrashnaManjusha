@@ -1,0 +1,57 @@
+{
+  "voice": "en-IN-PrabhatNeural",
+  "rate": "+6%",
+  "pitch": "+0Hz",
+  "defaultBufferMs": 550,
+  "scenes": [
+    {
+      "id": "hl_01",
+      "title": "Hook — Offline KBC Stage & 16-Team Bracket",
+      "narration": "Meet PrashnaManjusha — an offline-first inter-school quiz studio built for Bal Vidyamandir, framed with the school emblem and Late Dr. Pandurang Navandar's tribute. Inside the Quiz Builder, sixteen schools flow cleanly across four heats, two semi-finals, and a grand finale with automatic table seating.",
+      "audioFile": "audio/hl_01.mp3",
+      "durationMs": 20520,
+      "bufferAfterMs": 550
+    },
+    {
+      "id": "hl_02",
+      "title": "Trilingual Question Bank & Custom Stage Branding",
+      "narration": "Two hundred and forty teacher-curated questions live in a version-controlled library across Marathi, Hindi, and English. And in Stage Templates, organizers switch between KBC Studio and daylight themes while fine-tuning the school emblem and president's portrait live on a 16-by-9 preview.",
+      "audioFile": "audio/hl_02.mp3",
+      "durationMs": 20856,
+      "bufferAfterMs": 550
+    },
+    {
+      "id": "hl_03",
+      "title": "Live KBC Stage Conducting & Synced Projector",
+      "narration": "On stage, the host sees private answer keys while the hall gets a clean widescreen display. Switch languages live, start the thirty-second KBC clock, lock Option A, reveal for automatic points, and push the fun fact to the projector. Stumped? One tap passes for half points and updates the fullscreen hall leaderboard instantly.",
+      "audioFile": "audio/hl_03.mp3",
+      "durationMs": 24960,
+      "bufferAfterMs": 550
+    },
+    {
+      "id": "hl_04",
+      "title": "PrashnaManjusha Wrapped & Live Projector Showcase",
+      "narration": "After the final round, Quiz Wrapped turns every score into shareable highlight posters for each school — styled with custom palettes, the school emblem, and Dr. Navandar's tribute, ready to export or project live onto the auditorium screen.",
+      "audioFile": "audio/hl_04.mp3",
+      "durationMs": 16080,
+      "bufferAfterMs": 550
+    },
+    {
+      "id": "hl_05",
+      "title": "SHA-256 Committee Reports, Certificates & SQLite Vault",
+      "narration": "For school committees, every score is backed by a tamper-evident SHA-256 audit dossier, ranked A4 certificates generate in one click, and Database Vault protects the entire offline SQLite archive with instant backups.",
+      "audioFile": "audio/hl_05.mp3",
+      "durationMs": 16392,
+      "bufferAfterMs": 550
+    },
+    {
+      "id": "hl_06",
+      "title": "Championship Podium Wrap-Up",
+      "narration": "Offline-first, trilingual, and audit-ready — that's PrashnaManjusha, built to make inter-school quiz day unforgettable.",
+      "audioFile": "audio/hl_06.mp3",
+      "durationMs": 8232,
+      "bufferAfterMs": 750
+    }
+  ],
+  "totalAudioWithBuffersMs": 110540
+}

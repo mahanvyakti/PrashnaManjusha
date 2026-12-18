@@ -1,6 +1,6 @@
 {
   "name": "prashna-manjusha-monorepo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "PrashnaManjusha (प्रश्नमंजुषा) — Offline-First Quiz Presentation & Management System (QPMS)",
   "main": "packages/app-desktop/src/main/electronMain.ts",

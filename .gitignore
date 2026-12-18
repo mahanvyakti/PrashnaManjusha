@@ -16,12 +16,21 @@ test-results/
 playwright-report/
 
 # Local SQLite & staging test files
+data/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
 *.quizbundle
 *.quizpack
 staging/
+
+# Demo studio intermediate capture/render artifacts (keep final output/*.mp4 & scripts)
+demo-studio/data/
+demo-studio/**/raw-video/
+demo-studio/raw-video/
+demo-studio/**/master_audio.wav
+demo-studio/**/verify/
+demo-studio/verify/
 
 # OS & Editor files
 .DS_Store

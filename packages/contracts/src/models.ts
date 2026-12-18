@@ -416,6 +416,13 @@ export interface QuizStageBranding {
   backgroundImageUrl?: string;
   backgroundOpacity?: number; // 0.05 to 0.45
   placement?: StageBrandingPlacement;
+  /** Configurable per-quiz projector footer text (leave empty to hide footer). */
+  footerText?: string;
+  /** Optional relative scale multipliers (default 1.0) for auditorium legibility. */
+  schoolLogoScale?: number;
+  schoolNameScale?: number;
+  presidentPortraitScale?: number;
+  tributeTextScale?: number;
 }
 
 export interface StageTemplateConfig {
@@ -497,6 +504,7 @@ export type ScreenMode =
   | 'ROUND_SUMMARY'
   | 'ELIMINATION_ANNOUNCEMENT'
   | 'FINAL_PODIUM'
+  | 'QUIZ_WRAPPED_SHOWCASE'
   | 'HOLD_BLANK'
   | 'PAUSED'
   | 'RECOVERY_WAIT'

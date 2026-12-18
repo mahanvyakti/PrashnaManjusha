@@ -1,0 +1,168 @@
+{
+  "trimStartMs": 3574,
+  "rawVideoPath": "D:\\rajan\\Projects\\PrashnaManjusha\\demo-studio\\exhaustive\\raw-video\\page@bea92acf36d8a83c18012e00d263092f.webm",
+  "recordedAtIso": "2026-12-18T11:35:00.949Z",
+  "pageErrors": [],
+  "scenes": [
+    {
+      "id": "ex_01",
+      "title": "Opening Hook & Offline Architecture",
+      "audioFile": "audio/ex_01.mp3",
+      "audioDurationMs": 25968,
+      "bufferAfterMs": 600,
+      "start_ms": 3575,
+      "end_ms": 30150,
+      "actualVisualDurationMs": 26575
+    },
+    {
+      "id": "ex_02",
+      "title": "Quiz Lifecycle — Creation, Metadata & Rules",
+      "audioFile": "audio/ex_02.mp3",
+      "audioDurationMs": 27312,
+      "bufferAfterMs": 600,
+      "start_ms": 30151,
+      "end_ms": 58070,
+      "actualVisualDurationMs": 27919
+    },
+    {
+      "id": "ex_03",
+      "title": "Tournament Architecture — Bracket, Mindmap & Fixtures",
+      "audioFile": "audio/ex_03.mp3",
+      "audioDurationMs": 28008,
+      "bufferAfterMs": 600,
+      "start_ms": 58071,
+      "end_ms": 86691,
+      "actualVisualDurationMs": 28620
+    },
+    {
+      "id": "ex_04",
+      "title": "Question Lifecycle — Authoring, Versioning & Grouping",
+      "audioFile": "audio/ex_04.mp3",
+      "audioDurationMs": 30480,
+      "bufferAfterMs": 600,
+      "start_ms": 86692,
+      "end_ms": 121857,
+      "actualVisualDurationMs": 35165
+    },
+    {
+      "id": "ex_05",
+      "title": "Teams 360 Hub & Pre-Flight Readiness",
+      "audioFile": "audio/ex_05.mp3",
+      "audioDurationMs": 30048,
+      "bufferAfterMs": 600,
+      "start_ms": 121858,
+      "end_ms": 152522,
+      "actualVisualDurationMs": 30664
+    },
+    {
+      "id": "ex_06",
+      "title": "Stage Themes, Branding Sliders & UI Color Modes",
+      "audioFile": "audio/ex_06.mp3",
+      "audioDurationMs": 30624,
+      "bufferAfterMs": 600,
+      "start_ms": 152522,
+      "end_ms": 189042,
+      "actualVisualDurationMs": 36520
+    },
+    {
+      "id": "ex_07",
+      "title": "Pre-Stage Ritual — Rules, Graphical Stage Seating & Round Intro",
+      "audioFile": "audio/ex_07.mp3",
+      "audioDurationMs": 25128,
+      "bufferAfterMs": 600,
+      "start_ms": 189043,
+      "end_ms": 218722,
+      "actualVisualDurationMs": 29679
+    },
+    {
+      "id": "ex_08",
+      "title": "Live KBC Conducting — Trilingual Switch & 4-Step Rhythm",
+      "audioFile": "audio/ex_08.mp3",
+      "audioDurationMs": 27000,
+      "bufferAfterMs": 600,
+      "start_ms": 218724,
+      "end_ms": 252089,
+      "actualVisualDurationMs": 33365
+    },
+    {
+      "id": "ex_09",
+      "title": "Pass/Bounce, Atomic Undo & Pause/Resume Lifecycle",
+      "audioFile": "audio/ex_09.mp3",
+      "audioDurationMs": 29544,
+      "bufferAfterMs": 600,
+      "start_ms": 252091,
+      "end_ms": 282250,
+      "actualVisualDurationMs": 30159
+    },
+    {
+      "id": "ex_10",
+      "title": "Sound Cues, Simplified Mode, Synced Projector & LAN Buzzer",
+      "audioFile": "audio/ex_10.mp3",
+      "audioDurationMs": 26136,
+      "bufferAfterMs": 600,
+      "start_ms": 282250,
+      "end_ms": 309529,
+      "actualVisualDurationMs": 27279
+    },
+    {
+      "id": "ex_11",
+      "title": "Universal Import/Export, Excel Dedupe & SQLite Vault",
+      "audioFile": "audio/ex_11.mp3",
+      "audioDurationMs": 26496,
+      "bufferAfterMs": 600,
+      "start_ms": 309530,
+      "end_ms": 336638,
+      "actualVisualDurationMs": 27108
+    },
+    {
+      "id": "ex_12",
+      "title": "Multi-Year Analytics Engine",
+      "audioFile": "audio/ex_12.mp3",
+      "audioDurationMs": 20928,
+      "bufferAfterMs": 600,
+      "start_ms": 336638,
+      "end_ms": 358182,
+      "actualVisualDurationMs": 21544
+    },
+    {
+      "id": "ex_13",
+      "title": "PrashnaManjusha Wrapped Studio & Live Projector Showcase",
+      "audioFile": "audio/ex_13.mp3",
+      "audioDurationMs": 27384,
+      "bufferAfterMs": 600,
+      "start_ms": 358182,
+      "end_ms": 386176,
+      "actualVisualDurationMs": 27994
+    },
+    {
+      "id": "ex_14",
+      "title": "School Committee Reports & Tamper-Evident SHA-256 Audit",
+      "audioFile": "audio/ex_14.mp3",
+      "audioDurationMs": 24168,
+      "bufferAfterMs": 600,
+      "start_ms": 386177,
+      "end_ms": 410954,
+      "actualVisualDurationMs": 24777
+    },
+    {
+      "id": "ex_15",
+      "title": "Print & Certificate Studio — All Four Print Formats",
+      "audioFile": "audio/ex_15.mp3",
+      "audioDurationMs": 22968,
+      "bufferAfterMs": 600,
+      "start_ms": 410954,
+      "end_ms": 434528,
+      "actualVisualDurationMs": 23574
+    },
+    {
+      "id": "ex_16",
+      "title": "Bilingual User Manual & Championship Final Podium",
+      "audioFile": "audio/ex_16.mp3",
+      "audioDurationMs": 27312,
+      "bufferAfterMs": 800,
+      "start_ms": 434528,
+      "end_ms": 462646,
+      "actualVisualDurationMs": 28118
+    }
+  ]
+}

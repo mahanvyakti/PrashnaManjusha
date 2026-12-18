@@ -1,0 +1,68 @@
+{
+  "trimStartMs": 4125,
+  "rawVideoPath": "D:\\rajan\\Projects\\PrashnaManjusha\\demo-studio\\highlights\\raw-video\\page@5b130b17090cd2d27c560117d0cdb512.webm",
+  "recordedAtIso": "2026-12-18T11:45:57.965Z",
+  "pageErrors": [],
+  "scenes": [
+    {
+      "id": "hl_01",
+      "title": "Hook — Offline KBC Stage & 16-Team Bracket",
+      "audioFile": "audio/hl_01.mp3",
+      "audioDurationMs": 20520,
+      "bufferAfterMs": 550,
+      "start_ms": 4126,
+      "end_ms": 25211,
+      "actualVisualDurationMs": 21085
+    },
+    {
+      "id": "hl_02",
+      "title": "Trilingual Question Bank & Custom Stage Branding",
+      "audioFile": "audio/hl_02.mp3",
+      "audioDurationMs": 20856,
+      "bufferAfterMs": 550,
+      "start_ms": 25212,
+      "end_ms": 46628,
+      "actualVisualDurationMs": 21416
+    },
+    {
+      "id": "hl_03",
+      "title": "Live KBC Stage Conducting & Synced Projector",
+      "audioFile": "audio/hl_03.mp3",
+      "audioDurationMs": 24960,
+      "bufferAfterMs": 550,
+      "start_ms": 46628,
+      "end_ms": 92423,
+      "actualVisualDurationMs": 45795
+    },
+    {
+      "id": "hl_04",
+      "title": "PrashnaManjusha Wrapped & Live Projector Showcase",
+      "audioFile": "audio/hl_04.mp3",
+      "audioDurationMs": 16080,
+      "bufferAfterMs": 550,
+      "start_ms": 92425,
+      "end_ms": 119736,
+      "actualVisualDurationMs": 27311
+    },
+    {
+      "id": "hl_05",
+      "title": "SHA-256 Committee Reports, Certificates & SQLite Vault",
+      "audioFile": "audio/hl_05.mp3",
+      "audioDurationMs": 16392,
+      "bufferAfterMs": 550,
+      "start_ms": 119738,
+      "end_ms": 149814,
+      "actualVisualDurationMs": 30076
+    },
+    {
+      "id": "hl_06",
+      "title": "Championship Podium Wrap-Up",
+      "audioFile": "audio/hl_06.mp3",
+      "audioDurationMs": 8232,
+      "bufferAfterMs": 750,
+      "start_ms": 149817,
+      "end_ms": 161406,
+      "actualVisualDurationMs": 11589
+    }
+  ]
+}

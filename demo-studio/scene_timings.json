@@ -1,0 +1,108 @@
+{
+  "trimStartMs": 11607,
+  "rawVideoPath": "D:\\rajan\\Projects\\PrashnaManjusha\\demo-studio\\raw-video\\page@648e9b1be91844cb11310dcb6fd334a0.webm",
+  "recordedAtIso": "2026-12-18T09:48:42.964Z",
+  "pageErrors": [],
+  "scenes": [
+    {
+      "id": "scene_01",
+      "title": "Hook — Broadcast-Grade Offline Quiz Stage",
+      "audioFile": "audio/scene_01.mp3",
+      "audioDurationMs": 20904,
+      "bufferAfterMs": 650,
+      "start_ms": 11607,
+      "end_ms": 33169,
+      "actualVisualDurationMs": 21562
+    },
+    {
+      "id": "scene_02",
+      "title": "Core Workflow 1 — 16-Team Tournament Architecture",
+      "audioFile": "audio/scene_02.mp3",
+      "audioDurationMs": 20328,
+      "bufferAfterMs": 650,
+      "start_ms": 33169,
+      "end_ms": 54150,
+      "actualVisualDurationMs": 20981
+    },
+    {
+      "id": "scene_03",
+      "title": "Core Workflow 2 — Trilingual Question Studio & Teams 360",
+      "audioFile": "audio/scene_03.mp3",
+      "audioDurationMs": 22656,
+      "bufferAfterMs": 650,
+      "start_ms": 54150,
+      "end_ms": 77609,
+      "actualVisualDurationMs": 23459
+    },
+    {
+      "id": "scene_04",
+      "title": "Stage Branding Studio & Pre-Flight Readiness",
+      "audioFile": "audio/scene_04.mp3",
+      "audioDurationMs": 21432,
+      "bufferAfterMs": 650,
+      "start_ms": 77610,
+      "end_ms": 99698,
+      "actualVisualDurationMs": 22088
+    },
+    {
+      "id": "scene_05",
+      "title": "Core Workflow 3 — Live KBC Stage Conducting",
+      "audioFile": "audio/scene_05.mp3",
+      "audioDurationMs": 27600,
+      "bufferAfterMs": 650,
+      "start_ms": 99699,
+      "end_ms": 133933,
+      "actualVisualDurationMs": 34234
+    },
+    {
+      "id": "scene_06",
+      "title": "Power Feature — Pass/Bounce, Undo & Synced Projector",
+      "audioFile": "audio/scene_06.mp3",
+      "audioDurationMs": 21912,
+      "bufferAfterMs": 650,
+      "start_ms": 133934,
+      "end_ms": 165158,
+      "actualVisualDurationMs": 31224
+    },
+    {
+      "id": "scene_07",
+      "title": "Edge Feature — Display Guard, LAN Roles & Vault Backup",
+      "audioFile": "audio/scene_07.mp3",
+      "audioDurationMs": 24048,
+      "bufferAfterMs": 650,
+      "start_ms": 165159,
+      "end_ms": 190219,
+      "actualVisualDurationMs": 25060
+    },
+    {
+      "id": "scene_08",
+      "title": "Post-Quiz Delight — PrashnaManjusha Wrapped Studio",
+      "audioFile": "audio/scene_08.mp3",
+      "audioDurationMs": 19992,
+      "bufferAfterMs": 650,
+      "start_ms": 190220,
+      "end_ms": 212172,
+      "actualVisualDurationMs": 21952
+    },
+    {
+      "id": "scene_09",
+      "title": "Governance — Multi-Year Analytics, SHA-256 Reports & Certificates",
+      "audioFile": "audio/scene_09.mp3",
+      "audioDurationMs": 22152,
+      "bufferAfterMs": 650,
+      "start_ms": 212172,
+      "end_ms": 234985,
+      "actualVisualDurationMs": 22813
+    },
+    {
+      "id": "scene_10",
+      "title": "Wrap-Up — Bilingual Manual & Championship Podium",
+      "audioFile": "audio/scene_10.mp3",
+      "audioDurationMs": 16128,
+      "bufferAfterMs": 800,
+      "start_ms": 234985,
+      "end_ms": 251919,
+      "actualVisualDurationMs": 16934
+    }
+  ]
+}

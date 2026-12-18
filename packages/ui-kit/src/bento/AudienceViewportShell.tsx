@@ -95,24 +95,43 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
     ...(stageBranding || {}),
   };
   const placement = branding.placement || stageTemplate?.brandingPlacement || 'TOP_RIBBON';
+  const rawTributeNameAlias = (branding as any).tributeName;
+  const rawTributeSubAlias = (branding as any).tributeSubtitle;
   const resolvedTributeName =
     branding.presidentTributeNameLocalized?.[language] ||
+    (typeof rawTributeNameAlias === 'object' ? rawTributeNameAlias?.[language] : rawTributeNameAlias) ||
     branding.presidentTributeName ||
+    branding.presidentTributeNameLocalized?.mr ||
     branding.presidentTributeNameLocalized?.en ||
-    branding.presidentTributeNameLocalized?.mr;
+    (typeof rawTributeNameAlias === 'object' ? rawTributeNameAlias?.mr || rawTributeNameAlias?.en : undefined);
   const resolvedTributeSubtitle =
     branding.presidentTributeSubtitleLocalized?.[language] ||
+    (typeof rawTributeSubAlias === 'object' ? rawTributeSubAlias?.[language] : rawTributeSubAlias) ||
     branding.presidentTributeSubtitle ||
+    branding.presidentTributeSubtitleLocalized?.mr ||
     branding.presidentTributeSubtitleLocalized?.en ||
-    branding.presidentTributeSubtitleLocalized?.mr;
+    (typeof rawTributeSubAlias === 'object' ? rawTributeSubAlias?.mr || rawTributeSubAlias?.en : undefined);
   const hasLogo = Boolean(branding.schoolLogoUrl);
   const hasPortrait = Boolean(branding.presidentPortraitUrl || resolvedTributeName);
+  const logoScale = Math.max(0.7, Math.min(1.6, branding.schoolLogoScale ?? 1));
+  const schoolNameScale = Math.max(0.75, Math.min(1.6, branding.schoolNameScale ?? 1));
+  const portraitScale = Math.max(0.8, Math.min(1.6, branding.presidentPortraitScale ?? 1));
+  const tributeScale = Math.max(0.75, Math.min(1.5, branding.tributeTextScale ?? 1));
+  const effectiveFooterText =
+    branding.footerText !== undefined ? branding.footerText.trim() : (sponsorFooterText || '').trim();
   const isKbc = stageTemplate?.visualPreset === 'KBC_CLASSIC';
   const isKbcTimer = stageTemplate?.timerStyle === 'KBC_ARC';
 
   const timerSeconds =
     typeof timerRemainingMs === 'number' ? Math.max(0, Math.ceil(timerRemainingMs / 1000)) : null;
   const isCriticalTimer = timerSeconds !== null && timerSeconds <= 5 && timerStatus === 'RUNNING';
+  const hasPortraitSlot = placement !== 'SIDE_RAIL' && hasPortrait;
+  const hasTimerSlot = timerSeconds !== null;
+  const headerGridColumns = hasPortraitSlot
+    ? hasTimerSlot
+      ? 'minmax(0, 4.1fr) minmax(0, 3.2fr) auto minmax(0, 3.5fr)'
+      : 'minmax(0, 4.2fr) minmax(0, 2.6fr) minmax(0, 3.8fr)'
+    : 'repeat(12, 1fr)';
 
   return (
     <div
@@ -208,13 +227,10 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         data-testid="audience-bento-header"
         style={{
           display: 'grid',
-          gridTemplateColumns:
-            placement !== 'SIDE_RAIL' && hasPortrait
-              ? 'minmax(0, 4fr) minmax(0, 3.2fr) auto minmax(0, 3.2fr)'
-              : 'repeat(12, 1fr)',
+          gridTemplateColumns: headerGridColumns,
           gap: '1.1vw',
-          alignItems: 'center',
-          minHeight: '11.5vh',
+          alignItems: 'stretch',
+          minHeight: '13.2vh',
           marginBottom: '1.6vh',
           position: 'relative',
           zIndex: 2,
@@ -223,14 +239,14 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         {/* Zone 1: School Emblem + Organization & Round Info */}
         <div
           style={{
-            gridColumn: placement !== 'SIDE_RAIL' && hasPortrait ? 'auto' : 'span 5',
+            gridColumn: hasPortraitSlot ? 'auto' : hasTimerSlot ? 'span 5' : 'span 7',
             backgroundColor: theme.cardSurfaceHex,
             border: `2px solid ${theme.cardBorderHex}`,
             borderRadius: '1.4vh',
             padding: '1vh 1.2vw',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.9vw',
+            gap: '1vw',
             minWidth: 0,
           }}
         >
@@ -240,31 +256,53 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
               src={branding.schoolLogoUrl}
               alt="School Emblem"
               style={{
-                height: '7.5vh',
-                width: '7.5vh',
+                height: `${(10.2 * logoScale).toFixed(2)}vh`,
+                width: `${(10.2 * logoScale).toFixed(2)}vh`,
+                maxHeight: '15.5vh',
+                maxWidth: '15.5vh',
                 objectFit: 'contain',
-                borderRadius: '0.8vh',
+                borderRadius: '0.9vh',
                 flexShrink: 0,
                 backgroundColor: 'rgba(255,255,255,0.08)',
-                padding: '0.3vh',
+                padding: '0.35vh',
               }}
             />
           )}
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: '2vh', fontWeight: 700, color: theme.accentBrandHex, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div
+              data-testid="audience-school-name"
+              style={{
+                fontSize: `${(2.7 * schoolNameScale).toFixed(2)}vh`,
+                fontWeight: 800,
+                color: theme.accentBrandHex,
+                lineHeight: 1.22,
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
+              }}
+            >
               {organizationName}
             </div>
-            <div style={{ fontSize: '2.5vh', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <div
+              style={{
+                fontSize: '2.35vh',
+                fontWeight: 800,
+                lineHeight: 1.22,
+                marginTop: '0.25vh',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
+              }}
+            >
               {roundTitle ?? strings.appName}
               {questionCounterText ? ` • ${questionCounterText}` : ''}
             </div>
           </div>
         </div>
 
-        {/* Zone 2: Active / Passed Team OR Buzzer Status */}
+        {/* Zone 2: Active / Passed Team OR Buzzer Status OR Event Banner */}
         <div
           style={{
-            gridColumn: placement !== 'SIDE_RAIL' && hasPortrait ? 'auto' : 'span 4',
+            gridColumn: hasPortraitSlot ? 'auto' : hasTimerSlot ? 'span 4' : 'span 5',
             backgroundColor: theme.cardSurfaceHex,
             border: `2px solid ${
               buzzerState?.status === 'OPEN'
@@ -280,7 +318,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             borderRadius: '1.4vh',
             padding: '1vh 1.2vw',
             display: 'flex',
-            justifyContent: 'space-between',
+            justifyContent: !activeTeamBadge && !(buzzerState && (buzzerState.status === 'OPEN' || buzzerState.status === 'CLAIMED')) ? 'center' : 'space-between',
             alignItems: 'center',
             gap: '0.8vw',
             minWidth: 0,
@@ -297,14 +335,15 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             </div>
           ) : buzzerState && buzzerState.status === 'CLAIMED' && buzzerState.claimedTeamName ? (
             <div data-testid="audience-buzzer-claimed-banner" style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: '1.8vh', color: theme.accentBrandHex, fontWeight: 800 }}>
+              <div style={{ fontSize: '2.1vh', color: theme.accentBrandHex, fontWeight: 800, letterSpacing: '0.03em' }}>
                 BUZZER CLAIMED
               </div>
               <div
                 style={{
-                  fontSize: buzzerState.claimedTeamName.length <= 22 ? '2.6vh' : buzzerState.claimedTeamName.length <= 36 ? '2.1vh' : '1.75vh',
+                  fontSize: buzzerState.claimedTeamName.length <= 22 ? '3.2vh' : buzzerState.claimedTeamName.length <= 36 ? '2.7vh' : '2.25vh',
                   fontWeight: 900,
-                  lineHeight: 1.2,
+                  lineHeight: 1.22,
+                  marginTop: '0.35vh',
                   whiteSpace: 'normal',
                   wordBreak: 'break-word',
                 }}
@@ -315,23 +354,32 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
           ) : activeTeamBadge ? (() => {
             const fullTeamLabel = passedToTeamBadge ? `${activeTeamBadge} ➔ ${passedToTeamBadge}` : activeTeamBadge;
             const teamFontSize =
-              fullTeamLabel.length <= 20
+              fullTeamLabel.length <= 22
+                ? '3.3vh'
+                : fullTeamLabel.length <= 36
                 ? '2.8vh'
-                : fullTeamLabel.length <= 34
-                ? '2.2vh'
-                : fullTeamLabel.length <= 48
-                ? '1.85vh'
-                : '1.6vh';
+                : fullTeamLabel.length <= 50
+                ? '2.4vh'
+                : '2.1vh';
             return (
               <div data-testid="audience-active-team-box" style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: '1.8vh', color: theme.secondaryTextHex, lineHeight: 1.15 }}>
+                <div
+                  style={{
+                    fontSize: '2.1vh',
+                    fontWeight: 800,
+                    color: theme.accentBrandHex,
+                    lineHeight: 1.15,
+                    letterSpacing: '0.02em',
+                  }}
+                >
                   {passedToTeamBadge ? strings.passedToTeamLabel : strings.activeTeamLabel}
                 </div>
                 <div
                   style={{
                     fontSize: teamFontSize,
-                    fontWeight: 800,
-                    lineHeight: 1.2,
+                    fontWeight: 900,
+                    lineHeight: 1.22,
+                    marginTop: '0.4vh',
                     whiteSpace: 'normal',
                     wordBreak: 'break-word',
                   }}
@@ -341,8 +389,34 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
               </div>
             );
           })() : (
-            <div style={{ fontSize: '2.8vh', fontWeight: 700, color: theme.secondaryTextHex }}>
-              {strings.appName}
+            <div style={{ textAlign: 'center', minWidth: 0, width: '100%' }}>
+              <div
+                style={{
+                  fontSize: '2.9vh',
+                  fontWeight: 900,
+                  color: theme.primaryTextHex,
+                  lineHeight: 1.2,
+                  whiteSpace: 'normal',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {strings.appName}
+              </div>
+              {eventTitle && (
+                <div
+                  style={{
+                    fontSize: '1.75vh',
+                    fontWeight: 600,
+                    color: theme.secondaryTextHex,
+                    marginTop: '0.35vh',
+                    lineHeight: 1.2,
+                    whiteSpace: 'normal',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {eventTitle}
+                </div>
+              )}
             </div>
           )}
 
@@ -387,6 +461,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            alignSelf: 'center',
           }}
         >
           {isKbcTimer ? (
@@ -394,8 +469,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
               data-testid="audience-giant-timer"
               style={{
                 position: 'relative',
-                width: '12vh',
-                height: '12vh',
+                width: '13.5vh',
+                height: '13.5vh',
                 flexShrink: 0,
                 display: 'flex',
                 alignItems: 'center',
@@ -441,7 +516,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
                 style={{
                   position: 'relative',
                   zIndex: 2,
-                  fontSize: '8vh', // Mandatory 8vh minimum timer height (FR-U-002)
+                  fontSize: '5.8vh',
                   lineHeight: 1,
                   fontWeight: 900,
                   fontFamily: "var(--font-outlier), 'JetBrains Mono', monospace",
@@ -490,35 +565,58 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '0.7vw',
+              gap: '0.9vw',
               backgroundColor: theme.cardSurfaceHex,
               border: `2px solid ${theme.accentBrandHex}`,
               borderRadius: '1.4vh',
-              padding: '0.8vh 1vw',
+              padding: '0.8vh 1.1vw',
               minWidth: 0,
             }}
           >
             {branding.presidentPortraitUrl && (
               <img
+                data-testid="audience-president-portrait"
                 src={branding.presidentPortraitUrl}
                 alt={resolvedTributeName || 'Former School President'}
                 style={{
-                  height: '7.5vh',
-                  width: '6.8vh',
+                  height: `${(11.6 * portraitScale).toFixed(2)}vh`,
+                  width: `${(10.2 * portraitScale).toFixed(2)}vh`,
+                  maxHeight: '16.5vh',
+                  maxWidth: '15vh',
                   objectFit: 'cover',
-                  borderRadius: '0.8vh',
-                  border: `1.5px solid ${theme.accentBrandHex}`,
+                  objectPosition: 'center top',
+                  borderRadius: '0.9vh',
+                  border: `2px solid ${theme.accentBrandHex}`,
                   flexShrink: 0,
                 }}
               />
             )}
             {resolvedTributeName && (
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontSize: '2vh', fontWeight: 800, color: theme.accentBrandHex, lineHeight: 1.25 }}>
+                <div
+                  style={{
+                    fontSize: `${(2.6 * tributeScale).toFixed(2)}vh`,
+                    fontWeight: 800,
+                    color: theme.accentBrandHex,
+                    lineHeight: 1.22,
+                    whiteSpace: 'normal',
+                    overflowWrap: 'anywhere',
+                    wordBreak: 'break-word',
+                  }}
+                >
                   {resolvedTributeName}
                 </div>
                 {resolvedTributeSubtitle && (
-                  <div style={{ fontSize: '1.5vh', color: theme.secondaryTextHex, lineHeight: 1.25, marginTop: '0.2vh' }}>
+                  <div
+                    style={{
+                      fontSize: `${(1.8 * tributeScale).toFixed(2)}vh`,
+                      color: theme.secondaryTextHex,
+                      lineHeight: 1.25,
+                      marginTop: '0.3vh',
+                      whiteSpace: 'normal',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
                     {resolvedTributeSubtitle}
                   </div>
                 )}
@@ -604,8 +702,8 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
         )}
       </div>
 
-      {/* Sponsor / Event Footer (FR-W-003) */}
-      {sponsorFooterText && (
+      {/* Sponsor / Event Footer (FR-W-003 — Configurable per quiz, hidden when empty) */}
+      {effectiveFooterText && (
         <footer
           data-testid="audience-bento-footer"
           style={{
@@ -620,7 +718,7 @@ export const AudienceViewportShell: React.FC<AudienceViewportShellProps> = ({
             zIndex: 2,
           }}
         >
-          <span>{sponsorFooterText}</span>
+          <span>{effectiveFooterText}</span>
           <span>{strings.appName}</span>
         </footer>
       )}

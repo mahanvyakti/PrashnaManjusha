@@ -19,6 +19,7 @@ export interface PersistedLiveSnapshot {
   passedToTeamIdx: number | null;
   passCount?: number;
   screenMode: string;
+  wrappedSlideIdx?: number;
   selectedOptionIds?: string[];
   isSelectionLocked?: boolean;
   revealedPhase?: 'SHOWN' | 'LOCKED' | 'REVEALED';

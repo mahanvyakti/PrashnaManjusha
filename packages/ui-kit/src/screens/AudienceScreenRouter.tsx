@@ -107,63 +107,240 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
         )}/${formatNumerals(projection.totalQuestionsInRound, effectiveDevanagari)}`
       : undefined;
 
-  const renderLeaderboardGrid = (titleText: string) => (
-    <div
-      data-testid={`screen-${projection.screenMode}`}
-      style={{
-        gridColumn: 'span 12',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.8vh',
-      }}
-    >
-      <h1 style={{ fontSize: '4.5vh', fontWeight: 900, margin: 0 }}>{titleText}</h1>
+  const renderLeaderboardGrid = (titleText: string) => {
+    const entries = getLeaderboardEntries();
+    const isPodiumMode = projection.screenMode === 'FINAL_PODIUM';
+    const isSingleCol = entries.length <= 5;
+    const maxScore = Math.max(
+      1,
+      ...entries.map((e: any) => Math.max(0, Number(e.scoreHalfPoints ?? 0)))
+    );
+    const ptsUnit = language === 'mr' ? 'गुण' : language === 'hi' ? 'अंक' : 'pts';
+    const rankPalette = (rank: number): { bg: string; border: string; ink: string } => {
+      if (rank === 1) return { bg: '#f59e0b', border: '#fcd34d', ink: '#11141c' };
+      if (rank === 2) return { bg: '#cbd5e1', border: '#e2e8f0', ink: '#11141c' };
+      if (rank === 3) return { bg: '#d97706', border: '#fdba74', ink: '#F8FAFC' };
+      return {
+        bg: theme.backgroundHex,
+        border: theme.cardBorderHex,
+        ink: theme.primaryTextHex,
+      };
+    };
+
+    return (
       <div
+        data-testid={`screen-${projection.screenMode}`}
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, 1fr)',
-          gap: '1.6vh 2vw',
+          gridColumn: 'span 12',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '1.6vh',
+          minHeight: 0,
+          overflow: 'hidden',
         }}
       >
-        {getLeaderboardEntries().map((row: any, rowIdx: number) => (
-          <div
-            key={row.teamId}
-            data-testid={`leaderboard-row-${row.teamId}`}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            borderBottom: `2px solid ${theme.cardBorderHex}`,
+            paddingBottom: '1vh',
+          }}
+        >
+          <h1
             style={{
-              backgroundColor: theme.cardSurfaceHex,
+              fontSize: '4.2vh',
+              fontWeight: 900,
+              margin: 0,
               color: theme.primaryTextHex,
-              border: `2px solid ${row.status === 'ELIMINATED' ? theme.wrongTileBorderHex : theme.cardBorderHex}`,
-              borderRadius: '1.4vh',
-              padding: '1.8vh 2vw',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
+              letterSpacing: '-0.01em',
             }}
           >
-            <div>
-              <div style={{ fontSize: '3.2vh', fontWeight: 900, color: theme.primaryTextHex }}>
-                #{formatNumerals(row.rank, effectiveDevanagari)} • {formatTableBadgeLocalized(row.tableBadge, rowIdx + 1)}:{' '}
-                {row.teamName}
+            {titleText}
+          </h1>
+          <span
+            style={{
+              fontSize: '2.1vh',
+              fontWeight: 700,
+              color: theme.accentBrandHex,
+              fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+            }}
+          >
+            {formatNumerals(entries.length, effectiveDevanagari)}{' '}
+            {language === 'mr' ? 'संघ' : language === 'hi' ? 'टीमें' : entries.length === 1 ? 'Team' : 'Teams'}
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isSingleCol ? '1fr' : 'repeat(2, minmax(0, 1fr))',
+            gap: isSingleCol ? '1.4vh' : '1.2vh 1.6vw',
+            alignContent: 'start',
+          }}
+        >
+          {entries.map((row: any, rowIdx: number) => {
+            const rankNum = Number(row.rank ?? rowIdx + 1);
+            const scoreHalf = Number(row.scoreHalfPoints ?? 0);
+            const barPct = Math.max(0, Math.min(100, Math.round((Math.max(0, scoreHalf) / maxScore) * 100)));
+            const medal = rankPalette(rankNum);
+            const isLeader = rankNum === 1 && scoreHalf > 0;
+            const isElim = row.status === 'ELIMINATED';
+            const rankCount = entries.filter((e: any) => Number(e.rank ?? 0) === rankNum).length;
+
+            return (
+              <div
+                key={row.teamId}
+                data-testid={`leaderboard-row-${row.teamId}`}
+                style={{
+                  backgroundColor: theme.cardSurfaceHex,
+                  color: theme.primaryTextHex,
+                  border: `${isLeader || isPodiumMode && rankNum <= 3 ? '2.5px' : '1.5px'} solid ${
+                    isElim
+                      ? theme.wrongTileBorderHex
+                      : isLeader
+                      ? theme.accentBrandHex
+                      : theme.cardBorderHex
+                  }`,
+                  borderRadius: '1.4vh',
+                  padding: isSingleCol ? '1.5vh 1.8vw' : '1.1vh 1.3vw',
+                  display: 'grid',
+                  gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+                  alignItems: 'center',
+                  gap: isSingleCol ? '1.5vw' : '1vw',
+                  opacity: isElim ? 0.65 : 1,
+                }}
+              >
+                {/* Zone A: Clean Rank Badge */}
+                <div
+                  style={{
+                    width: isSingleCol ? '6.4vh' : '5.2vh',
+                    height: isSingleCol ? '6.4vh' : '5.2vh',
+                    borderRadius: '1.2vh',
+                    backgroundColor: medal.bg,
+                    border: `2px solid ${medal.border}`,
+                    color: medal.ink,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                  }}
+                >
+                  <span style={{ fontSize: isSingleCol ? '3vh' : '2.4vh', fontWeight: 900, lineHeight: 1 }}>
+                    #{formatNumerals(rankNum, effectiveDevanagari)}
+                  </span>
+                  {rankCount > 1 && (
+                    <span style={{ fontSize: '1.15vh', fontWeight: 800, opacity: 0.9, marginTop: '0.15vh' }}>
+                      {language === 'mr' ? 'बरोबरी' : language === 'hi' ? 'बराबर' : 'TIE'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Zone B + C: Team Name, School/Table Metadata & Proportional Score Bar */}
+                <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.45vh' }}>
+                  <div
+                    style={{
+                      fontSize: isSingleCol ? '3.1vh' : '2.35vh',
+                      fontWeight: 900,
+                      color: theme.primaryTextHex,
+                      lineHeight: 1.2,
+                      whiteSpace: 'normal',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {row.teamName}
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.8vw',
+                      flexWrap: 'wrap',
+                      fontSize: isSingleCol ? '1.95vh' : '1.6vh',
+                      color: theme.secondaryTextHex,
+                      fontWeight: 600,
+                    }}
+                  >
+                    <span
+                      style={{
+                        padding: '0.15vh 0.6vw',
+                        borderRadius: '999px',
+                        backgroundColor: theme.backgroundHex,
+                        border: `1px solid ${theme.cardBorderHex}`,
+                        color: theme.primaryTextHex,
+                        fontSize: isSingleCol ? '1.65vh' : '1.4vh',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {formatTableBadgeLocalized(row.tableBadge, rowIdx + 1)}
+                    </span>
+                    {row.schoolName && <span style={{ minWidth: 0 }}>{row.schoolName}</span>}
+                  </div>
+                  {/* Proportional Leader Bar */}
+                  <div
+                    style={{
+                      height: '0.65vh',
+                      width: '100%',
+                      borderRadius: '999px',
+                      backgroundColor: 'rgba(148, 163, 184, 0.22)',
+                      overflow: 'hidden',
+                      marginTop: '0.2vh',
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${barPct}%`,
+                        borderRadius: '999px',
+                        backgroundColor: isLeader ? theme.accentBrandHex : medal.bg,
+                        transition: 'width 0.35s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Zone D: Tabular Score Readout */}
+                <div
+                  style={{
+                    textAlign: 'right',
+                    flexShrink: 0,
+                    paddingLeft: '0.8vw',
+                    fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: isSingleCol ? '4.8vh' : '3.6vh',
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      color: isLeader ? theme.accentBrandHex : theme.primaryTextHex,
+                    }}
+                  >
+                    {formatScoreHalfPoints(scoreHalf, effectiveDevanagari)}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: isSingleCol ? '1.65vh' : '1.35vh',
+                      fontWeight: 700,
+                      color: theme.secondaryTextHex,
+                      marginTop: '0.25vh',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    {ptsUnit}
+                  </div>
+                </div>
               </div>
-              <div style={{ fontSize: '2.2vh', color: theme.secondaryTextHex }}>
-                {row.schoolName}
-              </div>
-            </div>
-            <div
-              style={{
-                fontSize: '4.8vh',
-                fontWeight: 900,
-                fontFamily: "'JetBrains Mono', monospace",
-                color: theme.accentBrandHex,
-              }}
-            >
-              {formatScoreHalfPoints(row.scoreHalfPoints, effectiveDevanagari)}
-            </div>
-          </div>
-        ))}
+            );
+          })}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderScreenContent = () => {
     switch (projection.screenMode) {
@@ -443,6 +620,240 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
 
       case 'FINAL_PODIUM':
         return renderLeaderboardGrid(strings.finalPodiumTitle);
+
+      case 'QUIZ_WRAPPED_SHOWCASE': {
+        const ws = projection.wrappedShowcase;
+        if (!ws || !ws.card) {
+          return renderLeaderboardGrid(strings.finalPodiumTitle);
+        }
+        const card = ws.card;
+        const slideAccent = card.accentHex || theme.accentBrandHex;
+        return (
+          <div
+            data-testid="screen-QUIZ_WRAPPED_SHOWCASE"
+            style={{
+              gridColumn: 'span 12',
+              backgroundColor: theme.cardSurfaceHex,
+              color: theme.primaryTextHex,
+              border: `2.5px solid ${slideAccent}`,
+              borderRadius: '2vh',
+              padding: '3vh 3.5vw',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: '2vh',
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            {/* Top Progress Bar & Eyebrow */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2vh' }}>
+              <div style={{ display: 'flex', gap: '0.6vw' }}>
+                {Array.from({ length: Math.max(1, ws.totalSlides) }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      flex: 1,
+                      height: '0.55vh',
+                      borderRadius: '999px',
+                      backgroundColor: idx <= ws.slideIndex ? slideAccent : 'rgba(148,163,184,0.28)',
+                    }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span
+                  style={{
+                    fontSize: '2vh',
+                    fontWeight: 800,
+                    color: slideAccent,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {card.eyebrow}
+                </span>
+                <span
+                  style={{
+                    fontSize: '1.8vh',
+                    fontWeight: 700,
+                    color: theme.secondaryTextHex,
+                    fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                  }}
+                >
+                  {formatNumerals(ws.slideIndex + 1, effectiveDevanagari)} / {formatNumerals(ws.totalSlides, effectiveDevanagari)}
+                </span>
+              </div>
+              <h1 style={{ fontSize: '4.6vh', fontWeight: 900, margin: 0, lineHeight: 1.15 }}>
+                {card.headline}
+              </h1>
+              {card.subheadline && (
+                <div style={{ fontSize: '2.4vh', color: theme.secondaryTextHex, fontWeight: 600 }}>
+                  {card.subheadline}
+                </div>
+              )}
+            </div>
+
+            {/* Dynamic Slide Body */}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '2vh', minHeight: 0 }}>
+              {card.heroValue && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    gap: '1.6vw',
+                    padding: '2vh 2.4vw',
+                    borderRadius: '1.6vh',
+                    backgroundColor: theme.backgroundHex,
+                    border: `2px solid ${slideAccent}`,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '7.5vh',
+                      fontWeight: 900,
+                      color: slideAccent,
+                      lineHeight: 1,
+                      fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                    }}
+                  >
+                    {card.heroValue}
+                  </span>
+                  {card.heroLabel && (
+                    <span style={{ fontSize: '2.8vh', fontWeight: 700, color: theme.primaryTextHex }}>
+                      {card.heroLabel}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {card.podium && card.podium.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(3, card.podium.length)}, 1fr)`, gap: '1.6vw' }}>
+                  {card.podium.slice(0, 3).map((p) => (
+                    <div
+                      key={`${p.rank}-${p.teamName}`}
+                      style={{
+                        padding: '2vh 1.6vw',
+                        borderRadius: '1.4vh',
+                        backgroundColor: theme.backgroundHex,
+                        border: `2px solid ${p.rank === 1 ? '#f59e0b' : theme.cardBorderHex}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.6vh',
+                      }}
+                    >
+                      <span style={{ fontSize: '2.2vh', fontWeight: 900, color: p.rank === 1 ? '#f59e0b' : slideAccent }}>
+                        #{formatNumerals(p.rank, effectiveDevanagari)}
+                      </span>
+                      <span style={{ fontSize: '2.7vh', fontWeight: 800, lineHeight: 1.2 }}>{p.teamName}</span>
+                      <span style={{ fontSize: '1.8vh', color: theme.secondaryTextHex }}>{p.schoolName}</span>
+                      <span
+                        style={{
+                          fontSize: '3.4vh',
+                          fontWeight: 900,
+                          color: slideAccent,
+                          marginTop: '0.4vh',
+                          fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                        }}
+                      >
+                        {formatNumerals(p.scorePts, effectiveDevanagari)} pts
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {card.bars && card.bars.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2vh' }}>
+                  {card.bars.slice(0, 5).map((b) => {
+                    const pct = Math.max(4, Math.min(100, Math.round((b.value / Math.max(1, b.max)) * 100)));
+                    return (
+                      <div key={b.label} style={{ display: 'flex', flexDirection: 'column', gap: '0.4vh' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '2.2vh', fontWeight: 700 }}>
+                          <span>{b.label}</span>
+                          <span style={{ color: slideAccent, fontFamily: "'JetBrains Mono', monospace" }}>{b.display}</span>
+                        </div>
+                        <div style={{ height: '1.3vh', borderRadius: '999px', backgroundColor: 'rgba(148,163,184,0.22)', overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${pct}%`, borderRadius: '999px', backgroundColor: slideAccent }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {card.stats && card.stats.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(4, card.stats.length)}, 1fr)`, gap: '1.4vw' }}>
+                  {card.stats.slice(0, 4).map((st) => (
+                    <div
+                      key={st.label}
+                      style={{
+                        padding: '1.6vh 1.4vw',
+                        borderRadius: '1.2vh',
+                        backgroundColor: theme.backgroundHex,
+                        border: `1.5px solid ${theme.cardBorderHex}`,
+                      }}
+                    >
+                      <div style={{ fontSize: '1.7vh', color: theme.secondaryTextHex, fontWeight: 700 }}>{st.label}</div>
+                      <div
+                        style={{
+                          fontSize: '3.4vh',
+                          fontWeight: 900,
+                          color: slideAccent,
+                          marginTop: '0.3vh',
+                          fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                        }}
+                      >
+                        {st.value}
+                      </div>
+                      {st.sub && <div style={{ fontSize: '1.5vh', color: theme.secondaryTextHex, marginTop: '0.2vh' }}>{st.sub}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Footer Badges / Quote */}
+            {(card.quote || (card.badges && card.badges.length > 0)) && (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '1.5vw',
+                  borderTop: `1px solid ${theme.cardBorderHex}`,
+                  paddingTop: '1.2vh',
+                }}
+              >
+                {card.quote && (
+                  <div style={{ fontSize: '2vh', fontStyle: 'italic', color: theme.secondaryTextHex }}>
+                    “{card.quote}”
+                  </div>
+                )}
+                {card.badges && card.badges.length > 0 && (
+                  <div style={{ display: 'flex', gap: '0.6vw', flexWrap: 'wrap' }}>
+                    {card.badges.slice(0, 4).map((badge) => (
+                      <span
+                        key={badge}
+                        style={{
+                          padding: '0.4vh 1vw',
+                          borderRadius: '999px',
+                          backgroundColor: theme.backgroundHex,
+                          border: `1.5px solid ${slideAccent}`,
+                          fontSize: '1.7vh',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {badge}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      }
 
       case 'SPOILER_GUARD_HOLD':
         return (

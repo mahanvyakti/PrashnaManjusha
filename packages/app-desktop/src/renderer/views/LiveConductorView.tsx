@@ -109,6 +109,23 @@ export interface LiveConductorViewProps {
   onToggleShowDidYouKnowOnAudience?: () => void;
   activeMatch?: MatchConfig;
   matchTieNotice?: string | null;
+  tieBreakerModal?: {
+    roundId: string;
+    matchId: string;
+    matchTitle: string;
+    advanceCount: number;
+    guaranteedSlotIds: string[];
+    tiedSlots: Array<{ slotId: string; label: string; scoreHalfPoints: number }>;
+  } | null;
+  parkedTieMatchIds?: string[];
+  onRunTieBreakerQuestionNow?: () => void;
+  onResolveTieBreakerManually?: (selectedTiedSlotIds: string[]) => void;
+  onParkTieBreakerForLater?: () => void;
+  onCloseTieBreakerModal?: () => void;
+  wrappedSlideIdx?: number;
+  wrappedTotalSlides?: number;
+  onChangeWrappedSlide?: (idx: number) => void;
+  onPresentWrappedOnProjector?: () => void;
   slotIdByTeamId?: Record<string, string>;
   onSelectMatch?: (matchId: string) => void;
   onCompleteMatch?: () => void;
@@ -190,6 +207,16 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   onToggleShowDidYouKnowOnAudience,
   activeMatch,
   matchTieNotice,
+  tieBreakerModal,
+  parkedTieMatchIds = [],
+  onRunTieBreakerQuestionNow,
+  onResolveTieBreakerManually,
+  onParkTieBreakerForLater,
+  onCloseTieBreakerModal,
+  wrappedSlideIdx = 0,
+  wrappedTotalSlides = 0,
+  onChangeWrappedSlide,
+  onPresentWrappedOnProjector,
   slotIdByTeamId = {},
   onSelectMatch,
   onCompleteMatch,
@@ -203,6 +230,11 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   const [showMirrorColumn, setShowMirrorColumn] = useState(conductorLayout !== 'SIMPLIFIED');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSoundDrawer, setShowSoundDrawer] = useState(false);
+  const [selectedTieSlotIds, setSelectedTieSlotIds] = useState<string[]>([]);
+
+  React.useEffect(() => {
+    setSelectedTieSlotIds([]);
+  }, [tieBreakerModal?.matchId, tieBreakerModal?.tiedSlots?.length]);
   const [showTableDrawModal, setShowTableDrawModal] = useState(false);
   const [tableModalView, setTableModalView] = useState<'GRAPHIC' | 'LIST'>('GRAPHIC');
   const [confirmSpec, setConfirmSpec] = useState<RiskConfirmSpec | null>(null);
@@ -536,9 +568,19 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                 <button type="button" className="tool-btn" onClick={onOpenAnalytics}>
                   View Analytics
                 </button>
+                {onPresentWrappedOnProjector && (
+                  <button
+                    type="button"
+                    className="tool-btn accent"
+                    data-testid="conductor-present-wrapped-btn"
+                    onClick={onPresentWrappedOnProjector}
+                  >
+                    📽 Present Quiz Wrapped on Projector
+                  </button>
+                )}
                 {onOpenWrapped && (
-                  <button type="button" className="tool-btn accent" onClick={onOpenWrapped}>
-                    ✨ Quiz Wrapped
+                  <button type="button" className="tool-btn" onClick={onOpenWrapped}>
+                    ✨ Quiz Wrapped Studio
                   </button>
                 )}
                 {onOpenReports && (
@@ -796,21 +838,133 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
         )}
       </div>
 
-      {/* Tie Warning Banner (if Match cutoff has tied teams) */}
+      {/* Round Intro / Welcome Quick-Start Banner (Ensures Q1 is never flashed before conductor introduces the round) */}
+      {!isLockedByStatus && (screenMode === 'ROUND_INTRO' || screenMode === 'WELCOME') && (
+        <div
+          role="status"
+          data-testid="conductor-round-intro-banner"
+          className="panel-card"
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '12px 16px',
+            borderColor: 'var(--color-accent)',
+            backgroundColor: 'var(--color-accent-soft)',
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--color-ink)' }}>
+              {screenMode === 'WELCOME'
+                ? 'Audience Projector is on Welcome Screen'
+                : `Audience Projector is showing Round ${activeRound?.index ?? 1} Intro${activeMatch ? ` · ${activeMatch.title}` : ''}`}
+            </div>
+            <div className="panel-subtext">
+              Introduce the round and rules to the audience first. Click below when ready to reveal Question 1 on the projector.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {screenMode === 'WELCOME' && (
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => onChangeScreenMode('ROUND_INTRO')}
+              >
+                Show Round Intro
+              </button>
+            )}
+            <button
+              type="button"
+              className="tool-btn accent"
+              data-testid="conductor-begin-round-q1-btn"
+              onClick={() => onChangeScreenMode('QUESTION_STAGE')}
+            >
+              ▶ Begin Round · Show Q{formatNumerals(posInRound + 1, useDevanagariNumerals)} on Projector
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Wrapped Projector Live Slide Controls (when presenting Quiz Wrapped to audience) */}
+      {screenMode === 'QUIZ_WRAPPED_SHOWCASE' && onChangeWrappedSlide && (
+        <div
+          role="status"
+          data-testid="conductor-wrapped-showcase-bar"
+          className="panel-card"
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '12px 16px',
+            borderColor: 'var(--color-accent)',
+            backgroundColor: 'var(--color-accent-soft)',
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--color-ink)' }}>
+              ✨ Presenting Quiz Wrapped on Audience Projector (Slide {wrappedSlideIdx + 1} / {Math.max(1, wrappedTotalSlides)})
+            </div>
+            <div className="panel-subtext">
+              Step through the recap slides live on the auditorium screen.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="tool-btn"
+              disabled={wrappedSlideIdx <= 0}
+              onClick={() => onChangeWrappedSlide(Math.max(0, wrappedSlideIdx - 1))}
+            >
+              ← Prev Slide
+            </button>
+            <button
+              type="button"
+              className="tool-btn accent"
+              disabled={wrappedSlideIdx >= wrappedTotalSlides - 1}
+              onClick={() => onChangeWrappedSlide(Math.min(Math.max(0, wrappedTotalSlides - 1), wrappedSlideIdx + 1))}
+            >
+              Next Slide →
+            </button>
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => onChangeScreenMode('FINAL_PODIUM')}
+            >
+              Exit to Podium
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Conductor-Only Tie Notice Banner (Never shown on Audience Projector!) */}
       {matchTieNotice && (
         <div
           role="alert"
           className="panel-card"
           style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
             padding: '10px 14px',
             borderColor: 'var(--color-warn)',
             backgroundColor: 'var(--color-warn-soft)',
-            color: 'var(--color-warn)',
+            color: 'var(--color-ink)',
             fontSize: 'var(--text-sm)',
             fontWeight: 600,
           }}
         >
-          ⚠ {matchTieNotice}
+          <span>⚠ {matchTieNotice}</span>
+          {activeMatch && parkedTieMatchIds.includes(activeMatch.id) && onCompleteMatch && (
+            <button type="button" className="tool-btn accent" onClick={onCompleteMatch}>
+              Resolve Tie-Breaker Now
+            </button>
+          )}
         </div>
       )}
 
@@ -894,9 +1048,19 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                 <button type="button" className="tool-btn" onClick={onOpenAnalytics}>
                   Final Analytics
                 </button>
+                {onPresentWrappedOnProjector && (
+                  <button
+                    type="button"
+                    className="tool-btn accent"
+                    data-testid="conductor-present-wrapped-btn"
+                    onClick={onPresentWrappedOnProjector}
+                  >
+                    📽 Present Quiz Wrapped on Projector
+                  </button>
+                )}
                 {onOpenWrapped && (
-                  <button type="button" className="tool-btn accent" onClick={onOpenWrapped}>
-                    ✨ Quiz Wrapped
+                  <button type="button" className="tool-btn" onClick={onOpenWrapped}>
+                    ✨ Quiz Wrapped Studio
                   </button>
                 )}
                 {onOpenReports && (
@@ -1229,7 +1393,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
               washedOutSimulatorEnabled={washedOutSimulator}
               organizationName={organizationName}
               eventTitle={eventTitle}
-              sponsorFooterText="Sponsored by Maharashtra State Education Board"
+              sponsorFooterText={audienceProjection.stageBranding?.footerText ?? ''}
             />
           </ProjectorStageScaler>
 
@@ -1456,6 +1620,122 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
             </div>
           )}
         </div>
+      </ModalDialog>
+
+      {/* Conductor-Only Tie-Breaker Decision Modal (Never pushed to Audience Projector prematurely) */}
+      <ModalDialog
+        isOpen={Boolean(tieBreakerModal)}
+        title={`Tie-Breaker Required — ${tieBreakerModal?.matchTitle || 'Match'}`}
+        onClose={() => onCloseTieBreakerModal?.()}
+        maxWidth="620px"
+      >
+        {tieBreakerModal && (() => {
+          const neededFromTied = Math.max(1, tieBreakerModal.advanceCount - tieBreakerModal.guaranteedSlotIds.length);
+          const canConfirmManual = selectedTieSlotIds.length === neededFromTied;
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div
+                className="quiet-well"
+                style={{
+                  borderColor: 'var(--color-warn)',
+                  backgroundColor: 'var(--color-warn-soft)',
+                  padding: '10px 14px',
+                  fontSize: 'var(--text-sm)',
+                  color: 'var(--color-ink)',
+                }}
+              >
+                <strong>Conductor-Only Decision (Audience screen is unaffected):</strong> Top{' '}
+                <strong>{tieBreakerModal.advanceCount}</strong> advance.{' '}
+                {tieBreakerModal.guaranteedSlotIds.length > 0
+                  ? `${tieBreakerModal.guaranteedSlotIds.length} team(s) already qualified outright; `
+                  : ''}
+                <strong>{tieBreakerModal.tiedSlots.length} teams</strong> are tied for the remaining{' '}
+                <strong>{neededFromTied}</strong> advancing spot(s).
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-muted)', textTransform: 'uppercase' }}>
+                  Tied Teams (Select {neededFromTied} to advance manually, OR run a sudden-death question below)
+                </div>
+                {tieBreakerModal.tiedSlots.map((slot) => {
+                  const checked = selectedTieSlotIds.includes(slot.slotId);
+                  return (
+                    <label
+                      key={slot.slotId}
+                      className="quiet-well"
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 12px',
+                        cursor: 'pointer',
+                        borderColor: checked ? 'var(--color-accent)' : 'var(--color-rule)',
+                        backgroundColor: checked ? 'var(--color-accent-soft)' : 'var(--color-paper)',
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, color: 'var(--color-ink)' }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedTieSlotIds((prev) =>
+                              prev.includes(slot.slotId)
+                                ? prev.filter((id) => id !== slot.slotId)
+                                : prev.length < neededFromTied
+                                ? [...prev, slot.slotId]
+                                : [...prev.slice(1), slot.slotId]
+                            )
+                          }
+                        />
+                        {slot.label}
+                      </span>
+                      <span className="num" style={{ fontWeight: 800, color: 'var(--color-accent)' }}>
+                        {formatScoreHalfPoints(slot.scoreHalfPoints, useDevanagariNumerals)} pts
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px solid var(--color-rule)', paddingTop: '12px' }}>
+                {onRunTieBreakerQuestionNow && (
+                  <button
+                    type="button"
+                    className="tool-btn accent"
+                    data-testid="tie-run-question-now-btn"
+                    onClick={onRunTieBreakerQuestionNow}
+                    style={{ justifyContent: 'center', padding: '10px 14px' }}
+                  >
+                    ⚡ Run Sudden-Death Tie-Breaker Question Now
+                  </button>
+                )}
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+                  {onParkTieBreakerForLater && (
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      data-testid="tie-park-later-btn"
+                      onClick={onParkTieBreakerForLater}
+                    >
+                      📌 Park Tie-Breaker for Later
+                    </button>
+                  )}
+                  {onResolveTieBreakerManually && (
+                    <button
+                      type="button"
+                      className="tool-btn success"
+                      data-testid="tie-confirm-manual-btn"
+                      disabled={!canConfirmManual}
+                      onClick={() => onResolveTieBreakerManually(selectedTieSlotIds)}
+                    >
+                      ✓ Confirm {selectedTieSlotIds.length}/{neededFromTied} Advancing Team(s)
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </ModalDialog>
 
       <RiskConfirmDialog spec={confirmSpec} onClose={() => setConfirmSpec(null)} />
