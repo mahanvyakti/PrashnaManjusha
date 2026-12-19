@@ -1,5 +1,8 @@
 # PrashnaManjusha Release Changelog
 
+## v1.0.5 (Schema v1) — 2026-12-19
+- Fix Vite/browser JSZip UTF-8 filename and content decoding when importing .pmquiz.zip packages
+
 ## v1.0.4 (Schema v1) — 2026-12-19
 - Add Per-Quiz Mixed Buzzer questions, Read-Only Audience Bracket, Live Animated Team Draw, and updated BVM default signatories
 

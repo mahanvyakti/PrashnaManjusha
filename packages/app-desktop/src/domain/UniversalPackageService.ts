@@ -196,8 +196,22 @@ export async function buildCompleteQuizZipArchive(params: {
  * Inspects a .pmquiz.zip archive without mutating any application state.
  */
 export async function inspectZipPackageBuffer(buffer: ArrayBuffer | Uint8Array): Promise<ParsedQuizPackage> {
-  const zip = await JSZip.loadAsync(buffer);
-  const manifestText = await zip.file('manifest.json')?.async('string');
+  const utf8Decoder = new TextDecoder('utf-8');
+  const readUtf8 = async (entry: JSZip.JSZipObject | null | undefined): Promise<string | undefined> => {
+    if (!entry) return undefined;
+    const raw = await entry.async('uint8array');
+    return utf8Decoder.decode(raw);
+  };
+  const zip = await JSZip.loadAsync(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer), {
+    decodeFileName: (bytes) =>
+      typeof bytes === 'string'
+        ? bytes
+        : utf8Decoder.decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)),
+  });
+  const manifestEntry =
+    zip.file('manifest.json') ||
+    Object.values(zip.files).find((f) => !f.dir && f.name.toLowerCase().endsWith('manifest.json'));
+  const manifestText = await readUtf8(manifestEntry);
   if (!manifestText) {
     throw new Error('Invalid .pmquiz.zip archive: missing manifest.json');
   }
@@ -206,7 +220,8 @@ export async function inspectZipPackageBuffer(buffer: ArrayBuffer | Uint8Array):
   const readJson = async <T,>(name: string, fallback: T): Promise<T> => {
     const f = zip.file(name);
     if (!f) return fallback;
-    return JSON.parse(await f.async('string')) as T;
+    const txt = await readUtf8(f);
+    return txt ? (JSON.parse(txt) as T) : fallback;
   };
 
   const quiz = await readJson<StoredQuizRecord | undefined>('quiz.json', undefined);

@@ -1,8 +1,8 @@
 {
-  "appVersion": "1.0.4",
+  "appVersion": "1.0.5",
   "schemaVersion": 1,
   "minCompatibleSchemaVersion": 1,
   "releaseChannel": "stable",
-  "releasedAtIso": "2026-12-19T08:44:01.189Z",
-  "changelogSummary": "Add Per-Quiz Mixed Buzzer questions, Read-Only Audience Bracket, Live Animated Team Draw, and updated BVM default signatories"
+  "releasedAtIso": "2026-12-19T09:00:17.659Z",
+  "changelogSummary": "Fix Vite/browser JSZip UTF-8 filename and content decoding when importing .pmquiz.zip packages"
 }
