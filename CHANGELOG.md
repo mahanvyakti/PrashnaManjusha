@@ -1,5 +1,8 @@
 # PrashnaManjusha Release Changelog
 
+## v1.0.6 (Schema v1) — 2026-12-19
+- Auto-replace stale background server version on upgrade launch in launcherSupervisor.mjs
+
 ## v1.0.5 (Schema v1) — 2026-12-19
 - Fix Vite/browser JSZip UTF-8 filename and content decoding when importing .pmquiz.zip packages
 

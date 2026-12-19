@@ -12,17 +12,36 @@ const storage = resolveStoragePaths({ ensureDirs: true });
 const serverEntry = path.join(__dirname, 'devBackendServer.mjs');
 const MAX_CRASH_RESTARTS = 5;
 
-function probeHealth(port, timeoutMs = 800) {
+function readBundleAppVersion() {
+  const candidates = [
+    path.resolve(__dirname, '..', 'version.json'),
+    path.resolve(__dirname, '..', '..', '..', '..', 'version.json'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (parsed?.appVersion) return String(parsed.appVersion);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+const BUNDLE_APP_VERSION = readBundleAppVersion();
+
+function probeJson(port, urlPath, timeoutMs = 800) {
   return new Promise((resolve) => {
     const req = http.get(
-      { hostname: '127.0.0.1', port, path: '/api/v1/health', timeout: timeoutMs },
+      { hostname: '127.0.0.1', port, path: urlPath, timeout: timeoutMs },
       (res) => {
         let data = '';
         res.on('data', (c) => (data += c));
         res.on('end', () => {
           try {
-            const json = JSON.parse(data);
-            resolve(json?.ok && json?.app === 'PrashnaManjusha' ? json : null);
+            resolve(JSON.parse(data));
           } catch {
             resolve(null);
           }
@@ -37,12 +56,19 @@ function probeHealth(port, timeoutMs = 800) {
   });
 }
 
+async function probeHealth(port, timeoutMs = 800) {
+  const json = await probeJson(port, '/api/v1/health', timeoutMs);
+  return json?.ok && json?.app === 'PrashnaManjusha' ? json : null;
+}
+
 async function findRunningInstanceUrl() {
   const portsToCheck = [];
+  let runtimePid = null;
   try {
     if (fs.existsSync(storage.runtimeInfoPath)) {
       const info = JSON.parse(fs.readFileSync(storage.runtimeInfoPath, 'utf8'));
       if (info?.port) portsToCheck.push(Number(info.port));
+      if (info?.pid) runtimePid = Number(info.pid);
     }
   } catch {
     // ignore
@@ -53,6 +79,24 @@ async function findRunningInstanceUrl() {
   for (const p of portsToCheck) {
     const health = await probeHealth(p);
     if (health) {
+      // Check if running server matches THIS bundle's version (seamless upgrade replacement!)
+      let runningVersion = health.appVersion || null;
+      if (!runningVersion) {
+        const sysInfo = await probeJson(p, '/api/v1/system/info', 1000);
+        runningVersion = sysInfo?.appVersion || null;
+      }
+      if (BUNDLE_APP_VERSION && runningVersion && runningVersion !== BUNDLE_APP_VERSION) {
+        // Older/different version is still running — terminate it cleanly so the new version takes over!
+        if (runtimePid && runtimePid !== process.pid) {
+          try {
+            process.kill(runtimePid, 'SIGTERM');
+          } catch {
+            // ignore
+          }
+        }
+        await new Promise((r) => setTimeout(r, 800));
+        return null;
+      }
       return `http://127.0.0.1:${health.port || p}/#LIVE_CONDUCTOR`;
     }
   }
