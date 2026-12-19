@@ -11,6 +11,13 @@ import {
   type CommitteeReportType,
   type CommitteeSignatory,
 } from '../../domain/CommitteeReportEngine';
+import {
+  buildMatrixScoresheetExcelBytes,
+  buildMatrixScoresheetHtml,
+  computeMatrixScoresheet,
+} from '../../domain/MatrixScoresheetEngine';
+
+type ExtendedReportTab = CommitteeReportType | 'MATRIX_SCORESHEET';
 
 export interface CommitteeReportsViewProps {
   quizzes: StoredQuizRecord[];
@@ -46,7 +53,8 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
   useDevanagariNumerals,
 }) => {
   const [selectedQuizId, setSelectedQuizId] = useState<string>(activeQuizId || quizzes[0]?.id || '');
-  const [reportType, setReportType] = useState<CommitteeReportType>('SUMMARY_REPORT');
+  const [reportType, setReportType] = useState<ExtendedReportTab>('SUMMARY_REPORT');
+  const [selectedMatrixMatchId, setSelectedMatrixMatchId] = useState<string>('ALL');
   const [reportLang, setReportLang] = useState<LanguageCode>(language);
 
   // Customization options
@@ -126,10 +134,49 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
     ]
   );
 
+  const availableMatches = useMemo(() => {
+    if (!targetQuiz) return [];
+    const out: Array<{ id: string; label: string }> = [];
+    for (const r of targetQuiz.rounds || []) {
+      const rName = r.title?.[reportLang] || r.title?.en || r.title?.mr || `Round ${r.index}`;
+      for (const m of r.matches || []) {
+        out.push({ id: m.id, label: `${rName} · ${m.title} (${m.participantSlotIds?.length ?? 0}T)` });
+      }
+    }
+    return out;
+  }, [targetQuiz, reportLang]);
+
+  useEffect(() => {
+    if (!targetQuiz) return;
+    if (availableMatches.length > 1) {
+      setSelectedMatrixMatchId(availableMatches[0].id);
+    } else {
+      setSelectedMatrixMatchId('ALL');
+    }
+  }, [targetQuiz?.id]);
+
+  const matrixData = useMemo(() => {
+    if (!targetQuiz) return null;
+    return computeMatrixScoresheet(targetQuiz, {
+      language: reportLang,
+      useDevanagariNumerals: reportLang === 'en' ? false : useDevanagariNumerals,
+      matchId: selectedMatrixMatchId !== 'ALL' ? selectedMatrixMatchId : undefined,
+    });
+  }, [targetQuiz, reportLang, useDevanagariNumerals, selectedMatrixMatchId]);
+
   const reportHtml = useMemo(() => {
+    if (reportType === 'MATRIX_SCORESHEET' && matrixData) {
+      return buildMatrixScoresheetHtml(matrixData, {
+        language: reportLang,
+        useDevanagariNumerals: reportLang === 'en' ? false : useDevanagariNumerals,
+        schoolLogoUrl: includeSchoolLogo ? targetQuiz?.stageBranding?.schoolLogoUrl : undefined,
+        customRemarks,
+        signatories,
+      });
+    }
     if (!bundle) return '';
-    return buildCommitteeReportHtml(bundle, reportType, options);
-  }, [bundle, reportType, options]);
+    return buildCommitteeReportHtml(bundle, reportType as CommitteeReportType, options);
+  }, [bundle, reportType, options, matrixData, reportLang, useDevanagariNumerals, includeSchoolLogo, targetQuiz, customRemarks, signatories]);
 
   const filteredAuditEvents = useMemo(() => {
     if (!bundle) return [];
@@ -180,6 +227,17 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
     const fname = `${slugName(targetQuiz.title)}_Committee_Audit_Workbook.xlsx`;
     downloadBytes(bytes, fname, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     setStatusMsg(`Exported 6-sheet Excel Audit Workbook: ${fname}`);
+  };
+
+  const handleDownloadMatrixExcel = () => {
+    if (!matrixData) return;
+    const bytes = buildMatrixScoresheetExcelBytes(
+      matrixData,
+      reportLang === 'en' ? false : useDevanagariNumerals
+    );
+    const fname = `${slugName(targetQuiz.title)}_Matrix_Scoresheet_${reportLang}.xlsx`;
+    downloadBytes(bytes, fname, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    setStatusMsg(`Exported merged-cell Matrix Scoresheet Excel: ${fname}`);
   };
 
   const handleDownloadCsv = () => {
@@ -274,15 +332,16 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
           </div>
         </div>
 
-        {/* 4 Report Type Switcher Pills */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {/* 5 Report Type Switcher Pills */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           {(
             [
               { id: 'SUMMARY_REPORT', label: '📋 Executive Committee Summary' },
+              { id: 'MATRIX_SCORESHEET', label: '📊 Matrix Scoresheet (गुणतालिका तक्ता)' },
               { id: 'AUDIT_REPORT', label: `🔍 Forensic Audit Report (${bundle.auditEvents.length})` },
               { id: 'ITEM_ANALYSIS_REPORT', label: `📝 Question Item Analysis (${bundle.itemAnalysis.length})` },
               { id: 'FAIRNESS_CERTIFICATE', label: '🛡️ 1-Page Fairness Clearance' },
-            ] as Array<{ id: CommitteeReportType; label: string }>
+            ] as Array<{ id: ExtendedReportTab; label: string }>
           ).map((rt) => (
             <button
               key={rt.id}
@@ -295,6 +354,42 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
             </button>
           ))}
         </div>
+
+        {/* Matrix Scoresheet Match Scope Selector */}
+        {reportType === 'MATRIX_SCORESHEET' && availableMatches.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingTop: 4 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--color-muted)' }}>
+              Scoresheet Scope (Teams &amp; Match):
+            </span>
+            <select
+              aria-label="Select Match Scope for Matrix Scoresheet"
+              value={selectedMatrixMatchId}
+              onChange={(e) => setSelectedMatrixMatchId(e.target.value)}
+              style={{
+                minWidth: 260,
+                padding: '6px 10px',
+                borderRadius: 8,
+                background: 'var(--color-paper)',
+                color: 'var(--color-ink)',
+                border: '1px solid var(--color-rule)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+              }}
+            >
+              {availableMatches.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+              <option value="ALL">All Enrolled Teams ({targetQuiz.teams?.length ?? 0} Teams)</option>
+            </select>
+            {matrixData && (
+              <span className={`status-pill ${matrixData.isInProgress ? '' : 'ok'}`} style={{ fontSize: '0.74rem' }}>
+                {matrixData.statusLabel}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Interactive Audit Event Explorer (Shown in Audit Report mode for fast filtering before printing) */}
@@ -498,6 +593,9 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
             <div style={{ fontSize: '0.88rem', fontWeight: 800 }}>📤 Export &amp; Committee Archival</div>
             <button type="button" className="tool-btn accent" style={{ width: '100%', justifyContent: 'center', padding: '9px 12px' }} onClick={handlePrintPdf}>
               🖨️ Print / Save as A4 PDF
+            </button>
+            <button type="button" className="tool-btn" style={{ width: '100%', justifyContent: 'center', padding: '8px 12px' }} onClick={handleDownloadMatrixExcel}>
+              📋 Export Matrix Scoresheet (.xlsx)
             </button>
             <button type="button" className="tool-btn" style={{ width: '100%', justifyContent: 'center', padding: '8px 12px' }} onClick={handleDownloadHtml}>
               📄 Download Archival Dossier (.html)

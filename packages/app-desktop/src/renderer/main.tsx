@@ -32,6 +32,7 @@ import {
 import { createBuiltInDemoQuizSeed } from '../seed/DemoQuizSeed';
 import { BackendClient, type PersistedLiveSnapshot } from './api/BackendClient';
 import { computeQuizWrapped } from '../domain/WrappedAnalyticsEngine';
+import { computeMatrixScoresheet } from '../domain/MatrixScoresheetEngine';
 import { LiveConductorView, type AttemptRecord } from './views/LiveConductorView';
 import type { LanLeaseInfo, UserRole } from './views/LanSessionModal';
 import type { QuizLifecycleStatus, StoredQuizRecord } from './views/QuizzesHubView';
@@ -2976,6 +2977,31 @@ export const PrashnaManjushaApp: React.FC = () => {
             card: wrappedShowcaseCards[Math.min(wrappedSlideIdx, wrappedShowcaseCards.length - 1)],
           }
         : undefined,
+    matrixScoresheet:
+      screenMode === 'SCORESHEET_MATRIX'
+        ? computeMatrixScoresheet(
+            {
+              id: activeQuizId,
+              title: eventTitle,
+              organizationName,
+              status: activeQuizStatus,
+              teams,
+              rounds,
+              questions,
+              teamScores,
+              attemptLog,
+              stageBranding,
+              fixtureSlots,
+            } as any,
+            {
+              language,
+              useDevanagariNumerals: effectiveDevanagari,
+              matchId: activeMatch?.id,
+              scopedTeams: liveStageTeams,
+              activeRoundIdx: safeRoundIdx,
+            }
+          )
+        : undefined,
   };
 
   const conductorProjection: PrivateConductorProjection = {
@@ -4432,15 +4458,14 @@ export const PrashnaManjushaApp: React.FC = () => {
             aria-label="Application attribution"
             style={{
               marginTop: 'auto',
-              paddingTop: '14px',
-              paddingBottom: '4px',
+              paddingTop: '10px',
+              paddingBottom: '2px',
               display: 'flex',
-              justifyContent: 'space-between',
+              justifyContent: 'flex-end',
               alignItems: 'center',
-              gap: '12px',
-              fontSize: '10.5px',
+              fontSize: '9.5px',
               color: 'var(--color-muted)',
-              opacity: 0.78,
+              opacity: 0.72,
               borderTop: '1px solid var(--color-rule)',
             }}
           >
@@ -4451,28 +4476,12 @@ export const PrashnaManjushaApp: React.FC = () => {
                 background: 'none',
                 border: 'none',
                 padding: 0,
-                fontSize: '10.5px',
+                fontSize: '9.5px',
                 color: 'var(--color-muted)',
                 cursor: 'pointer',
               }}
             >
-              {systemInfo?.license?.valid && systemInfo.license.license
-                ? `Licensed to ${systemInfo.license.license.schoolName}`
-                : 'Evaluation Mode · Activate .pmlicense'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTabChange('ABOUT')}
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: 0,
-                fontSize: '10.5px',
-                color: 'var(--color-muted)',
-                cursor: 'pointer',
-              }}
-            >
-              Created by Rajan Gaul
+              {language === 'mr' ? '© राजन गौळ' : language === 'hi' ? '© राजन गौल' : '© Rajan Gaul'}
             </button>
           </footer>
       </main>

@@ -275,6 +275,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   const stageModes: Array<{ id: ScreenMode; label: string }> = [
     { id: 'QUESTION_STAGE', label: 'Question' },
     { id: 'LEADERBOARD_INTERSTITIAL', label: 'Leaderboard' },
+    { id: 'SCORESHEET_MATRIX', label: 'Matrix Sheet' },
     { id: 'ROUND_INTRO', label: 'Round Intro' },
     { id: 'ROUND_SUMMARY', label: 'Summary' },
     { id: 'ELIMINATION_ANNOUNCEMENT', label: 'Elimination' },

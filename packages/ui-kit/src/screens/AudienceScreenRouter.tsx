@@ -555,6 +555,329 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
       case 'LEADERBOARD_INTERSTITIAL':
         return renderLeaderboardGrid(strings.leaderboardTitle);
 
+      case 'SCORESHEET_MATRIX': {
+        const ms = projection.matrixScoresheet;
+        if (!ms || ms.columns.length === 0) {
+          return renderLeaderboardGrid(strings.leaderboardTitle);
+        }
+        const totalBodyRows =
+          ms.rounds.reduce((acc, r) => acc + r.turns.length + 1 + (r.cumulativeRow ? 1 : 0), 0) +
+          (ms.manualAdjustmentRow ? 1 : 0);
+        const isDense = totalBodyRows > 11;
+        const cellFont = isDense ? '1.65vh' : totalBodyRows > 7 ? '1.95vh' : '2.25vh';
+        const cellPad = isDense ? '0.45vh 0.6vw' : totalBodyRows > 7 ? '0.7vh 0.8vw' : '0.95vh 0.9vw';
+        const fmtCell = (val: number | null | undefined) => {
+          if (val === null || val === undefined) return '—';
+          return formatScoreHalfPoints(val, effectiveDevanagari);
+        };
+        const leaderScore = Math.max(0, ...ms.columns.map((c) => c.grandTotalHalf));
+
+        return (
+          <div
+            data-testid="screen-SCORESHEET_MATRIX"
+            style={{
+              gridColumn: 'span 12',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1.1vh',
+              minHeight: 0,
+              overflow: 'hidden',
+            }}
+          >
+            {/* Header Strip */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1vw' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '1vw', minWidth: 0 }}>
+                <h1 style={{ fontSize: '3.4vh', fontWeight: 900, margin: 0, color: theme.primaryTextHex }}>
+                  {ms.sheetTitle}
+                </h1>
+                {ms.scopeLabel && (
+                  <span style={{ fontSize: '1.9vh', fontWeight: 700, color: theme.secondaryTextHex }}>
+                    • {ms.scopeLabel}
+                  </span>
+                )}
+              </div>
+              <span
+                style={{
+                  padding: '0.45vh 1.1vw',
+                  borderRadius: '999px',
+                  fontSize: '1.65vh',
+                  fontWeight: 800,
+                  backgroundColor: ms.isInProgress ? theme.cardSurfaceHex : theme.correctTileBgHex,
+                  color: ms.isInProgress ? theme.accentBrandHex : theme.correctTileTextHex,
+                  border: `1.5px solid ${ms.isInProgress ? theme.accentBrandHex : theme.correctTileBorderHex}`,
+                  flexShrink: 0,
+                }}
+              >
+                {ms.isInProgress ? '● ' : '✓ '}
+                {ms.statusLabel}
+              </span>
+            </div>
+
+            {/* Matrix Table */}
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflow: 'hidden',
+                borderRadius: '1.2vh',
+                border: `2px solid ${theme.cardBorderHex}`,
+                backgroundColor: theme.cardSurfaceHex,
+              }}
+            >
+              <table
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  borderCollapse: 'collapse',
+                  tableLayout: 'fixed',
+                  color: theme.primaryTextHex,
+                }}
+              >
+                <thead>
+                  <tr style={{ backgroundColor: theme.backgroundHex }}>
+                    <th
+                      style={{
+                        width: '27%',
+                        padding: cellPad,
+                        fontSize: cellFont,
+                        fontWeight: 900,
+                        borderBottom: `2px solid ${theme.cardBorderHex}`,
+                        borderRight: `1px solid ${theme.cardBorderHex}`,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {ms.roundHeaderLabel}
+                    </th>
+                    <th
+                      style={{
+                        width: '14%',
+                        padding: cellPad,
+                        fontSize: cellFont,
+                        fontWeight: 900,
+                        borderBottom: `2px solid ${theme.cardBorderHex}`,
+                        borderRight: `1px solid ${theme.cardBorderHex}`,
+                        textAlign: 'center',
+                      }}
+                    >
+                      {ms.turnHeaderLabel}
+                    </th>
+                    {ms.columns.map((col) => {
+                      const isLeader = col.rank === 1 && leaderScore > 0;
+                      return (
+                        <th
+                          key={col.teamId}
+                          style={{
+                            padding: cellPad,
+                            fontSize: isDense ? '2vh' : '2.4vh',
+                            fontWeight: 900,
+                            borderBottom: `2px solid ${theme.cardBorderHex}`,
+                            borderRight: `1px solid ${theme.cardBorderHex}`,
+                            textAlign: 'center',
+                            color: isLeader ? theme.accentBrandHex : theme.primaryTextHex,
+                          }}
+                        >
+                          {col.code}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {ms.rounds.map((r) => {
+                    const rowSpan = r.turns.length + 1;
+                    return (
+                      <React.Fragment key={r.roundId}>
+                        {r.turns.map((turn, tIdx) => (
+                          <tr key={`${r.roundId}-t-${turn.turnIndex}`}>
+                            {tIdx === 0 && (
+                              <td
+                                rowSpan={rowSpan}
+                                style={{
+                                  padding: cellPad,
+                                  textAlign: 'center',
+                                  verticalAlign: 'middle',
+                                  borderBottom: `1.5px solid ${theme.cardBorderHex}`,
+                                  borderRight: `1px solid ${theme.cardBorderHex}`,
+                                  backgroundColor: theme.backgroundHex,
+                                }}
+                              >
+                                <div style={{ fontSize: cellFont, fontWeight: 800, lineHeight: 1.2 }}>
+                                  {r.roundLabel}
+                                </div>
+                                <div style={{ fontSize: '1.4vh', color: theme.accentBrandHex, fontWeight: 700, marginTop: '0.2vh' }}>
+                                  {r.pointsPerQuestionLabel}
+                                </div>
+                              </td>
+                            )}
+                            <td
+                              style={{
+                                padding: cellPad,
+                                fontSize: cellFont,
+                                fontWeight: 600,
+                                textAlign: 'center',
+                                color: turn.hasAnyAttempt ? theme.primaryTextHex : theme.secondaryTextHex,
+                                borderBottom: `1px solid ${theme.cardBorderHex}`,
+                                borderRight: `1px solid ${theme.cardBorderHex}`,
+                              }}
+                            >
+                              {turn.label}
+                            </td>
+                            {ms.columns.map((col) => {
+                              const val = turn.cellsHalf[col.teamId];
+                              const isEmpty = val === null || val === undefined;
+                              return (
+                                <td
+                                  key={col.teamId}
+                                  style={{
+                                    padding: cellPad,
+                                    fontSize: cellFont,
+                                    fontWeight: isEmpty ? 500 : 800,
+                                    textAlign: 'center',
+                                    fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                                    color: isEmpty ? theme.secondaryTextHex : theme.primaryTextHex,
+                                    opacity: isEmpty ? 0.45 : 1,
+                                    borderBottom: `1px solid ${theme.cardBorderHex}`,
+                                    borderRight: `1px solid ${theme.cardBorderHex}`,
+                                  }}
+                                >
+                                  {fmtCell(val)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                        {/* Round Subtotal Row */}
+                        <tr style={{ backgroundColor: 'rgba(148,163,184,0.12)' }}>
+                          <td
+                            style={{
+                              padding: cellPad,
+                              fontSize: cellFont,
+                              fontWeight: 800,
+                              textAlign: 'center',
+                              borderBottom: `1.5px solid ${theme.cardBorderHex}`,
+                              borderRight: `1px solid ${theme.cardBorderHex}`,
+                            }}
+                          >
+                            {ms.totalRowLabel}
+                          </td>
+                          {ms.columns.map((col) => {
+                            const sub = r.subtotalHalf[col.teamId];
+                            return (
+                              <td
+                                key={col.teamId}
+                                style={{
+                                  padding: cellPad,
+                                  fontSize: cellFont,
+                                  fontWeight: 900,
+                                  textAlign: 'center',
+                                  fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                                  color: sub === null ? theme.secondaryTextHex : theme.primaryTextHex,
+                                  opacity: sub === null ? 0.5 : 1,
+                                  borderBottom: `1.5px solid ${theme.cardBorderHex}`,
+                                  borderRight: `1px solid ${theme.cardBorderHex}`,
+                                }}
+                              >
+                                {fmtCell(sub)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                        {/* Cumulative Running Total Row (after Rounds 2, 3, ...) */}
+                        {r.cumulativeRow && (
+                          <tr style={{ backgroundColor: theme.backgroundHex }}>
+                            <td
+                              colSpan={2}
+                              style={{
+                                padding: cellPad,
+                                fontSize: cellFont,
+                                fontWeight: 900,
+                                textAlign: 'center',
+                                color: theme.accentBrandHex,
+                                borderBottom: `2px solid ${theme.accentBrandHex}`,
+                                borderRight: `1px solid ${theme.cardBorderHex}`,
+                              }}
+                            >
+                              {r.cumulativeRow.label}
+                            </td>
+                            {ms.columns.map((col) => {
+                              const cum = r.cumulativeRow!.totalsHalf[col.teamId];
+                              return (
+                                <td
+                                  key={col.teamId}
+                                  style={{
+                                    padding: cellPad,
+                                    fontSize: isDense ? '1.9vh' : '2.3vh',
+                                    fontWeight: 900,
+                                    textAlign: 'center',
+                                    fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                                    color: cum === null ? theme.secondaryTextHex : theme.accentBrandHex,
+                                    opacity: cum === null ? 0.5 : 1,
+                                    borderBottom: `2px solid ${theme.accentBrandHex}`,
+                                    borderRight: `1px solid ${theme.cardBorderHex}`,
+                                  }}
+                                >
+                                  {fmtCell(cum)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Bottom Team Code Legend (A - Team Name, B - Team Name, ...) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, ms.columns.length))}, minmax(0, 1fr))`,
+                gap: '0.8vw',
+              }}
+            >
+              {ms.columns.map((col) => (
+                <div
+                  key={col.teamId}
+                  style={{
+                    backgroundColor: theme.cardSurfaceHex,
+                    border: `1.5px solid ${col.rank === 1 && leaderScore > 0 ? theme.accentBrandHex : theme.cardBorderHex}`,
+                    borderRadius: '0.9vh',
+                    padding: '0.65vh 0.9vw',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5vw',
+                    minWidth: 0,
+                  }}
+                >
+                  <div style={{ minWidth: 0, overflow: 'hidden' }}>
+                    <span style={{ fontWeight: 900, fontSize: '1.75vh', color: theme.accentBrandHex, marginRight: '0.4vw' }}>
+                      {col.code} —
+                    </span>
+                    <span style={{ fontWeight: 800, fontSize: '1.65vh', color: theme.primaryTextHex }}>
+                      {col.teamName}
+                    </span>
+                  </div>
+                  <span
+                    style={{
+                      fontWeight: 900,
+                      fontSize: '1.8vh',
+                      color: theme.accentBrandHex,
+                      fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {formatScoreHalfPoints(col.grandTotalHalf, effectiveDevanagari)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      }
+
       case 'ROUND_SUMMARY':
         return renderLeaderboardGrid(strings.roundSummaryTitle);
 

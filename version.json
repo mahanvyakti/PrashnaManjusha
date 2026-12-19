@@ -1,8 +1,8 @@
 {
-  "appVersion": "1.0.2",
+  "appVersion": "1.0.3",
   "schemaVersion": 1,
   "minCompatibleSchemaVersion": 1,
   "releaseChannel": "stable",
-  "releasedAtIso": "2026-12-18T18:08:24.640Z",
-  "changelogSummary": "Add offline Ed25519 .pmlicense school licensing, About & License studio, and stage layout/header improvements"
+  "releasedAtIso": "2026-12-19T05:26:35.290Z",
+  "changelogSummary": "Add trilingual Matrix Scoresheet (गुणतालिका तक्ता) report, Excel export & Projector SCORESHEET_MATRIX mode + minimal trilingual copyright footer"
 }

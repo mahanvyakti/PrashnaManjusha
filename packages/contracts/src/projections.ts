@@ -25,6 +25,7 @@ export type AudienceScreenMode =
   | 'WAGER_COLLECTION'
   | 'QUESTION_STAGE'
   | 'LEADERBOARD_INTERSTITIAL'
+  | 'SCORESHEET_MATRIX'
   | 'ROUND_SUMMARY'
   | 'ELIMINATION_ANNOUNCEMENT'
   | 'FINAL_PODIUM'
@@ -153,6 +154,48 @@ export interface PublicAudienceProjection {
       bars?: Array<{ label: string; value: number; max: number; display: string }>;
       badges?: string[];
       quote?: string;
+    };
+  };
+  matrixScoresheet?: {
+    quizTitle: string;
+    organizationName: string;
+    tributeLine?: string;
+    scopeLabel?: string;
+    isInProgress: boolean;
+    statusLabel: string;
+    sheetTitle: string;
+    roundHeaderLabel: string;
+    turnHeaderLabel: string;
+    totalRowLabel: string;
+    columns: Array<{
+      teamId: string;
+      code: string;
+      teamName: string;
+      schoolName: string;
+      grandTotalHalf: number;
+      rank: number;
+    }>;
+    rounds: Array<{
+      roundId: string;
+      roundIndex: number;
+      roundLabel: string;
+      pointsPerQuestionLabel: string;
+      hasAnyAttempt: boolean;
+      turns: Array<{
+        turnIndex: number;
+        label: string;
+        hasAnyAttempt: boolean;
+        cellsHalf: Record<string, number | null>;
+      }>;
+      subtotalHalf: Record<string, number | null>;
+      cumulativeRow?: {
+        label: string;
+        totalsHalf: Record<string, number | null>;
+      };
+    }>;
+    manualAdjustmentRow?: {
+      label: string;
+      deltasHalf: Record<string, number>;
     };
   };
 }

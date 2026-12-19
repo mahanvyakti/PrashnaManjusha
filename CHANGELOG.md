@@ -1,5 +1,8 @@
 # PrashnaManjusha Release Changelog
 
+## v1.0.3 (Schema v1) — 2026-12-19
+- Add trilingual Matrix Scoresheet (गुणतालिका तक्ता) report, Excel export & Projector SCORESHEET_MATRIX mode + minimal trilingual copyright footer
+
 ## v1.0.2 (Schema v1) — 2026-12-18
 - Add offline Ed25519 .pmlicense school licensing, About & License studio, and stage layout/header improvements
 
