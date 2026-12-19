@@ -33,6 +33,7 @@ import { createBuiltInDemoQuizSeed } from '../seed/DemoQuizSeed';
 import { BackendClient, type PersistedLiveSnapshot } from './api/BackendClient';
 import { computeQuizWrapped } from '../domain/WrappedAnalyticsEngine';
 import { computeMatrixScoresheet } from '../domain/MatrixScoresheetEngine';
+import { LiveBracketDrawModal } from './components/LiveBracketDrawModal';
 import { LiveConductorView, type AttemptRecord } from './views/LiveConductorView';
 import type { LanLeaseInfo, UserRole } from './views/LanSessionModal';
 import type { QuizLifecycleStatus, StoredQuizRecord } from './views/QuizzesHubView';
@@ -62,11 +63,17 @@ import type { LicenseStatusInfo } from './views/AboutAndLicenseView';
 import {
   advanceRoundWinnersToNextRound,
   assignMatchSeat,
+  applyBracketDrawToQuiz,
   buildDefaultSeatMap,
+  buildTournamentBracketView,
+  canRunPreQuizBracketDraw,
+  computeMatchQuestionTurnAssignments,
   evaluateMatchCompletion,
+  isQuestionBuzzerInMatch,
   migrateQuizToMatchArchitecture,
   resolveSlotDisplayLabel,
   shuffleMatchSeats,
+  type TransparentBracketDrawPlan,
 } from '../domain/MatchStructureEngine';
 import { RiskConfirmDialog, type RiskConfirmSpec } from './components/RiskConfirmDialog';
 import { StageErrorBoundary } from './components/StageErrorBoundary';
@@ -306,6 +313,8 @@ export const PrashnaManjushaApp: React.FC = () => {
   } | null>(null);
   const [parkedTieMatchIds, setParkedTieMatchIds] = useState<string[]>([]);
   const [wrappedSlideIdx, setWrappedSlideIdx] = useState<number>(0);
+  const [showLiveDrawModal, setShowLiveDrawModal] = useState<boolean>(false);
+  const [bracketDrawState, setBracketDrawState] = useState<PublicAudienceProjection['bracketDrawState'] | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<RiskConfirmSpec | null>(null);
   const [buzzerState, setBuzzerState] = useState<BuzzerState>({ status: 'OPEN', lockedOutTeamIds: [] });
   const quizzesRef = useRef<StoredQuizRecord[]>(quizzes);
@@ -802,6 +811,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       if (typeof remote.passCount === 'number') passCountRef.current = remote.passCount;
       setScreenMode(next.screenMode);
       if (typeof remote.wrappedSlideIdx === 'number') setWrappedSlideIdx(remote.wrappedSlideIdx);
+      if (remote.bracketDrawState !== undefined) setBracketDrawState(remote.bracketDrawState);
       if (next.selectedOptionIds !== undefined) setSelectedOptionIds(next.selectedOptionIds);
       if (next.isSelectionLocked !== undefined) setIsSelectionLocked(next.isSelectionLocked);
       if (next.revealedPhase !== undefined) setRevealedPhase(next.revealedPhase);
@@ -1006,6 +1016,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       passCount: passCountRef.current,
       screenMode,
       wrappedSlideIdx,
+      bracketDrawState,
       selectedOptionIds,
       isSelectionLocked,
       revealedPhase,
@@ -1055,6 +1066,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       passCount: passCountRef.current,
       screenMode,
       wrappedSlideIdx,
+      bracketDrawState,
       selectedOptionIds,
       isSelectionLocked,
       revealedPhase,
@@ -1099,6 +1111,7 @@ export const PrashnaManjushaApp: React.FC = () => {
     passedToTeamIdx,
     screenMode,
     wrappedSlideIdx,
+    bracketDrawState,
     selectedOptionIds,
     isSelectionLocked,
     revealedPhase,
@@ -1930,8 +1943,13 @@ export const PrashnaManjushaApp: React.FC = () => {
   const passHalfPts = activeRound?.scoringRule?.passBounceCorrectHalfPoints ?? 10;
   const resolveEffectiveScoring = (isPassed: boolean) => {
     const isWager = activeQuestion?.typeId === 'WAGER' || activeQuestion?.typeId === 'WAGER_RISK';
-    const isBuzzer = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
-    const effectiveDirect = isWager && wageredHalfPoints ? wageredHalfPoints : directHalfPts;
+    const isBuzzer = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
+    const effectiveDirect =
+      isWager && wageredHalfPoints
+        ? wageredHalfPoints
+        : isBuzzer
+        ? activeRound?.buzzerCorrectHalfPoints ?? directHalfPts
+        : directHalfPts;
     const effectivePenalty =
       isWager && wageredHalfPoints
         ? wageredHalfPoints
@@ -1981,7 +1999,7 @@ export const PrashnaManjushaApp: React.FC = () => {
     if (!isAutoEval && params.outcome !== 'NO_ANSWER') {
       setOpenEndedOutcome(params.outcome);
     }
-    const isBuzzerRound = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+    const isBuzzerRound = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
     const isPassed = passedToTeamIdx !== null;
     const targetTeamId = isBuzzerRound
       ? buzzerState.claimedTeamId || activeTeamId
@@ -2038,7 +2056,7 @@ export const PrashnaManjushaApp: React.FC = () => {
     }
 
     // Buzzer round wrong-answer lockout + optional penalty
-    const isBuzzer = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+    const isBuzzer = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
     if (isBuzzer && params.outcome === 'WRONG' && targetTeamId) {
       const nextLocked = Array.from(new Set([...buzzerState.lockedOutTeamIds, targetTeamId]));
       const nextBuzzer: BuzzerState = {
@@ -2290,7 +2308,7 @@ export const PrashnaManjushaApp: React.FC = () => {
         );
       }
       // P1-3: Revert Buzzer lockout if undoing a wrong buzzer attempt
-      const isBuzzer = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+      const isBuzzer = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
       if (isBuzzer && txOutcome === 'WRONG') {
         syncBuzzerToServer({
           status: 'OPEN',
@@ -2342,11 +2360,21 @@ export const PrashnaManjushaApp: React.FC = () => {
     if (rIdx >= 0) setActiveRoundIdx(rIdx);
     const targetRound = rIdx >= 0 ? rounds[rIdx] : activeRound;
     setCurrentQuestionIdx(clamped);
-    // P1-1: Use match-local question position modulo liveStageTeams.length so all tables get turns in multi-match rounds!
+    // P1-1 + Mixed Buzzer Fairness: Use computeMatchQuestionTurnAssignments so buzzer Qs never consume regular turns!
     const matchQIds = activeMatch?.questionIds || targetRound?.questionIds || [];
     const posInTarget = targetQ ? matchQIds.indexOf(targetQ.id) : -1;
     const stageLen = Math.max(1, liveStageTeams.length);
-    setActiveTeamIdx((posInTarget >= 0 ? posInTarget : clamped) % stageLen);
+    const orderedStageSlots = liveStageTeams.map((t, i) => slotIdByTeamId.get(t.id) || `STAGE_${i}`);
+    const turnAssignments = computeMatchQuestionTurnAssignments(targetRound, activeMatch, orderedStageSlots);
+    const assignedEntry = posInTarget >= 0 ? turnAssignments[posInTarget] : undefined;
+    if (assignedEntry && !assignedEntry.isBuzzer && assignedEntry.assignedTeamIndex !== null) {
+      setActiveTeamIdx(assignedEntry.assignedTeamIndex % stageLen);
+    } else {
+      setActiveTeamIdx((posInTarget >= 0 ? posInTarget : clamped) % stageLen);
+    }
+    if (isQuestionBuzzerInMatch(targetRound, activeMatch, targetQ?.id)) {
+      syncBuzzerToServer({ status: 'OPEN', lockedOutTeamIds: [] });
+    }
     setSelectedOptionIds([]);
     setIsSelectionLocked(false);
     // P0-2: Restore REVEALED + lastScoreTransaction if navigating Prev/Jump to an already-scored question!
@@ -2837,7 +2865,118 @@ export const PrashnaManjushaApp: React.FC = () => {
         : undefined,
   };
 
-  const isBuzzerActiveRound = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+  const isBuzzerActiveRound = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
+
+  // Strict guard for ad-hoc live toggle (Regular <-> Buzzer) on Live Conductor desk
+  const hasAttemptsForActiveQ = Boolean(
+    activeQuestion &&
+      attemptLog.some(
+        (a) => a.questionId === activeQuestion.id && (!activeMatch?.id || !a.matchId || a.matchId === activeMatch.id)
+      )
+  );
+  const canToggleQuestionDeliveryMode = Boolean(
+    isLiveMutable &&
+      activeQuestion &&
+      activeMatch &&
+      revealedPhase === 'SHOWN' &&
+      timerStatus === 'IDLE' &&
+      selectedOptionIds.length === 0 &&
+      passedToTeamIdx === null &&
+      !hasAttemptsForActiveQ
+  );
+  const toggleDeliveryDisabledReason = !isLiveMutable
+    ? 'Quiz must be LIVE to switch question mode.'
+    : hasAttemptsForActiveQ || revealedPhase !== 'SHOWN'
+    ? 'Question already locked/scored — undo first to change mode.'
+    : timerStatus !== 'IDLE'
+    ? 'Reset timer to IDLE before switching delivery mode.'
+    : selectedOptionIds.length > 0 || passedToTeamIdx !== null
+    ? 'Clear selection/pass before switching delivery mode.'
+    : undefined;
+
+  const handleToggleActiveQuestionDeliveryMode = () => {
+    if (!canToggleQuestionDeliveryMode || !activeRound || !activeMatch || !activeQuestion) return;
+    const qId = activeQuestion.id;
+    const currentlyBuzzer = isQuestionBuzzerInMatch(activeRound, activeMatch, qId);
+    const nextMode: 'REGULAR' | 'BUZZER' = currentlyBuzzer ? 'REGULAR' : 'BUZZER';
+    const roundDefaultBuzzer = activeRound.mode === 'BUZZER' || activeRound.allocationMode === 'BUZZER';
+
+    setRounds((prev) =>
+      prev.map((r) => {
+        if (r.id !== activeRound.id) return r;
+        return {
+          ...r,
+          matches: (r.matches || []).map((m) => {
+            if (m.id !== activeMatch.id) return m;
+            const nextMap = { ...(m.questionDeliveryModes || {}) };
+            if ((nextMode === 'BUZZER') === roundDefaultBuzzer) {
+              delete nextMap[qId];
+            } else {
+              nextMap[qId] = nextMode;
+            }
+            return { ...m, questionDeliveryModes: Object.keys(nextMap).length > 0 ? nextMap : undefined };
+          }),
+        };
+      })
+    );
+
+    if (nextMode === 'BUZZER') {
+      syncBuzzerToServer({ status: 'OPEN', lockedOutTeamIds: [] });
+    } else {
+      syncBuzzerToServer({ status: 'CLOSED', lockedOutTeamIds: [] });
+    }
+    recordAuditEvent({
+      category: 'ROUND_MATCH',
+      actionType: nextMode === 'BUZZER' ? 'QUESTION_SWITCHED_TO_BUZZER' : 'QUESTION_SWITCHED_TO_REGULAR',
+      severity: 'NOTICE',
+      actorRole: 'CONDUCTOR',
+      roundId: activeRound.id,
+      matchId: activeMatch.id,
+      questionId: qId,
+      summary: `Switched Q${posInRound + 1} delivery mode to ${nextMode} in ${activeMatch.title}`,
+    });
+  };
+
+  const activeQuizLiveObject = useMemo<StoredQuizRecord | undefined>(() => {
+    const base = quizzes.find((q) => q.id === activeQuizId);
+    if (!base) return undefined;
+    return {
+      ...base,
+      title: eventTitle,
+      organizationName,
+      status: activeQuizStatus,
+      teams,
+      rounds,
+      questions,
+      teamScores,
+      attemptLog,
+      stageBranding,
+      fixtureSlots,
+    };
+  }, [quizzes, activeQuizId, eventTitle, organizationName, activeQuizStatus, teams, rounds, questions, teamScores, attemptLog, stageBranding, fixtureSlots]);
+
+  const liveDrawEligibility = useMemo(() => canRunPreQuizBracketDraw(activeQuizLiveObject), [activeQuizLiveObject]);
+
+  const handleApplyBracketDrawPlan = (plan: TransparentBracketDrawPlan) => {
+    if (!activeQuizLiveObject) return;
+    const updatedQuiz = applyBracketDrawToQuiz(activeQuizLiveObject, plan);
+    setRounds(updatedQuiz.rounds);
+    setActiveRoundIdx(0);
+    setActiveMatchId(updatedQuiz.rounds?.[0]?.matches?.[0]?.id || '');
+    setActiveTeamIdx(0);
+    setPassedToTeamIdx(null);
+    setBracketDrawState(null);
+    setScreenMode('TOURNAMENT_BRACKET');
+    emitStageAudio('round_intro');
+    recordAuditEvent({
+      category: 'SEATING_BRACKET',
+      actionType: 'BRACKET_DRAW_APPLIED',
+      severity: 'NOTICE',
+      actorRole: 'CONDUCTOR',
+      summary: `Applied Live Transparent Draw #${plan.drawNumber} (Seed ${plan.seedCode}) across ${plan.matchCapacities.length} Round 1 match(es)`,
+      details: { drawNumber: plan.drawNumber, seedCode: plan.seedCode, assignmentsByMatchId: plan.assignmentsByMatchId },
+    });
+  };
   const hasMultiMatchRound = (activeRound?.matches?.length || 0) > 1;
   const audienceRoundTitle = useMemo(() => {
     const base = activeRound?.title ?? { mr: 'फेरी १', en: 'Round 1' };
@@ -3001,6 +3140,14 @@ export const PrashnaManjushaApp: React.FC = () => {
               activeRoundIdx: safeRoundIdx,
             }
           )
+        : undefined,
+    tournamentBracketView:
+      screenMode === 'TOURNAMENT_BRACKET' && activeQuizLiveObject
+        ? buildTournamentBracketView(activeQuizLiveObject, language, masterTeams)
+        : undefined,
+    bracketDrawState:
+      screenMode === 'BRACKET_DRAW_LIVE' && bracketDrawState
+        ? bracketDrawState
         : undefined,
   };
 
@@ -3364,6 +3511,11 @@ export const PrashnaManjushaApp: React.FC = () => {
                 const found = quizzes.find((q) => q.id === id);
                 if (found) loadQuizIntoWorkspace(found);
               }}
+              onOpenLiveBracketDraw={(id) => {
+                const found = quizzes.find((q) => q.id === id);
+                if (found && id !== activeQuizId) loadQuizIntoWorkspace(found);
+                setShowLiveDrawModal(true);
+              }}
               onOpenLiveConductor={(id) => {
                 const found = quizzes.find((q) => q.id === id);
                 if (found) {
@@ -3667,6 +3819,12 @@ export const PrashnaManjushaApp: React.FC = () => {
               setScreenMode('QUIZ_WRAPPED_SHOWCASE');
               emitStageAudio('podium_fanfare');
             }}
+            canRunLiveDraw={liveDrawEligibility.allowed}
+            liveDrawBlockedReason={liveDrawEligibility.reason}
+            onOpenLiveBracketDraw={() => setShowLiveDrawModal(true)}
+            canToggleQuestionDeliveryMode={canToggleQuestionDeliveryMode}
+            toggleDeliveryDisabledReason={toggleDeliveryDisabledReason}
+            onToggleActiveQuestionDeliveryMode={handleToggleActiveQuestionDeliveryMode}
             slotIdByTeamId={Object.fromEntries(slotIdByTeamId.entries())}
             onSelectMatch={handleSelectMatch}
             onCompleteMatch={handleCompleteActiveMatch}
@@ -4486,6 +4644,21 @@ export const PrashnaManjushaApp: React.FC = () => {
           </footer>
       </main>
       </div>
+      <LiveBracketDrawModal
+        isOpen={showLiveDrawModal}
+        quiz={activeQuizLiveObject}
+        masterTeams={masterTeams}
+        onClose={() => setShowLiveDrawModal(false)}
+        onSyncDrawStateToProjector={(state, showOnProjector) => {
+          setBracketDrawState(state);
+          if (showOnProjector && state) {
+            setScreenMode('BRACKET_DRAW_LIVE');
+          } else if (!state && screenMode === 'BRACKET_DRAW_LIVE') {
+            setScreenMode('TOURNAMENT_BRACKET');
+          }
+        }}
+        onApplyDrawPlan={handleApplyBracketDrawPlan}
+      />
       <RiskConfirmDialog spec={pendingConfirm} onClose={() => setPendingConfirm(null)} />
     </div>
   );

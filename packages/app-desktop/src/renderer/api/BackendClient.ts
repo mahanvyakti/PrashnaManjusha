@@ -20,6 +20,7 @@ export interface PersistedLiveSnapshot {
   passCount?: number;
   screenMode: string;
   wrappedSlideIdx?: number;
+  bracketDrawState?: any;
   selectedOptionIds?: string[];
   isSelectionLocked?: boolean;
   revealedPhase?: 'SHOWN' | 'LOCKED' | 'REVEALED';

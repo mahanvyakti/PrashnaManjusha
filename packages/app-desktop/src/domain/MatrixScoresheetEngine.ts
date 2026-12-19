@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import type { LanguageCode, LocalizedText, PublicAudienceProjection, TeamRecord } from '@quiz/contracts';
 import { formatNumerals, formatScoreHalfPoints } from '@quiz/ui-kit';
 import type { StoredQuizRecord } from '../renderer/views/QuizzesHubView';
+import { isQuestionBuzzerInMatch } from './MatchStructureEngine';
 
 export type MatrixScoresheetData = NonNullable<PublicAudienceProjection['matrixScoresheet']>;
 
@@ -242,8 +243,21 @@ export function computeMatrixScoresheet(
         (!matchedMatchIdInRound || !a.matchId || a.matchId === matchedMatchIdInRound)
     );
 
-    const numTurns = Math.max(1, Math.min(8, Math.ceil(Math.max(1, roundQIds.length) / teamCount)));
-    const qPerTurn = Math.max(1, Math.ceil(Math.max(1, roundQIds.length) / numTurns));
+    // Check if this is a mixed round (Regular round with per-question Buzzer overrides)
+    const matchedMatchObj = matchedMatchIdInRound
+      ? r.matches?.find((m) => m.id === matchedMatchIdInRound)
+      : r.matches?.[0];
+    const isWholeRoundBuzzer = r.mode === 'BUZZER' || r.allocationMode === 'BUZZER';
+    const buzzerQIdsInRound = !isWholeRoundBuzzer
+      ? roundQIds.filter((qid) => isQuestionBuzzerInMatch(r, matchedMatchObj, qid))
+      : [];
+    const regularQIdsInRound = !isWholeRoundBuzzer
+      ? roundQIds.filter((qid) => !isQuestionBuzzerInMatch(r, matchedMatchObj, qid))
+      : roundQIds;
+    const buzzerQSet = new Set(buzzerQIdsInRound);
+
+    const numTurns = Math.max(1, Math.min(8, Math.ceil(Math.max(1, regularQIdsInRound.length) / teamCount)));
+    const qPerTurn = Math.max(1, Math.ceil(Math.max(1, regularQIdsInRound.length) / numTurns));
 
     const turns: MatrixScoresheetData['rounds'][number]['turns'] = [];
     const roundSubtotal: Record<string, number | null> = {};
@@ -254,16 +268,18 @@ export function computeMatrixScoresheet(
     }
 
     // Track which questions were assigned to turns so any tie-breaker/extra round attempt is folded into the last turn
-    const assignedQIds = new Set<string>();
+    const assignedQIds = new Set<string>(buzzerQIdsInRound);
 
     for (let tIdx = 0; tIdx < numTurns; tIdx++) {
-      const slice = roundQIds.slice(tIdx * qPerTurn, (tIdx + 1) * qPerTurn);
+      const slice = regularQIdsInRound.slice(tIdx * qPerTurn, (tIdx + 1) * qPerTurn);
       for (const qid of slice) assignedQIds.add(qid);
       const sliceSet = new Set(slice);
       const isLastTurn = tIdx === numTurns - 1;
 
-      const turnAttempts = roundAttempts.filter((a) =>
-        sliceSet.has(a.questionId) || (isLastTurn && !assignedQIds.has(a.questionId))
+      const turnAttempts = roundAttempts.filter(
+        (a) =>
+          !buzzerQSet.has(a.questionId) &&
+          (sliceSet.has(a.questionId) || (isLastTurn && !assignedQIds.has(a.questionId)))
       );
       const turnHasAny = turnAttempts.length > 0;
 
@@ -285,6 +301,29 @@ export function computeMatrixScoresheet(
         turnIndex: tIdx + 1,
         label: `${L.turnPrefix} ${formatNumerals(tIdx + 1, devanagari)}`,
         hasAnyAttempt: turnHasAny,
+        cellsHalf,
+      });
+    }
+
+    // Dedicated Buzzer row right above Round Subtotal whenever a Regular round contains mixed Buzzer questions!
+    if (buzzerQIdsInRound.length > 0) {
+      const buzzerAttempts = roundAttempts.filter((a) => buzzerQSet.has(a.questionId));
+      const cellsHalf: Record<string, number | null> = {};
+      for (const tm of scopedTeams) {
+        const tmBuzzerAttempts = buzzerAttempts.filter((a) => a.teamId === tm.id);
+        if (tmBuzzerAttempts.length > 0) {
+          const sumHalf = tmBuzzerAttempts.reduce((acc, a) => acc + (a.deltaHalfPoints || 0), 0);
+          cellsHalf[tm.id] = sumHalf;
+          roundSubtotal[tm.id] = (roundSubtotal[tm.id] ?? 0) + sumHalf;
+          attemptSumByTeam[tm.id] = (attemptSumByTeam[tm.id] ?? 0) + sumHalf;
+        } else {
+          cellsHalf[tm.id] = null;
+        }
+      }
+      turns.push({
+        turnIndex: numTurns + 1,
+        label: lang === 'mr' ? '⚡ बझर' : lang === 'hi' ? '⚡ बज़र' : '⚡ Buzzer',
+        hasAnyAttempt: buzzerAttempts.length > 0,
         cellsHalf,
       });
     }

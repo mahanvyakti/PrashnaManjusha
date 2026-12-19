@@ -1,8 +1,8 @@
 {
-  "appVersion": "1.0.3",
+  "appVersion": "1.0.4",
   "schemaVersion": 1,
   "minCompatibleSchemaVersion": 1,
   "releaseChannel": "stable",
-  "releasedAtIso": "2026-12-19T05:26:35.290Z",
-  "changelogSummary": "Add trilingual Matrix Scoresheet (गुणतालिका तक्ता) report, Excel export & Projector SCORESHEET_MATRIX mode + minimal trilingual copyright footer"
+  "releasedAtIso": "2026-12-19T08:44:01.189Z",
+  "changelogSummary": "Add Per-Quiz Mixed Buzzer questions, Read-Only Audience Bracket, Live Animated Team Draw, and updated BVM default signatories"
 }

@@ -26,10 +26,14 @@ import {
   advanceRoundWinnersToNextRound,
   buildDefaultSeatMap,
   buildMatchesForRounds,
+  canRunPreQuizBracketDraw,
+  computeMatchQuestionTurnAssignments,
   distributeQuestionsEvenlyAcrossMatches,
+  isQuestionBuzzerInMatch,
   moveSlotBetweenRoundMatches,
   refreshDownstreamSeedSources,
   resolveSlotDisplayLabel,
+  roundHasAnyBuzzerQuestion,
   validateQuizMatchIntegrity,
 } from '../../domain/MatchStructureEngine';
 import { auditSubjectRoundRobin, autoOrderBySubjectCycles } from '../../domain/SubjectFairnessPlanner';
@@ -67,6 +71,7 @@ export interface QuizBuilderViewProps {
   onDuplicateQuiz: (quizId: string) => void;
   onDeleteQuiz: (quizId: string) => void;
   onOpenLiveConductor: (quizId: string) => void;
+  onOpenLiveBracketDraw?: (quizId: string) => void;
   onUpsertMasterTeam: (team: TeamRecord) => void;
 }
 
@@ -104,6 +109,7 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
   onDuplicateQuiz,
   onDeleteQuiz,
   onOpenLiveConductor,
+  onOpenLiveBracketDraw,
   onUpsertMasterTeam,
 }) => {
   const [selectedQuizId, setSelectedQuizId] = useState<string>(activeQuizId || quizzes[0]?.id || '');
@@ -464,18 +470,58 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
     explicitMatch: MatchConfig | undefined,
     qIdxInMatch: number
   ): string => {
-    if (round.mode === 'BUZZER' || round.allocationMode === 'BUZZER') {
-      return 'All Teams (Buzzer)';
-    }
     const match = explicitMatch || round.matches?.[0];
-    if (match && match.participantSlotIds.length > 0) {
-      return resolveSlotLabel(match.participantSlotIds[qIdxInMatch % match.participantSlotIds.length]);
+    const qId = match?.questionIds?.[qIdxInMatch] || round.questionIds?.[qIdxInMatch];
+    if (isQuestionBuzzerInMatch(round, match, qId)) {
+      return '⚡ Open Buzzer (All Teams)';
     }
-    if (match && match.seedSources && match.seedSources.length > 0) {
-      return match.seedSources[qIdxInMatch % match.seedSources.length].label;
+    const slotIds =
+      match && match.participantSlotIds.length > 0
+        ? match.participantSlotIds
+        : match && match.seedSources && match.seedSources.length > 0
+        ? match.seedSources.map((_, i) => `SEED_${i}`)
+        : effectiveFixtures.map((f) => f.slotId);
+    const assignments = computeMatchQuestionTurnAssignments(round, match, slotIds);
+    const entry = assignments[qIdxInMatch];
+    if (!entry || entry.isBuzzer) return '⚡ Open Buzzer (All Teams)';
+    if (entry.assignedTeamIndex !== null) {
+      if (match && match.participantSlotIds.length > 0) {
+        return resolveSlotLabel(match.participantSlotIds[entry.assignedTeamIndex]);
+      }
+      if (match && match.seedSources && match.seedSources.length > 0) {
+        return match.seedSources[entry.assignedTeamIndex]?.label || `Slot ${entry.assignedTeamIndex + 1}`;
+      }
+      if (effectiveFixtures.length > 0) {
+        return effectiveFixtures[entry.assignedTeamIndex % effectiveFixtures.length].slotLabel;
+      }
+      return `Team ${String.fromCharCode(65 + (entry.assignedTeamIndex % 4))}`;
     }
-    if (effectiveFixtures.length === 0) return `Team ${String.fromCharCode(65 + (qIdxInMatch % 4))}`;
-    return effectiveFixtures[qIdxInMatch % effectiveFixtures.length].slotLabel;
+    return `Team ${String.fromCharCode(65 + (qIdxInMatch % 4))}`;
+  };
+
+  const handleToggleQuestionDeliveryMode = (roundId: string, matchId: string, qId: string) => {
+    mutateQuiz((qz) => ({
+      ...qz,
+      rounds: qz.rounds.map((r) => {
+        if (r.id !== roundId) return r;
+        const roundDefaultBuzzer = r.mode === 'BUZZER' || r.allocationMode === 'BUZZER';
+        return {
+          ...r,
+          matches: (r.matches || []).map((m) => {
+            if (m.id !== matchId) return m;
+            const currentlyBuzzer = isQuestionBuzzerInMatch(r, m, qId);
+            const nextMode: 'REGULAR' | 'BUZZER' = currentlyBuzzer ? 'REGULAR' : 'BUZZER';
+            const nextMap = { ...(m.questionDeliveryModes || {}) };
+            if ((nextMode === 'BUZZER') === roundDefaultBuzzer) {
+              delete nextMap[qId];
+            } else {
+              nextMap[qId] = nextMode;
+            }
+            return { ...m, questionDeliveryModes: Object.keys(nextMap).length > 0 ? nextMap : undefined };
+          }),
+        };
+      }),
+    }));
   };
 
   const syncRoundQuestionUnion = (round: RoundConfig): RoundConfig => {
@@ -1552,22 +1598,51 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                             />
                           </label>
                         )}
-                        {r.mode === 'BUZZER' && (
-                          <label className="form-field">
-                            <span className="form-label">Buzzer Wrong Penalty (Pts)</span>
-                            <input
-                              type="number"
-                              className="form-input"
-                              disabled={isCompleted}
-                              min={0}
-                              value={(r.buzzerWrongPenaltyHalfPoints ?? 10) / 2}
-                              onChange={(e) =>
-                                handleUpdateRound(r.id, {
-                                  buzzerWrongPenaltyHalfPoints: Math.round(Number(e.target.value) * 2),
-                                })
-                              }
-                            />
-                          </label>
+                        {roundHasAnyBuzzerQuestion(r) && (
+                          <>
+                            <label className="form-field">
+                              <span className="form-label">⚡ Buzzer Correct (+Pts)</span>
+                              <input
+                                type="number"
+                                className="form-input"
+                                disabled={isCompleted}
+                                min={0}
+                                value={(r.buzzerCorrectHalfPoints ?? r.scoringRule?.directCorrectHalfPoints ?? 20) / 2}
+                                onChange={(e) =>
+                                  handleUpdateRound(r.id, {
+                                    buzzerCorrectHalfPoints: Math.round(Number(e.target.value) * 2),
+                                  })
+                                }
+                              />
+                            </label>
+                            <label className="form-field">
+                              <span className="form-label">⚡ Buzzer Wrong Penalty (-Pts)</span>
+                              <input
+                                type="number"
+                                className="form-input"
+                                disabled={isCompleted}
+                                min={0}
+                                value={(r.buzzerWrongPenaltyHalfPoints ?? 10) / 2}
+                                onChange={(e) =>
+                                  handleUpdateRound(r.id, {
+                                    buzzerWrongPenaltyHalfPoints: Math.round(Number(e.target.value) * 2),
+                                  })
+                                }
+                              />
+                            </label>
+                            <label className="form-field" style={{ justifyContent: 'flex-end' }}>
+                              <span className="form-label">Re-buzz on Wrong</span>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', cursor: 'pointer', height: '32px' }}>
+                                <input
+                                  type="checkbox"
+                                  disabled={isCompleted}
+                                  checked={r.allowRebuzzOnWrong ?? true}
+                                  onChange={(e) => handleUpdateRound(r.id, { allowRebuzzOnWrong: e.target.checked })}
+                                />
+                                Allow remaining teams
+                              </label>
+                            </label>
+                          </>
                         )}
                         <label className="form-field">
                           <span className="form-label">Elimination Keep Top N</span>
@@ -1645,6 +1720,21 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                     <button type="button" className="tool-btn accent" disabled={isCompleted} onClick={handleGenerateTournamentHeats}>
                       Build Bracket ({effectiveFixtures.length} Slots)
                     </button>
+                    {onOpenLiveBracketDraw && (() => {
+                      const drawCheck = canRunPreQuizBracketDraw(selectedQuiz);
+                      return (
+                        <button
+                          type="button"
+                          className="tool-btn"
+                          data-testid="builder-open-live-draw-btn"
+                          disabled={!drawCheck.allowed}
+                          title={drawCheck.allowed ? 'Run a transparent animated team draw on the Audience Projector' : drawCheck.reason}
+                          onClick={() => onOpenLiveBracketDraw(selectedQuiz.id)}
+                        >
+                          {drawCheck.allowed ? '🎲 Live Transparent Draw' : '🔒 Draw Locked'}
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -1895,6 +1985,7 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                       ) : (
                         activeMatchQIds.map((qId, idx) => {
                           const q = questionById.get(qId);
+                          const isBuzzerQ = isQuestionBuzzerInMatch(activeRoundForQs, activeMatchForQs, qId);
                           const teamBadge = getAssignedTeamLabelForQuestion(activeRoundForQs, activeMatchForQs, idx);
                           return (
                             <div
@@ -1912,15 +2003,19 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                                 gap: '8px',
                                 padding: '7px 10px',
                                 borderRadius: '6px',
-                                border: '1px solid var(--color-rule)',
-                                backgroundColor: 'var(--color-paper-2)',
+                                border: `1px solid ${isBuzzerQ ? 'var(--color-accent)' : 'var(--color-rule)'}`,
+                                backgroundColor: isBuzzerQ ? 'var(--color-accent-soft)' : 'var(--color-paper-2)',
                                 cursor: isCompleted ? 'default' : 'grab',
                               }}
                             >
                               <span className="num" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-muted)', width: '36px', flexShrink: 0 }}>
                                 ⋮⋮ #{idx + 1}
                               </span>
-                              <span className="status-pill ok" style={{ fontSize: '0.68rem', flexShrink: 0 }} title="Scheduled Team / Slot">
+                              <span
+                                className={`status-pill ${isBuzzerQ ? 'warn' : 'ok'}`}
+                                style={{ fontSize: '0.68rem', flexShrink: 0 }}
+                                title={isBuzzerQ ? 'Open Buzzer Question — assigned live to physical buzzer winner (does not consume a regular turn)' : 'Scheduled Regular Turn Team / Slot'}
+                              >
                                 {teamBadge}
                               </span>
                               <div style={{ flex: 1, minWidth: 0 }}>
@@ -1932,6 +2027,16 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                                 </div>
                               </div>
                               <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexShrink: 0 }}>
+                                <button
+                                  type="button"
+                                  className={`tool-btn ${isBuzzerQ ? 'accent' : ''}`}
+                                  disabled={isCompleted}
+                                  style={{ padding: '2px 7px', fontSize: '0.66rem' }}
+                                  title="Toggle this question between Regular Turn-Based and Physical Buzzer (scoped to this quiz only; configure Buzzer +/- pts in Tab 2)"
+                                  onClick={() => handleToggleQuestionDeliveryMode(activeRoundForQs.id, activeMatchId, qId)}
+                                >
+                                  {isBuzzerQ ? '⚡ Buzzer' : 'Regular'}
+                                </button>
                                 {allRoundMatchTargets.length > 1 && (
                                   <select
                                     className="filter-select"

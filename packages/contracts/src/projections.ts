@@ -29,6 +29,8 @@ export type AudienceScreenMode =
   | 'ROUND_SUMMARY'
   | 'ELIMINATION_ANNOUNCEMENT'
   | 'FINAL_PODIUM'
+  | 'TOURNAMENT_BRACKET'
+  | 'BRACKET_DRAW_LIVE'
   | 'QUIZ_WRAPPED_SHOWCASE'
   | 'HOLD_BLANK'
   | 'PAUSED'
@@ -197,6 +199,63 @@ export interface PublicAudienceProjection {
       label: string;
       deltasHalf: Record<string, number>;
     };
+  };
+  tournamentBracketView?: {
+    quizTitle: string;
+    isCompleted: boolean;
+    rounds: Array<{
+      roundId: string;
+      roundIndex: number;
+      roundTitle: string;
+      advanceCount: number;
+      isFinalRound: boolean;
+      matches: Array<{
+        matchId: string;
+        matchIndex: number;
+        title: string;
+        status: 'PENDING' | 'LIVE' | 'COMPLETED';
+        questionCount: number;
+        slots: Array<{
+          slotId: string;
+          label: string;
+          schoolName?: string;
+          scoreHalfPoints: number;
+          isAdvancing: boolean;
+          isEliminated: boolean;
+          isPlaceholder?: boolean;
+        }>;
+      }>;
+    }>;
+  };
+  bracketDrawState?: {
+    phase: 'READY' | 'ANIMATING' | 'REVEALED';
+    drawNumber: number;
+    seedCode: string;
+    avoidSameSchoolClash: boolean;
+    isSingleMatchSeatingDraw: boolean;
+    revealedCount: number;
+    totalToReveal: number;
+    highlightSlotId?: string | null;
+    poolSlots: Array<{
+      slotId: string;
+      slotCode: string;
+      label: string;
+      schoolName?: string;
+      isAssigned: boolean;
+    }>;
+    matches: Array<{
+      matchId: string;
+      title: string;
+      capacity: number;
+      assignedSlots: Array<{
+        slotId: string;
+        slotCode: string;
+        label: string;
+        schoolName?: string;
+        tableNumber: number;
+        isNewlyRevealed?: boolean;
+      }>;
+    }>;
   };
 }
 

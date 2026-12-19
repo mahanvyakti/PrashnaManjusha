@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { QuestionRecord, RoundConfig } from '@quiz/contracts';
 import { getQuestionTypeMeta } from '@quiz/ui-kit';
+import { computeMatchQuestionTurnAssignments } from '../../domain/MatchStructureEngine';
 
 export interface QuizMindmapCanvasProps {
   quizTitle: string;
@@ -158,19 +159,38 @@ export const QuizMindmapCanvas: React.FC<QuizMindmapCanvasProps> = ({
                         ? match.participantSlotIds.map((sid) => ({ key: sid, label: resolveSlotLabel(sid) }))
                         : (match.seedSources || []).map((s, i) => ({ key: `SEED_${i}`, label: s.label }));
 
+                    const turnAssignments = computeMatchQuestionTurnAssignments(
+                      round,
+                      match,
+                      teamSlots.map((t) => t.key)
+                    );
+
+                    const matchesFilter = (qId: string) =>
+                      subjectFilter === 'ALL' || (questionById.get(qId)?.subjectTag || 'General') === subjectFilter;
+
+                    const openBuzzerItems = turnAssignments
+                      .filter((a) => a.isBuzzer && matchesFilter(a.questionId))
+                      .map((a) => ({ qId: a.questionId, localIdx: a.positionInMatch }));
+
                     const teamBuckets = teamSlots.map((team, tIdx) => {
-                      const assigned = match.questionIds
-                        .map((qId, localIdx) => ({ qId, localIdx }))
-                        .filter((item) => isBuzzer || item.localIdx % Math.max(1, teamSlots.length) === tIdx)
-                        .filter((item) => {
-                          if (subjectFilter === 'ALL') return true;
-                          return (questionById.get(item.qId)?.subjectTag || 'General') === subjectFilter;
-                        });
+                      const assigned = turnAssignments
+                        .filter((a) => !a.isBuzzer && a.assignedTeamIndex === tIdx && matchesFilter(a.questionId))
+                        .map((a) => ({ qId: a.questionId, localIdx: a.positionInMatch }));
                       return { team, assigned };
                     });
 
                     const counts = teamBuckets.map((b) => b.assigned.length);
                     const isUneven = !isBuzzer && counts.length > 1 && Math.max(...counts) - Math.min(...counts) > 0;
+                    const displayBuckets =
+                      openBuzzerItems.length > 0
+                        ? [
+                            ...teamBuckets.filter((b) => b.assigned.length > 0 || !isBuzzer),
+                            {
+                              team: { key: `${match.id}_OPEN_BUZZER`, label: '⚡ Open Buzzer Pool (All Teams)' },
+                              assigned: openBuzzerItems,
+                            },
+                          ]
+                        : teamBuckets;
 
                     return (
                       <div
@@ -222,7 +242,7 @@ export const QuizMindmapCanvas: React.FC<QuizMindmapCanvasProps> = ({
 
                         {!isMatchCollapsed && (
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
-                            {teamBuckets.map(({ team, assigned }) => {
+                            {displayBuckets.map(({ team, assigned }) => {
                               const subjectMix = Array.from(
                                 assigned.reduce((acc, item) => {
                                   const subj = questionById.get(item.qId)?.subjectTag || 'General';

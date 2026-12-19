@@ -383,18 +383,20 @@ export const USER_MANUAL_SECTIONS: ManualSection[] = [
         steps: {
           en: [
             'In Quizzes & Builder -> tab 2 (Rounds & Matches), set Teams per Match (for example, 4) and Advance Count (for example, 2).',
-            'Choose Top X per Match or Top X Overall for advancement.',
-            'Click Auto-Generate Matches to create balanced heats with zero duplicate teams.',
-            'Open tab 3 (Round Questions & Mindmap) to distribute questions evenly across matches and verify subject balance.',
+            'Choose Top X per Match or Top X Overall for advancement, then click Build Bracket to create balanced heats.',
+            'Before the quiz starts, click 🎲 Live Transparent Draw (from Tab 2 or Live Conductor) to run an animated, auditable random team draw live on the Audience Projector. Re-run if needed, then click Accept & Apply.',
+            'During the quiz, click Bracket in Live Conductor -> Projector Screen Mode anytime to show the read-only Tournament Bracket with live scores.',
+            'In Tab 3 (Round Questions & Mindmap), click the Regular / ⚡ Buzzer toggle on any question to mix Physical Buzzer questions inside a regular round without changing the Question Bank. Configure custom Buzzer + / - points in Tab 2.',
           ],
           mr: [
             'Quizzes & Builder मधील टॅब २ मध्ये एका सामन्यातील संघ (उदा. ४) आणि पुढे जाणारे विजेते (उदा. २) ठरवा.',
-            'विजेते निवडण्याची पद्धत निवडा: प्रत्येक सामन्यातील टॉप X किंवा एकूण गुणांतील टॉप X.',
-            'संतुलित सामने तयार करण्यासाठी Auto-Generate Matches वर क्लिक करा.',
-            'टॅब ३ मध्ये प्रत्येक सामन्यासाठी प्रश्न वाटप करा आणि विषय समतोल तपासा.',
+            'विजेते निवडण्याची पद्धत निवडा आणि संतुलित सामने तयार करण्यासाठी Build Bracket वर क्लिक करा.',
+            'स्पर्धा सुरू होण्यापूर्वी 🎲 Live Transparent Draw वर क्लिक करून प्रेक्षकांसमोर पारदर्शक व अ‍ॅनिमेटेड संघ सोडत घ्या. आवश्यक असल्यास पुन्हा सोडत घ्या आणि Accept & Apply दाबा.',
+            'स्पर्धेदरम्यान Live Conductor मधील Bracket बटणावर क्लिक करून प्रेक्षकांना फक्त पाहण्यायोग्य (Read-Only) स्पर्धा ब्रॅकेट व थेट गुण दाखवा.',
+            'टॅब ३ मध्ये कोणत्याही प्रश्नापुढील Regular / ⚡ Buzzer बटण वापरून एकाच फेरीत साधे आणि बझर प्रश्न एकत्र ठेवा (मूळ प्रश्नसंग्रह न बदलता) आणि टॅब २ मध्ये बझरचे + / - गुण ठरवा.',
           ],
         },
-        keywords: ['match', 'heat', 'bracket', 'tournament', 'advance', '16 teams', 'elimination'],
+        keywords: ['match', 'heat', 'bracket', 'tournament', 'advance', '16 teams', 'elimination', 'draw', 'buzzer', 'mix', 'transparent'],
       },
       {
         id: 'stage-themes-and-kbc',

@@ -93,8 +93,8 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   const [showMembers, setShowMembers] = useState(true);
   const [twoSlidesPerQuestion, setTwoSlidesPerQuestion] = useState(true);
   const [signatories, setSignatories] = useState<Array<{ name: string; role: string }>>([
-    { name: 'डॉ. राजन', role: 'अध्यक्ष (President)' },
-    { name: 'प्रा. देशमुख', role: 'स्पर्धा समन्वयक (Coordinator)' },
+    { name: 'Mr. A. Borade Sir', role: 'Principal (मुख्याध्यापक)' },
+    { name: 'Mr. N. Tiwtankar Sir', role: 'Quiz Conductor (स्पर्धा संचालक)' },
   ]);
   const [logoDataUrl, setLogoDataUrl] = useState<string>('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string>('');

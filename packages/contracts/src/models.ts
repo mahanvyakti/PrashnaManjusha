@@ -361,6 +361,8 @@ export interface MatchConfig {
   seatMapBySlot?: Record<string, number>; // 1-based physical Stage Table (Table 1..K) scoped to THIS Match!
   seedSources?: MatchSeedSource[]; // Explicit upstream winner references for R2+
   questionIds: string[]; // Explicitly owned questions for THIS match
+  /** Per-question delivery override scoped strictly to THIS match (leaves Question Bank pure). */
+  questionDeliveryModes?: Record<string, 'REGULAR' | 'BUZZER'>;
   scoresBySlot: Record<string, number>; // Half-points isolated to THIS match
   advancingSlotIds?: string[]; // Frozen winners when status === 'COMPLETED'
   resolvedTieSlotIds?: string[];
@@ -384,6 +386,7 @@ export interface RoundConfig {
   keepTopN?: number;
   shuffleOptions?: boolean;
   enforceSubjectRoundRobin?: boolean;
+  buzzerCorrectHalfPoints?: number;
   buzzerWrongPenaltyHalfPoints?: number;
   allowRebuzzOnWrong?: boolean;
   questionIds: string[];
@@ -505,6 +508,8 @@ export type ScreenMode =
   | 'ROUND_SUMMARY'
   | 'ELIMINATION_ANNOUNCEMENT'
   | 'FINAL_PODIUM'
+  | 'TOURNAMENT_BRACKET'
+  | 'BRACKET_DRAW_LIVE'
   | 'QUIZ_WRAPPED_SHOWCASE'
   | 'HOLD_BLANK'
   | 'PAUSED'

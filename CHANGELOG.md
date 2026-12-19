@@ -1,5 +1,8 @@
 # PrashnaManjusha Release Changelog
 
+## v1.0.4 (Schema v1) — 2026-12-19
+- Add Per-Quiz Mixed Buzzer questions, Read-Only Audience Bracket, Live Animated Team Draw, and updated BVM default signatories
+
 ## v1.0.3 (Schema v1) — 2026-12-19
 - Add trilingual Matrix Scoresheet (गुणतालिका तक्ता) report, Excel export & Projector SCORESHEET_MATRIX mode + minimal trilingual copyright footer
 

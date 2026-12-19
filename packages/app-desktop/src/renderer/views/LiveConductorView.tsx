@@ -24,6 +24,7 @@ import {
   type AutoEvalResult,
 } from '@quiz/ui-kit';
 import { RiskConfirmDialog, type RiskConfirmSpec } from '../components/RiskConfirmDialog';
+import { isQuestionBuzzerInMatch } from '../../domain/MatchStructureEngine';
 
 export interface AttemptRecord {
   questionId: string;
@@ -126,6 +127,12 @@ export interface LiveConductorViewProps {
   wrappedTotalSlides?: number;
   onChangeWrappedSlide?: (idx: number) => void;
   onPresentWrappedOnProjector?: () => void;
+  canRunLiveDraw?: boolean;
+  liveDrawBlockedReason?: string;
+  onOpenLiveBracketDraw?: () => void;
+  canToggleQuestionDeliveryMode?: boolean;
+  toggleDeliveryDisabledReason?: string;
+  onToggleActiveQuestionDeliveryMode?: () => void;
   slotIdByTeamId?: Record<string, string>;
   onSelectMatch?: (matchId: string) => void;
   onCompleteMatch?: () => void;
@@ -217,6 +224,12 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   wrappedTotalSlides = 0,
   onChangeWrappedSlide,
   onPresentWrappedOnProjector,
+  canRunLiveDraw = false,
+  liveDrawBlockedReason,
+  onOpenLiveBracketDraw,
+  canToggleQuestionDeliveryMode = false,
+  toggleDeliveryDisabledReason,
+  onToggleActiveQuestionDeliveryMode,
   slotIdByTeamId = {},
   onSelectMatch,
   onCompleteMatch,
@@ -251,7 +264,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
 
   const activeQuestion = questions[currentQuestionIdx] || questions[0];
   const activeRound = rounds[activeRoundIdx] || rounds[0];
-  const isBuzzerRound = activeRound?.mode === 'BUZZER' || activeRound?.allocationMode === 'BUZZER';
+  const isBuzzerRound = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
   const isBuzzerWaitingForClaim = isBuzzerRound && buzzerState?.status === 'OPEN';
   const posInRound = Math.max(0, roundQuestionIndices.indexOf(currentQuestionIdx));
   const totalInRound = Math.max(1, roundQuestionIndices.length);
@@ -276,6 +289,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
     { id: 'QUESTION_STAGE', label: 'Question' },
     { id: 'LEADERBOARD_INTERSTITIAL', label: 'Leaderboard' },
     { id: 'SCORESHEET_MATRIX', label: 'Matrix Sheet' },
+    { id: 'TOURNAMENT_BRACKET', label: 'Bracket' },
     { id: 'ROUND_INTRO', label: 'Round Intro' },
     { id: 'ROUND_SUMMARY', label: 'Summary' },
     { id: 'ELIMINATION_ANNOUNCEMENT', label: 'Elimination' },
@@ -1261,6 +1275,38 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                 {activeQuestion?.autoStartTimer && (
                   <span className="status-pill warn">Auto-Timer</span>
                 )}
+                {onToggleActiveQuestionDeliveryMode && activeQuestion && (
+                  <button
+                    type="button"
+                    className={`tool-btn ${isBuzzerRound ? 'accent' : ''}`}
+                    data-testid="conductor-toggle-q-buzzer-btn"
+                    disabled={!canToggleQuestionDeliveryMode}
+                    title={
+                      canToggleQuestionDeliveryMode
+                        ? isBuzzerRound
+                          ? 'Switch this question back to Regular turn-based mode'
+                          : 'Switch this question to Physical Buzzer mode (All Teams)'
+                        : toggleDeliveryDisabledReason || 'Delivery mode can only be switched while timer is IDLE and question is unattempted'
+                    }
+                    style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                    onClick={onToggleActiveQuestionDeliveryMode}
+                  >
+                    {isBuzzerRound ? '⚡ Buzzer Q' : 'Regular Q'}
+                  </button>
+                )}
+                {onOpenLiveBracketDraw && (
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    data-testid="conductor-open-live-draw-btn"
+                    disabled={!canRunLiveDraw}
+                    title={canRunLiveDraw ? 'Run transparent animated team & bracket draw on Audience Projector' : liveDrawBlockedReason || 'Bracket locked once competition starts'}
+                    style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                    onClick={onOpenLiveBracketDraw}
+                  >
+                    {canRunLiveDraw ? '🎲 Live Draw' : '🔒 Draw Locked'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="tool-btn"
@@ -1353,7 +1399,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
               isAutoEvaluated={isAutoEvaluated}
               isTimerExpired={timerStatus === 'EXPIRED'}
               isTimerIdle={timerStatus === 'IDLE'}
-              canPass={activeRound?.mode !== 'DIRECT_ONLY' && (activeRound?.scoringRule?.maxPasses ?? 1) > 0}
+              canPass={!isBuzzerRound && activeRound?.mode !== 'DIRECT_ONLY' && (activeRound?.scoringRule?.maxPasses ?? 1) > 0}
               onStartTimer={onToggleTimer}
               autoEvalPreview={autoEvalPreview}
               scoreTransaction={lastScoreTransaction}

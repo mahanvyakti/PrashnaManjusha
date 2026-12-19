@@ -3,6 +3,8 @@ import type { LanguageCode, PublicAudienceProjection } from '@quiz/contracts';
 import { AudienceViewportShell } from '../bento/AudienceViewportShell';
 import { QuestionStageDispatcher } from '../stages/QuestionStageDispatcher';
 import { StageSeatingGraphic } from './StageSeatingGraphic';
+import { AudienceTournamentBracketView } from './AudienceTournamentBracketView';
+import { AudienceBracketDrawView } from './AudienceBracketDrawView';
 import {
   formatNumerals,
   formatScoreHalfPoints,
@@ -943,6 +945,30 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
 
       case 'FINAL_PODIUM':
         return renderLeaderboardGrid(strings.finalPodiumTitle);
+
+      case 'TOURNAMENT_BRACKET':
+        return projection.tournamentBracketView ? (
+          <AudienceTournamentBracketView
+            bracket={projection.tournamentBracketView}
+            theme={theme}
+            language={language}
+            useDevanagariNumerals={effectiveDevanagari}
+          />
+        ) : (
+          renderLeaderboardGrid(strings.leaderboardTitle)
+        );
+
+      case 'BRACKET_DRAW_LIVE':
+        return projection.bracketDrawState ? (
+          <AudienceBracketDrawView
+            draw={projection.bracketDrawState}
+            theme={theme}
+            language={language}
+            useDevanagariNumerals={effectiveDevanagari}
+          />
+        ) : (
+          renderLeaderboardGrid(strings.teamDrawTitle)
+        );
 
       case 'QUIZ_WRAPPED_SHOWCASE': {
         const ws = projection.wrappedShowcase;

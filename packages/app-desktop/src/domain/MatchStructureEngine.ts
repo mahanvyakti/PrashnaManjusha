@@ -1,6 +1,8 @@
 import type {
+  LanguageCode,
   MatchConfig,
   MatchSeedSource,
+  PublicAudienceProjection,
   QuizFixtureSlot,
   RoundAdvancementRule,
   RoundConfig,
@@ -727,4 +729,455 @@ export function validateQuizMatchIntegrity(params: {
   });
 
   return warnings;
+}
+
+/**
+ * Single source of truth for whether a specific question inside a specific match is a Buzzer question.
+ * Priority: MatchConfig.questionDeliveryModes[questionId] > RoundConfig default mode.
+ * Never mutates the underlying global QuestionRecord.
+ */
+export function isQuestionBuzzerInMatch(
+  round: RoundConfig | undefined,
+  match: MatchConfig | undefined,
+  questionId: string | undefined
+): boolean {
+  if (questionId && match?.questionDeliveryModes && match.questionDeliveryModes[questionId]) {
+    return match.questionDeliveryModes[questionId] === 'BUZZER';
+  }
+  return round?.mode === 'BUZZER' || round?.allocationMode === 'BUZZER';
+}
+
+export function roundHasAnyBuzzerQuestion(round: RoundConfig | undefined): boolean {
+  if (!round) return false;
+  if (round.mode === 'BUZZER' || round.allocationMode === 'BUZZER') return true;
+  return (round.matches || []).some((m) =>
+    Object.values(m.questionDeliveryModes || {}).some((mode) => mode === 'BUZZER')
+  );
+}
+
+export interface MatchQuestionTurnAssignment {
+  questionId: string;
+  positionInMatch: number; // 0-based
+  isBuzzer: boolean;
+  assignedSlotId: string | null;
+  assignedTeamIndex: number | null; // 0-based index into orderedSlotIds
+  regularTurnNumber: number | null; // 1-based turn cycle for regular questions
+}
+
+/**
+ * Computes fair round-robin question-to-team assignments for a Match.
+ * CRITICAL FAIRNESS RULE: Buzzer questions NEVER consume a team's round-robin turn!
+ */
+export function computeMatchQuestionTurnAssignments(
+  round: RoundConfig | undefined,
+  match: MatchConfig | undefined,
+  orderedSlotIds?: string[]
+): MatchQuestionTurnAssignment[] {
+  const qIds = match?.questionIds || round?.questionIds || [];
+  const slots = orderedSlotIds && orderedSlotIds.length > 0 ? orderedSlotIds : match?.participantSlotIds || [];
+  const n = slots.length;
+  let regularCounter = 0;
+
+  return qIds.map((qid, pos) => {
+    const isBuzzer = isQuestionBuzzerInMatch(round, match, qid);
+    if (isBuzzer || n === 0) {
+      return {
+        questionId: qid,
+        positionInMatch: pos,
+        isBuzzer,
+        assignedSlotId: null,
+        assignedTeamIndex: null,
+        regularTurnNumber: null,
+      };
+    }
+    const teamIdx = regularCounter % n;
+    const turnNum = Math.floor(regularCounter / n) + 1;
+    regularCounter += 1;
+    return {
+      questionId: qid,
+      positionInMatch: pos,
+      isBuzzer: false,
+      assignedSlotId: slots[teamIdx],
+      assignedTeamIndex: teamIdx,
+      regularTurnNumber: turnNum,
+    };
+  });
+}
+
+/**
+ * Hard pre-quiz lock check for the Live Transparent Team Draw & Bracket Allocation.
+ * Strictly blocks once any question has been scored, any match has started/completed, or quiz is COMPLETED.
+ */
+export function canRunPreQuizBracketDraw(quiz: StoredQuizRecord | undefined): {
+  allowed: boolean;
+  reason?: string;
+} {
+  if (!quiz) return { allowed: false, reason: 'No quiz loaded.' };
+  if (quiz.status === 'COMPLETED') {
+    return { allowed: false, reason: 'Bracket is locked because this quiz is already COMPLETED.' };
+  }
+  if ((quiz.attemptLog || []).length > 0) {
+    return {
+      allowed: false,
+      reason: `Bracket is locked — competition has already started (${quiz.attemptLog.length} scored attempt(s) recorded).`,
+    };
+  }
+  const hasStartedMatch = (quiz.rounds || []).some((r) =>
+    (r.matches || []).some((m) => m.status === 'LIVE' || m.status === 'COMPLETED')
+  );
+  if (hasStartedMatch) {
+    return {
+      allowed: false,
+      reason: 'Bracket is locked — one or more matches are already LIVE or COMPLETED.',
+    };
+  }
+  const hasNonZeroMatchScore = (quiz.rounds || []).some((r) =>
+    (r.matches || []).some((m) => Object.values(m.scoresBySlot || {}).some((v) => v !== 0))
+  );
+  if (hasNonZeroMatchScore) {
+    return {
+      allowed: false,
+      reason: 'Bracket is locked — non-zero match scores already exist.',
+    };
+  }
+  const r1Matches = quiz.rounds?.[0]?.matches || [];
+  if (r1Matches.length === 0) {
+    return { allowed: false, reason: 'Round 1 has no matches configured yet.' };
+  }
+  return { allowed: true };
+}
+
+function cryptoRandomInt(maxExclusive: number): number {
+  if (maxExclusive <= 1) return 0;
+  const arr = new Uint32Array(1);
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(arr);
+    return arr[0] % maxExclusive;
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+function cryptoShuffle<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = cryptoRandomInt(i + 1);
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
+}
+
+function makeDrawSeedCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let part1 = '';
+  let part2 = '';
+  for (let i = 0; i < 4; i++) {
+    part1 += chars[cryptoRandomInt(chars.length)];
+    part2 += chars[cryptoRandomInt(chars.length)];
+  }
+  return `${part1}-${part2}`;
+}
+
+export interface TransparentBracketDrawPlan {
+  drawNumber: number;
+  seedCode: string;
+  avoidSameSchoolClash: boolean;
+  isSingleMatchSeatingDraw: boolean;
+  partialWarning?: string;
+  /** Ordered reveal steps (round-robin across matches so all heats fill evenly on stage!). */
+  revealOrder: Array<{
+    matchId: string;
+    matchTitle: string;
+    slotId: string;
+    slotCode: string;
+    label: string;
+    schoolName?: string;
+    tableNumber: number;
+  }>;
+  /** Final matchId -> ordered participantSlotIds (and seatMapBySlot 1..K). */
+  assignmentsByMatchId: Record<string, string[]>;
+  poolSlots: Array<{
+    slotId: string;
+    slotCode: string;
+    label: string;
+    schoolName?: string;
+  }>;
+  matchCapacities: Array<{ matchId: string; title: string; capacity: number }>;
+}
+
+/**
+ * Generates a cryptographically shuffled, balanced, transparent Round 1 draw plan.
+ * - Registered teams are distributed evenly across all Round 1 matches first.
+ * - Unassigned placeholder slots fill the tail evenly (with an explicit warning).
+ * - When `avoidSameSchoolClash` is true, minimizes same-school collisions within the same match.
+ * - Produces a round-robin `revealOrder` (M1-T1, M2-T1, M3-T1, M4-T1, M1-T2...) for dramatic live projection.
+ */
+export function generateTransparentBracketDraw(params: {
+  quiz: StoredQuizRecord;
+  drawNumber: number;
+  avoidSameSchoolClash?: boolean;
+  masterTeams?: TeamRecord[];
+}): TransparentBracketDrawPlan {
+  const { quiz, drawNumber, avoidSameSchoolClash = true, masterTeams = [] } = params;
+  const r1 = quiz.rounds?.[0];
+  const r1Matches = r1?.matches || [];
+  const fixtureSlots = quiz.fixtureSlots || [];
+  const teams = quiz.teams || [];
+
+  const allSlotIds = Array.from(
+    new Set([
+      ...r1Matches.flatMap((m) => m.participantSlotIds || []),
+      ...fixtureSlots.map((s) => s.slotId),
+    ])
+  );
+
+  const resolveInfo = (slotId: string) => {
+    const slot = fixtureSlots.find((s) => s.slotId === slotId);
+    const team = slot?.mappedTeamId
+      ? masterTeams.find((t) => t.id === slot.mappedTeamId) ||
+        teams.find((t) => t.id === slot.mappedTeamId)
+      : teams.find((t) => t.fixtureSlotCode && slot?.slotCode && t.fixtureSlotCode === slot.slotCode);
+    const isRegistered = Boolean(team && team.schoolName && team.schoolName !== 'Pending Registration');
+    const schoolNorm = isRegistered ? (team?.schoolName || '').trim().toLowerCase() : '';
+    return {
+      slotId,
+      slotCode: slot?.slotCode || slotId.replace(/^SLOT_/, ''),
+      label: resolveSlotDisplayLabel(slotId, fixtureSlots, teams, masterTeams),
+      schoolName: isRegistered ? team?.schoolName : undefined,
+      schoolNorm,
+      isRegistered,
+    };
+  };
+
+  const slotInfos = allSlotIds.map(resolveInfo);
+  const registered = cryptoShuffle(slotInfos.filter((s) => s.isRegistered));
+  const unregistered = cryptoShuffle(slotInfos.filter((s) => !s.isRegistered));
+
+  const matchCount = Math.max(1, r1Matches.length);
+  const totalSlots = slotInfos.length;
+  const baseCap = Math.floor(totalSlots / matchCount);
+  const extraCap = totalSlots % matchCount;
+  const capacities = r1Matches.map((m, idx) => ({
+    matchId: m.id,
+    title: m.title,
+    capacity: baseCap + (idx < extraCap ? 1 : 0),
+  }));
+
+  const buckets: Array<typeof slotInfos> = capacities.map(() => []);
+
+  // Place registered teams evenly with optional same-school separation
+  for (const item of registered) {
+    // Eligible matches with remaining capacity
+    let candidates = capacities
+      .map((c, idx) => ({ idx, len: buckets[idx].length, cap: c.capacity }))
+      .filter((c) => c.len < c.cap);
+    if (candidates.length === 0) break;
+
+    const minLen = Math.min(...candidates.map((c) => c.len));
+    // Prefer least-filled matches first to guarantee even distribution
+    let best = candidates.filter((c) => c.len === minLen);
+
+    if (avoidSameSchoolClash && item.schoolNorm) {
+      const noClash = best.filter(
+        (c) => !buckets[c.idx].some((existing) => existing.schoolNorm === item.schoolNorm)
+      );
+      if (noClash.length > 0) {
+        best = noClash;
+      } else {
+        // Check any candidate with capacity that avoids clash
+        const anyNoClash = candidates.filter(
+          (c) => !buckets[c.idx].some((existing) => existing.schoolNorm === item.schoolNorm)
+        );
+        if (anyNoClash.length > 0) best = anyNoClash;
+      }
+    }
+
+    const chosen = best[cryptoRandomInt(best.length)];
+    buckets[chosen.idx].push(item);
+  }
+
+  // Place any unregistered placeholder slots evenly at the tail
+  for (const item of unregistered) {
+    const candidates = capacities
+      .map((c, idx) => ({ idx, len: buckets[idx].length, cap: c.capacity }))
+      .filter((c) => c.len < c.cap);
+    if (candidates.length === 0) break;
+    const minLen = Math.min(...candidates.map((c) => c.len));
+    const best = candidates.filter((c) => c.len === minLen);
+    const chosen = best[cryptoRandomInt(best.length)];
+    buckets[chosen.idx].push(item);
+  }
+
+  // Build round-robin revealOrder across matches (M1-T1, M2-T1, ..., M1-T2, M2-T2...)
+  const maxBucketLen = Math.max(0, ...buckets.map((b) => b.length));
+  const revealOrder: TransparentBracketDrawPlan['revealOrder'] = [];
+  for (let tableIdx = 0; tableIdx < maxBucketLen; tableIdx++) {
+    for (let mIdx = 0; mIdx < buckets.length; mIdx++) {
+      const item = buckets[mIdx][tableIdx];
+      if (!item) continue;
+      revealOrder.push({
+        matchId: capacities[mIdx].matchId,
+        matchTitle: capacities[mIdx].title,
+        slotId: item.slotId,
+        slotCode: item.slotCode,
+        label: item.label,
+        schoolName: item.schoolName,
+        tableNumber: tableIdx + 1,
+      });
+    }
+  }
+
+  const assignmentsByMatchId: Record<string, string[]> = {};
+  capacities.forEach((c, idx) => {
+    assignmentsByMatchId[c.matchId] = buckets[idx].map((b) => b.slotId);
+  });
+
+  const partialWarning =
+    unregistered.length > 0
+      ? `${registered.length} of ${totalSlots} slots have registered schools; ${unregistered.length} open slot(s) were distributed evenly across matches.`
+      : undefined;
+
+  return {
+    drawNumber,
+    seedCode: makeDrawSeedCode(),
+    avoidSameSchoolClash,
+    isSingleMatchSeatingDraw: r1Matches.length <= 1,
+    partialWarning,
+    revealOrder,
+    assignmentsByMatchId,
+    poolSlots: cryptoShuffle(slotInfos).map((s) => ({
+      slotId: s.slotId,
+      slotCode: s.slotCode,
+      label: s.label,
+      schoolName: s.schoolName,
+    })),
+    matchCapacities: capacities,
+  };
+}
+
+/**
+ * Atomically applies a confirmed Transparent Bracket Draw Plan to Round 1 matches.
+ * Preserves all questionIds, questionDeliveryModes, rules, and R2+ seedSources!
+ */
+export function applyBracketDrawToQuiz(
+  quiz: StoredQuizRecord,
+  plan: TransparentBracketDrawPlan
+): StoredQuizRecord {
+  const nextRounds = (quiz.rounds || []).map((r, rIdx) => {
+    if (rIdx === 0) {
+      return {
+        ...r,
+        matches: (r.matches || []).map((m) => {
+          const assigned = plan.assignmentsByMatchId[m.id] || m.participantSlotIds;
+          const seatMapBySlot: Record<string, number> = {};
+          const scoresBySlot: Record<string, number> = {};
+          assigned.forEach((sid, idx) => {
+            seatMapBySlot[sid] = idx + 1;
+            scoresBySlot[sid] = 0;
+          });
+          return {
+            ...m,
+            status: 'PENDING' as const,
+            participantSlotIds: [...assigned],
+            seatMapBySlot,
+            scoresBySlot,
+            advancingSlotIds: undefined,
+            resolvedTieSlotIds: undefined,
+          };
+        }),
+      };
+    }
+    // Clear any stale pre-seeded R2+ participant slots while keeping seedSources & questions untouched
+    return {
+      ...r,
+      matches: (r.matches || []).map((m) => ({
+        ...m,
+        status: 'PENDING' as const,
+        participantSlotIds: [],
+        seatMapBySlot: undefined,
+        scoresBySlot: {},
+        advancingSlotIds: undefined,
+        resolvedTieSlotIds: undefined,
+      })),
+    };
+  });
+
+  return {
+    ...quiz,
+    rounds: nextRounds,
+  };
+}
+
+/**
+ * Builds the pure read-only Tournament Bracket projection for the Audience Projector (`TOURNAMENT_BRACKET`).
+ */
+export function buildTournamentBracketView(
+  quiz: StoredQuizRecord,
+  language: LanguageCode,
+  masterTeams: TeamRecord[] = []
+): NonNullable<PublicAudienceProjection['tournamentBracketView']> {
+  const fixtureSlots = quiz.fixtureSlots || [];
+  const teams = quiz.teams || [];
+  const totalRounds = (quiz.rounds || []).length;
+
+  return {
+    quizTitle: quiz.title,
+    isCompleted: quiz.status === 'COMPLETED',
+    rounds: (quiz.rounds || []).map((r, rIdx) => {
+      const roundTitle =
+        r.title?.[language] || r.title?.mr || r.title?.en || r.title?.hi || `Round ${r.index ?? rIdx + 1}`;
+      const isFinalRound = rIdx === totalRounds - 1;
+      const advanceCount = r.advancementRule?.advanceCount ?? (isFinalRound ? 1 : 2);
+
+      return {
+        roundId: r.id,
+        roundIndex: r.index ?? rIdx + 1,
+        roundTitle,
+        advanceCount,
+        isFinalRound,
+        matches: (r.matches || []).map((m) => {
+          const advancingSet = new Set(m.advancingSlotIds || []);
+          const hasParticipants = (m.participantSlotIds || []).length > 0;
+
+          const slots = hasParticipants
+            ? m.participantSlotIds.map((sid) => {
+                const slot = fixtureSlots.find((s) => s.slotId === sid);
+                const team = slot?.mappedTeamId
+                  ? masterTeams.find((t) => t.id === slot.mappedTeamId) ||
+                    teams.find((t) => t.id === slot.mappedTeamId)
+                  : undefined;
+                const isAdvancing = m.status === 'COMPLETED' && advancingSet.has(sid);
+                const isEliminated = m.status === 'COMPLETED' && advancingSet.size > 0 && !advancingSet.has(sid);
+                return {
+                  slotId: sid,
+                  label: resolveSlotDisplayLabel(sid, fixtureSlots, teams, masterTeams),
+                  schoolName: team?.schoolName && team.schoolName !== 'Pending Registration' ? team.schoolName : undefined,
+                  scoreHalfPoints: m.scoresBySlot?.[sid] ?? 0,
+                  isAdvancing,
+                  isEliminated,
+                  isPlaceholder: false,
+                };
+              })
+            : (m.seedSources || []).map((src, sIdx) => ({
+                slotId: `${m.id}_seed_${sIdx}`,
+                label: src.label,
+                scoreHalfPoints: 0,
+                isAdvancing: false,
+                isEliminated: false,
+                isPlaceholder: true,
+              }));
+
+          return {
+            matchId: m.id,
+            matchIndex: m.index,
+            title: m.title,
+            status: m.status,
+            questionCount: (m.questionIds || []).length,
+            slots,
+          };
+        }),
+      };
+    }),
+  };
 }
