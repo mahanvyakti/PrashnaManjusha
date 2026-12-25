@@ -58,6 +58,13 @@ export interface UIStringDictionary {
   statusCorrect: string;
   statusWrong: string;
   roundLabel: string;
+  subroundLabel: string;
+  subroundRulesLabel: string;
+  noPassLabel: string;
+  buzzerSubroundLabel: string;
+  passBounceLabel: string;
+  tieBreakerRowLabel: string;
+  matchRoadmapLabel: string;
   questionLabel: string;
   activeTeamLabel: string;
   passedToTeamLabel: string;
@@ -103,6 +110,13 @@ export const UI_TRANSLATIONS: Record<LanguageCode, UIStringDictionary> = {
     statusCorrect: '✔ बरोबर',
     statusWrong: '✖ चूक',
     roundLabel: 'फेरी',
+    subroundLabel: 'उपफेरी',
+    subroundRulesLabel: 'उपफेरीचे नियम',
+    noPassLabel: 'पास नाही',
+    buzzerSubroundLabel: '⚡ बझर राउंड',
+    passBounceLabel: 'पास / बाउन्स',
+    tieBreakerRowLabel: '⚖ टाय-ब्रेकर',
+    matchRoadmapLabel: 'सामन्यातील उपफेऱ्यांचा क्रम',
     questionLabel: 'प्रश्न',
     activeTeamLabel: 'सक्रिय संघ',
     passedToTeamLabel: 'पास केलेला संघ',
@@ -146,6 +160,13 @@ export const UI_TRANSLATIONS: Record<LanguageCode, UIStringDictionary> = {
     statusCorrect: '✔ सही',
     statusWrong: '✖ गलत',
     roundLabel: 'राउंड',
+    subroundLabel: 'उप-राउंड',
+    subroundRulesLabel: 'उप-राउंड नियम',
+    noPassLabel: 'पास नहीं',
+    buzzerSubroundLabel: '⚡ बज़र राउंड',
+    passBounceLabel: 'पास / बाउंस',
+    tieBreakerRowLabel: '⚖ टाई-ब्रेकर',
+    matchRoadmapLabel: 'मैच के उप-राउंड का क्रम',
     questionLabel: 'प्रश्न',
     activeTeamLabel: 'सक्रिय टीम',
     passedToTeamLabel: 'पास की गई टीम',
@@ -189,6 +210,13 @@ export const UI_TRANSLATIONS: Record<LanguageCode, UIStringDictionary> = {
     statusCorrect: '✔ CORRECT',
     statusWrong: '✖ WRONG',
     roundLabel: 'Round',
+    subroundLabel: 'Subround',
+    subroundRulesLabel: 'Subround Rules',
+    noPassLabel: 'No Pass',
+    buzzerSubroundLabel: '⚡ Buzzer',
+    passBounceLabel: 'Pass / Bounce',
+    tieBreakerRowLabel: '⚖ Tie-Breaker',
+    matchRoadmapLabel: 'Match Subround Roadmap',
     questionLabel: 'Question',
     activeTeamLabel: 'Active Team',
     passedToTeamLabel: 'Passed To',

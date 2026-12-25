@@ -203,10 +203,16 @@ export async function inspectZipPackageBuffer(buffer: ArrayBuffer | Uint8Array):
     return utf8Decoder.decode(raw);
   };
   const zip = await JSZip.loadAsync(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer), {
-    decodeFileName: (bytes) =>
-      typeof bytes === 'string'
-        ? bytes
-        : utf8Decoder.decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)),
+    decodeFileName: (bytes) => {
+      if (typeof bytes === 'string') return bytes;
+      if (bytes instanceof Uint8Array) return utf8Decoder.decode(bytes);
+      if (Array.isArray(bytes)) {
+        return typeof bytes[0] === 'number'
+          ? utf8Decoder.decode(new Uint8Array(bytes as unknown as number[]))
+          : bytes.join('');
+      }
+      return String(bytes);
+    },
   });
   const manifestEntry =
     zip.file('manifest.json') ||

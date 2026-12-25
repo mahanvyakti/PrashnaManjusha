@@ -8,7 +8,13 @@ import {
   type AuditChainVerificationResult,
   type QuizAuditEvent,
 } from './AuditEventService';
-import { resolveSlotDisplayLabel } from './MatchStructureEngine';
+import {
+  computeTournamentStandingsOrder,
+  findSubroundForQuestion,
+  hasExplicitSubrounds,
+  isQuestionBuzzerInMatch,
+  resolveSlotDisplayLabel,
+} from './MatchStructureEngine';
 
 export type CommitteeReportType =
   | 'AUDIT_REPORT'
@@ -58,9 +64,26 @@ export interface RoundMatchSummaryRow {
   questionsCount: number;
 }
 
+export interface SubroundSummaryBreakdownRow {
+  roundIndex: number;
+  subroundIndex: number;
+  subroundTitle: string;
+  mode: string;
+  totalQuestions: number;
+  attempts: number;
+  correct: number;
+  accPct: number;
+  avgSpeedSec: number;
+  netPointsHalf: number;
+  penaltiesHalf: number;
+}
+
 export interface ItemAnalysisRow {
   index: number;
   roundTitle: string;
+  matchTitle?: string;
+  subroundTitle?: string;
+  isBuzzer?: boolean;
   questionId: string;
   promptText: string;
   subject: string;
@@ -85,6 +108,7 @@ export interface CommitteeReportDataBundle {
   roundMatches: RoundMatchSummaryRow[];
   itemAnalysis: ItemAnalysisRow[];
   subjectBreakdown: Array<{ subject: string; total: number; correct: number; accPct: number }>;
+  subroundBreakdown: SubroundSummaryBreakdownRow[];
   difficultyBreakdown: Array<{ level: 'EASY' | 'MEDIUM' | 'HARD'; total: number; correct: number; accPct: number }>;
   formatBreakdown: Array<{ format: string; total: number; correct: number; accPct: number }>;
   kpis: {
@@ -207,7 +231,9 @@ export function computeCommitteeReportBundle(
     return p.consolation || '—';
   };
 
-  // Compute Team Standings
+  // Compute Team Standings using authoritative Finale-first ranking for RESET_PER_ROUND tournaments!
+  const rankedOrder = computeTournamentStandingsOrder(quiz);
+  const rankByTeamId = new Map(rankedOrder.map((r) => [r.teamId, r]));
   const rawStandings = teams.map((t) => {
     const tAtt = attempts.filter((a) => a.teamId === t.id);
     const tCor = tAtt.filter((a) => a.outcome === 'CORRECT');
@@ -222,31 +248,40 @@ export function computeCommitteeReportBundle(
         cur = 0;
       }
     }
+    const authRank = rankByTeamId.get(t.id);
     return {
       team: t,
-      scoreHalfPoints: getScore(t.id),
+      scoreHalfPoints: authRank?.isFinalist ? authRank.stageScoreHalf : getScore(t.id),
       attempts: tAtt.length,
       correct: tCor.length,
       accuracyPct: tAtt.length > 0 ? Math.round((tCor.length / tAtt.length) * 100) : null,
       avgSpeedSec: tTimed.length > 0 ? Number((tTimed.reduce((s, a) => s + a.responseSec, 0) / tTimed.length).toFixed(1)) : null,
       bestStreak,
       passSteals: tCor.filter((a) => a.isPassed).length,
+      authRankNum: authRank?.rank ?? 999,
     };
   });
-  rawStandings.sort((a, b) => b.scoreHalfPoints - a.scoreHalfPoints || (b.accuracyPct ?? 0) - (a.accuracyPct ?? 0));
+  rawStandings.sort(
+    (a, b) =>
+      a.authRankNum - b.authRankNum ||
+      b.scoreHalfPoints - a.scoreHalfPoints ||
+      (b.accuracyPct ?? 0) - (a.accuracyPct ?? 0)
+  );
 
-  // P1-19: Standard competition ranking (1, 1, 3) on exact score ties
-  const standings: TeamStandingSummaryRow[] = [];
-  rawStandings.forEach((r, idx) => {
-    const rank =
-      idx > 0 && r.scoreHalfPoints === rawStandings[idx - 1].scoreHalfPoints
-        ? standings[idx - 1].rank
-        : idx + 1;
-    standings.push({
-      ...r,
+  const standings: TeamStandingSummaryRow[] = rawStandings.map((r, idx) => {
+    const rank = r.authRankNum < 999 ? r.authRankNum : idx + 1;
+    return {
+      team: r.team,
+      scoreHalfPoints: r.scoreHalfPoints,
+      attempts: r.attempts,
+      correct: r.correct,
+      accuracyPct: r.accuracyPct,
+      avgSpeedSec: r.avgSpeedSec,
+      bestStreak: r.bestStreak,
+      passSteals: r.passSteals,
       rank,
       prizeLabel: prizeForRank(rank),
-    });
+    };
   });
 
   // Round & Match Progression Matrix
@@ -289,15 +324,20 @@ export function computeCommitteeReportBundle(
     }
   }
 
-  // Question-by-Question Item Analysis
+  // Question-by-Question Item Analysis (with Match & Subround provenance!)
   const itemAnalysis: ItemAnalysisRow[] = attempts.map((att, idx) => {
     const q = qById.get(att.questionId);
     const r = att.roundId ? roundById.get(att.roundId) : undefined;
+    const m = r?.matches?.find((mt) => mt.id === att.matchId);
+    const sr = findSubroundForQuestion(r, m, att.questionId);
     const t = teamById.get(att.teamId);
     const meta = getQuestionTypeMeta(q?.typeId || 'MCQ_SINGLE');
     return {
       index: idx + 1,
-      roundTitle: r ? r.title.en || r.title.mr || `R${r.index}` : 'R1',
+      roundTitle: r ? r.title[lang] || r.title.en || r.title.mr || `R${r.index}` : 'R1',
+      matchTitle: m?.title,
+      subroundTitle: sr ? sr.title?.[lang] || sr.title?.en || sr.title?.mr || `SR${sr.index}` : undefined,
+      isBuzzer: isQuestionBuzzerInMatch(r, m, att.questionId),
       questionId: att.questionId,
       promptText: pickPrompt(q, lang),
       subject: (q?.subjectTag || q?.tags?.[0] || 'General Knowledge').trim(),
@@ -312,6 +352,40 @@ export function computeCommitteeReportBundle(
       officialAnswerText: pickOfficialAnswer(q, lang),
     };
   });
+
+  // Subround Breakdown Aggregation across all rounds defining explicit subrounds
+  const subroundBreakdown: SubroundSummaryBreakdownRow[] = [];
+  for (const r of rounds) {
+    if (!hasExplicitSubrounds(r)) continue;
+    for (const sr of r.subrounds || []) {
+      const srTitle = sr.title?.[lang] || sr.title?.en || sr.title?.mr || `Subround ${sr.index}`;
+      const srQIds = new Set<string>();
+      for (const m of r.matches || []) {
+        for (const qid of m.subroundQuestionIds?.[sr.id] || []) srQIds.add(qid);
+      }
+      const srAtts = attempts.filter((a) => a.subroundId === sr.id || srQIds.has(a.questionId));
+      const srCor = srAtts.filter((a) => a.outcome === 'CORRECT').length;
+      const srTimed = srAtts.filter((a) => a.responseSec > 0);
+      const netPointsHalf = srAtts.reduce((s, a) => s + a.deltaHalfPoints, 0);
+      const penaltiesHalf = srAtts.reduce((s, a) => s + (a.deltaHalfPoints < 0 ? a.deltaHalfPoints : 0), 0);
+      subroundBreakdown.push({
+        roundIndex: r.index,
+        subroundIndex: sr.index,
+        subroundTitle: srTitle,
+        mode: sr.mode,
+        totalQuestions: srQIds.size,
+        attempts: srAtts.length,
+        correct: srCor,
+        accPct: srAtts.length > 0 ? Math.round((srCor / srAtts.length) * 100) : 0,
+        avgSpeedSec:
+          srTimed.length > 0
+            ? Number((srTimed.reduce((s, a) => s + a.responseSec, 0) / srTimed.length).toFixed(1))
+            : 0,
+        netPointsHalf,
+        penaltiesHalf,
+      });
+    }
+  }
 
   // Subject, Difficulty & Format Breakdowns
   const subjMap = new Map<string, { total: number; correct: number }>();
@@ -375,6 +449,7 @@ export function computeCommitteeReportBundle(
     roundMatches,
     itemAnalysis,
     subjectBreakdown,
+    subroundBreakdown,
     difficultyBreakdown,
     formatBreakdown,
     kpis: {
@@ -616,7 +691,7 @@ export function buildCommitteeReportHtml(
                 <td class="mono">#${fn(ev.seq)}</td>
                 <td class="mono">${escHtml(fmtTimeOnly(ev.timestampIso))}</td>
                 <td>${escHtml(ev.actorName)}<br/><span class="muted">${escHtml(ev.actorRole)}</span></td>
-                <td>${escHtml([ev.roundLabel, ev.matchLabel, ev.questionLabel].filter(Boolean).join(' · ') || '—')}</td>
+                <td>${escHtml([ev.roundLabel, ev.matchLabel, ev.subroundLabel, ev.questionLabel].filter(Boolean).join(' · ') || '—')}</td>
                 <td class="mono" style="font-size:10px;">${escHtml(ev.actionType)}</td>
                 <td>${escHtml(ev.teamLabel || '—')}</td>
                 <td class="mono">${
@@ -693,6 +768,47 @@ export function buildCommitteeReportHtml(
       ${
         options.includeSvgCharts && (subjChart || diffChart)
           ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;">${subjChart}${diffChart}</div>`
+          : ''
+      }
+
+      ${
+        bundle.subroundBreakdown.length > 0
+          ? `
+        <h2>Subround Performance Breakdown (Objective · Subjective · Buzzer)</h2>
+        ${
+          options.includeSvgCharts
+            ? buildSvgBarChart(
+                'Subround Accuracy Comparison (%)',
+                bundle.subroundBreakdown.map((sb) => ({
+                  label: `R${sb.roundIndex} · ${sb.subroundTitle}`,
+                  pct: sb.accPct,
+                  rightText: `${fn(sb.accPct)}% (${fn(sb.correct)}/${fn(sb.attempts)})`,
+                })),
+                '#1F6345'
+              )
+            : ''
+        }
+        <table>
+          <thead><tr><th>Round</th><th>Subround</th><th>Mode</th><th>Qs</th><th>Attempts</th><th>Accuracy</th><th>Avg Speed</th><th>Net Pts</th><th>Penalties</th></tr></thead>
+          <tbody>
+            ${bundle.subroundBreakdown
+              .map(
+                (sb) => `
+              <tr>
+                <td class="mono">R${fn(sb.roundIndex)}</td>
+                <td><strong>${escHtml(sb.subroundTitle)}</strong></td>
+                <td class="mono" style="font-size:10px;">${escHtml(sb.mode)}</td>
+                <td class="mono">${fn(sb.totalQuestions)}</td>
+                <td class="mono">${fn(sb.attempts)}</td>
+                <td class="mono">${fn(sb.accPct)}%</td>
+                <td class="mono">${fn(sb.avgSpeedSec)}s</td>
+                <td class="mono"><strong>${fp(sb.netPointsHalf)}</strong></td>
+                <td class="mono" style="color:${sb.penaltiesHalf < 0 ? '#B91C1C' : '#64748B'}">${sb.penaltiesHalf < 0 ? fp(sb.penaltiesHalf) : '0'}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>`
           : ''
       }
 
@@ -776,7 +892,7 @@ export function buildCommitteeReportHtml(
               (row) => `
             <tr>
               <td class="mono">${fn(row.index)}</td>
-              <td>${escHtml(row.roundTitle)}</td>
+              <td>${escHtml([row.roundTitle, row.matchTitle, row.subroundTitle].filter(Boolean).join(' · '))}${row.isBuzzer ? '<br/><span class="pill">⚡ Buzzer</span>' : ''}</td>
               <td><strong>${escHtml(row.subject)}</strong><br/><span class="muted">${escHtml(row.difficulty)} · ${escHtml(row.formatLabel)}</span></td>
               <td>${escHtml(row.promptText)}</td>
               <td>${escHtml(row.teamName)}${row.isPassed ? '<br/><span class="pill">Pass/Bounce</span>' : ''}</td>
@@ -943,10 +1059,30 @@ export function buildCommitteeReportExcelBytes(bundle: CommitteeReportDataBundle
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rmRows.length ? rmRows : [{ Info: 'No rounds' }]), 'Round & Match Matrix');
 
-  // Sheet 4: Item Analysis
+  // Sheet 4: Subround Analytics (when subrounds exist)
+  if (bundle.subroundBreakdown.length > 0) {
+    const srRows = bundle.subroundBreakdown.map((sb) => ({
+      Round: `R${sb.roundIndex}`,
+      Subround: sb.subroundTitle,
+      Mode: sb.mode,
+      TotalQuestions: sb.totalQuestions,
+      Attempts: sb.attempts,
+      Correct: sb.correct,
+      AccuracyPct: sb.accPct,
+      AvgSpeedSec: sb.avgSpeedSec,
+      NetPoints: sb.netPointsHalf / 2,
+      Penalties: sb.penaltiesHalf / 2,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(srRows), 'Subround Analytics');
+  }
+
+  // Sheet 5: Item Analysis
   const itemRows = bundle.itemAnalysis.map((r) => ({
     Seq: r.index,
     Round: r.roundTitle,
+    Match: r.matchTitle || '',
+    Subround: r.subroundTitle || '',
+    Buzzer: r.isBuzzer ? 'Yes' : 'No',
     Subject: r.subject,
     Difficulty: r.difficulty,
     Format: r.formatLabel,
@@ -972,6 +1108,7 @@ export function buildCommitteeReportExcelBytes(bundle: CommitteeReportDataBundle
     ActorName: ev.actorName,
     Round: ev.roundLabel || '',
     Match: ev.matchLabel || '',
+    Subround: ev.subroundLabel || '',
     Question: ev.questionLabel || '',
     Team: ev.teamLabel || '',
     ScoreBefore: ev.scoreBeforeHalf !== undefined ? ev.scoreBeforeHalf / 2 : '',
@@ -1015,6 +1152,7 @@ export function buildAuditCsvBytes(events: QuizAuditEvent[]): Uint8Array {
     'ActorName',
     'Round',
     'Match',
+    'Subround',
     'Question',
     'Team',
     'ScoreBeforePts',
@@ -1037,6 +1175,7 @@ export function buildAuditCsvBytes(events: QuizAuditEvent[]): Uint8Array {
         ev.actorName,
         ev.roundLabel || '',
         ev.matchLabel || '',
+        ev.subroundLabel || '',
         ev.questionLabel || '',
         ev.teamLabel || '',
         ev.scoreBeforeHalf !== undefined ? ev.scoreBeforeHalf / 2 : '',

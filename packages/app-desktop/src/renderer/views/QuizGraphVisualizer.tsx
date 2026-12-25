@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import type { QuestionRecord, RoundConfig } from '@quiz/contracts';
 import { getQuestionTypeMeta } from '@quiz/ui-kit';
 
+import { getMatchSubroundBuckets, hasExplicitSubrounds } from '../../domain/MatchStructureEngine';
+
 export interface QuizGraphVisualizerProps {
   quizTitle: string;
   rounds: RoundConfig[];
@@ -190,11 +192,16 @@ export const QuizGraphVisualizer: React.FC<QuizGraphVisualizerProps> = ({
           teamCenters.length > 0 ? (teamCenters[0] + teamCenters[teamCenters.length - 1]) / 2 : matchStartY;
         matchCenters.push(matchMidY);
 
+        const matchSrBadge = hasExplicitSubrounds(round)
+          ? getMatchSubroundBuckets(round, match)
+              .map((b) => `${(b.subround.title?.en || `SR${b.subround.index}`).slice(0, 4)} ${b.questionIds.length}`)
+              .join(' · ')
+          : undefined;
         addNode({
           id: `M_${match.id}`,
           kind: 'MATCH',
           label: `${round.title?.en || `Round ${round.index}`} · ${match.title}`,
-          sublabel: `${teamSlots.length} Teams · ${match.questionIds.length} Qs`,
+          sublabel: matchSrBadge ? `${teamSlots.length}T · ${matchSrBadge}` : `${teamSlots.length} Teams · ${match.questionIds.length} Qs`,
           badge: match.title,
           x: COL_X.MATCH,
           y: matchMidY,

@@ -24,13 +24,19 @@ import {
   type AutoEvalResult,
 } from '@quiz/ui-kit';
 import { RiskConfirmDialog, type RiskConfirmSpec } from '../components/RiskConfirmDialog';
-import { isQuestionBuzzerInMatch } from '../../domain/MatchStructureEngine';
+import {
+  getMatchSubroundBuckets,
+  hasExplicitSubrounds,
+  isQuestionBuzzerInMatch,
+  type ActiveSubroundContext,
+} from '../../domain/MatchStructureEngine';
 
 export interface AttemptRecord {
   questionId: string;
   teamId: string;
   roundId?: string;
   matchId?: string;
+  subroundId?: string;
   slotId?: string;
   outcome: 'CORRECT' | 'WRONG';
   deltaHalfPoints: number;
@@ -139,8 +145,12 @@ export interface LiveConductorViewProps {
   onAdvanceRoundWinners?: () => void;
   onShuffleMatchTables?: () => void;
   onAssignMatchSeat?: (slotId: string, tableNum: number) => void;
-  rulesViewScope?: 'QUIZ' | 'ROUND' | 'MATCH';
-  onChangeRulesViewScope?: (scope: 'QUIZ' | 'ROUND' | 'MATCH') => void;
+  rulesViewScope?: 'QUIZ' | 'ROUND' | 'MATCH' | 'SUBROUND';
+  onChangeRulesViewScope?: (scope: 'QUIZ' | 'ROUND' | 'MATCH' | 'SUBROUND') => void;
+  activeSubroundCtx?: ActiveSubroundContext | null;
+  onJumpToSubround?: (subroundId: string, showIntro?: boolean) => void;
+  onShowSubroundIntro?: () => void;
+  onShowMatchMatrixScorecard?: () => void;
 }
 
 export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
@@ -238,6 +248,10 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
   onAssignMatchSeat,
   rulesViewScope = 'ROUND',
   onChangeRulesViewScope,
+  activeSubroundCtx = null,
+  onJumpToSubround,
+  onShowSubroundIntro,
+  onShowMatchMatrixScorecard,
 }) => {
   const [showRoundsDeck, setShowRoundsDeck] = useState(false);
   const [showMirrorColumn, setShowMirrorColumn] = useState(conductorLayout !== 'SIMPLIFIED');
@@ -291,6 +305,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
     { id: 'SCORESHEET_MATRIX', label: 'Matrix Sheet' },
     { id: 'TOURNAMENT_BRACKET', label: 'Bracket' },
     { id: 'ROUND_INTRO', label: 'Round Intro' },
+    ...(activeSubroundCtx?.isExplicit ? [{ id: 'SUBROUND_INTRO' as ScreenMode, label: 'Subround Intro' }] : []),
     { id: 'ROUND_SUMMARY', label: 'Summary' },
     { id: 'ELIMINATION_ANNOUNCEMENT', label: 'Elimination' },
     { id: 'FINAL_PODIUM', label: 'Podium' },
@@ -1196,6 +1211,167 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
             </div>
           )}
 
+          {/* First-Class Subround Progress Strip (Objective · Subjective · Buzzer inside active Match) */}
+          {activeRound && activeMatch && hasExplicitSubrounds(activeRound) && activeSubroundCtx && (
+            <div
+              data-testid="conductor-subround-strip"
+              className="quiet-well"
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+                padding: '7px 12px',
+                fontSize: 'var(--text-xs)',
+                borderColor: 'var(--color-rule-strong)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 700, color: 'var(--color-accent)' }}>
+                  Subrounds:
+                </span>
+                {getMatchSubroundBuckets(activeRound, activeMatch).map((b) => {
+                  const isSel = activeSubroundCtx.subround.id === b.subround.id;
+                  const scored = b.questionIds.filter((qid) =>
+                    attemptLog.some((a) => a.questionId === qid && (!a.matchId || a.matchId === activeMatch.id))
+                  ).length;
+                  const isDone = b.questionIds.length > 0 && scored >= b.questionIds.length;
+                  const srLabel = b.subround.title?.en || b.subround.title?.mr || `SR ${b.subround.index}`;
+                  const icon = b.subround.mode === 'BUZZER' ? '⚡ ' : '';
+                  return (
+                    <button
+                      key={b.subround.id}
+                      type="button"
+                      data-testid={`conductor-subround-pill-${b.subround.index}`}
+                      className={`tool-btn ${isSel ? 'accent' : isDone ? 'success' : ''}`}
+                      style={{ padding: '2px 9px', fontSize: '0.72rem' }}
+                      onClick={() => {
+                        if (!onJumpToSubround || isSel) return;
+                        const currScored = activeSubroundCtx.questionIdsInSubround.filter((qid) =>
+                          attemptLog.some((a) => a.questionId === qid && (!a.matchId || a.matchId === activeMatch.id))
+                        ).length;
+                        const currRemaining = Math.max(0, activeSubroundCtx.totalQuestionsInSubround - currScored);
+                        if (!isLockedByStatus && currScored > 0 && currRemaining > 0) {
+                          setConfirmSpec({
+                            severity: 'warn',
+                            title: `Switch to "${srLabel}" Early?`,
+                            message: `The current subround (${activeSubroundCtx.subround.title?.en || activeSubroundCtx.subround.title?.mr}) still has ${currRemaining} unanswered question(s).`,
+                            consequences: [
+                              'The Audience Projector will switch to the selected subround intro screen.',
+                              'All already scored points remain safely preserved.',
+                            ],
+                            confirmLabel: `Switch to ${srLabel}`,
+                            safeAlternative: onShowMatchMatrixScorecard
+                              ? { label: 'Show Matrix Scorecard First', onClick: () => onShowMatchMatrixScorecard() }
+                              : undefined,
+                            onConfirm: () => onJumpToSubround(b.subround.id, true),
+                          });
+                          return;
+                        }
+                        onJumpToSubround(b.subround.id, true);
+                      }}
+                    >
+                      {isDone ? '✓ ' : isSel ? '● ' : ''}
+                      {b.subround.index}. {icon}{srLabel} ({scored}/{b.questionIds.length})
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                {onShowSubroundIntro && (
+                  <button
+                    type="button"
+                    className={`tool-btn ${screenMode === 'SUBROUND_INTRO' ? 'accent' : ''}`}
+                    style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                    onClick={onShowSubroundIntro}
+                  >
+                    📣 Subround Intro
+                  </button>
+                )}
+                {onShowMatchMatrixScorecard && (
+                  <button
+                    type="button"
+                    data-testid="conductor-show-matrix-btn"
+                    className={`tool-btn ${screenMode === 'SCORESHEET_MATRIX' ? 'accent' : ''}`}
+                    style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                    onClick={onShowMatchMatrixScorecard}
+                  >
+                    📊 Matrix Scorecard
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* End-of-Subround Complete Transition Bar (1-click Matrix Scorecard -> Next Subround Intro) */}
+          {activeSubroundCtx?.isExplicit && activeSubroundCtx.isLastInSubround && revealedPhase === 'REVEALED' && (
+            <div
+              role="status"
+              data-testid="subround-complete-banner"
+              className="panel-card"
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '8px',
+                padding: '10px 14px',
+                borderColor: 'var(--color-accent)',
+                backgroundColor: 'var(--color-accent-soft)',
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
+                  ✓ Subround {activeSubroundCtx.subroundIndex} Complete: {activeSubroundCtx.subround.title?.en || activeSubroundCtx.subround.title?.mr}
+                </div>
+                <div className="panel-subtext" style={{ fontSize: '0.72rem' }}>
+                  {activeSubroundCtx.nextSubround
+                    ? `Present the Match Matrix Scorecard, then move to Subround ${activeSubroundCtx.nextSubround.index}: ${activeSubroundCtx.nextSubround.title?.en || activeSubroundCtx.nextSubround.title?.mr}.`
+                    : `All subrounds in ${activeMatch?.title || 'this match'} are finished! Present the Final Match Matrix Scorecard or lock the winner.`}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {onShowMatchMatrixScorecard && (
+                  <button
+                    type="button"
+                    data-testid="subround-complete-matrix-btn"
+                    className="tool-btn accent"
+                    onClick={onShowMatchMatrixScorecard}
+                  >
+                    📊 Show Matrix Scorecard
+                  </button>
+                )}
+                {activeSubroundCtx.nextSubround && onJumpToSubround ? (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="subround-complete-next-intro-btn"
+                      className="tool-btn success"
+                      onClick={() => onJumpToSubround(activeSubroundCtx.nextSubround!.id, true)}
+                    >
+                      📣 Show Subround {activeSubroundCtx.nextSubround.index} Intro
+                    </button>
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      onClick={() => onJumpToSubround(activeSubroundCtx.nextSubround!.id, false)}
+                    >
+                      Start Q1 →
+                    </button>
+                  </>
+                ) : (
+                  onCompleteMatch && activeMatch && activeMatch.status !== 'COMPLETED' && (
+                    <button type="button" className="tool-btn success" onClick={requestCompleteMatch}>
+                      ✓ Finish {activeMatch.title}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Team Podium Turn Selector (or Buzzer Claim Selector in Buzzer Rounds) */}
           <div className="team-turn-grid">
             {teams.map((t, idx) => {
@@ -1501,6 +1677,7 @@ export const LiveConductorView: React.FC<LiveConductorViewProps> = React.memo(({
                         { id: 'QUIZ' as const, label: 'Quiz' },
                         { id: 'ROUND' as const, label: 'Round' },
                         { id: 'MATCH' as const, label: 'Match' },
+                        ...(activeSubroundCtx?.isExplicit ? [{ id: 'SUBROUND' as const, label: 'Subround' }] : []),
                       ]
                     ).map((sc) => (
                       <button

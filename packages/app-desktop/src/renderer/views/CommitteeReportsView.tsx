@@ -12,10 +12,13 @@ import {
   type CommitteeSignatory,
 } from '../../domain/CommitteeReportEngine';
 import {
+  buildAllMatchesMatrixPrintHtml,
+  buildAllMatchesMatrixWorkbookBytes,
   buildMatrixScoresheetExcelBytes,
   buildMatrixScoresheetHtml,
   computeMatrixScoresheet,
 } from '../../domain/MatrixScoresheetEngine';
+import { hasExplicitSubrounds } from '../../domain/MatchStructureEngine';
 
 type ExtendedReportTab = CommitteeReportType | 'MATRIX_SCORESHEET';
 
@@ -240,6 +243,39 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
     setStatusMsg(`Exported merged-cell Matrix Scoresheet Excel: ${fname}`);
   };
 
+  const handleDownloadAllMatchesMatrixExcel = () => {
+    if (!targetQuiz) return;
+    const bytes = buildAllMatchesMatrixWorkbookBytes(targetQuiz, {
+      language: reportLang,
+      useDevanagariNumerals: reportLang === 'en' ? false : useDevanagariNumerals,
+    });
+    const fname = `${slugName(targetQuiz.title)}_All_Matches_Matrix_${reportLang}.xlsx`;
+    downloadBytes(bytes, fname, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    setStatusMsg(`Exported multi-sheet All Matches Matrix workbook: ${fname}`);
+  };
+
+  const handlePrintAllMatchesMatrixBooklet = () => {
+    if (!targetQuiz) return;
+    const bookletHtml = buildAllMatchesMatrixPrintHtml(targetQuiz, {
+      language: reportLang,
+      useDevanagariNumerals: reportLang === 'en' ? false : useDevanagariNumerals,
+      schoolLogoUrl: includeSchoolLogo ? targetQuiz.stageBranding?.schoolLogoUrl : undefined,
+      customRemarks,
+      signatories,
+    });
+    const win = window.open('', '_blank', 'width=980,height=760');
+    if (!win) {
+      setStatusMsg('Popup blocked — please allow popups to print the All Matches Matrix Booklet.');
+      return;
+    }
+    win.document.open();
+    win.document.write(bookletHtml);
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => win.print(), 350);
+    setStatusMsg('Opened A4 All Matches Matrix Booklet Print / Save-as-PDF dialog.');
+  };
+
   const handleDownloadCsv = () => {
     const bytes = buildAuditCsvBytes(bundle.auditEvents);
     const fname = `${slugName(targetQuiz.title)}_Audit_Ledger.csv`;
@@ -381,8 +417,20 @@ export const CommitteeReportsView: React.FC<CommitteeReportsViewProps> = ({
                   {m.label}
                 </option>
               ))}
-              <option value="ALL">All Enrolled Teams ({targetQuiz.teams?.length ?? 0} Teams)</option>
+              {!(targetQuiz.rounds || []).some((r) => hasExplicitSubrounds(r)) && (
+                <option value="ALL">All Enrolled Teams ({targetQuiz.teams?.length ?? 0} Teams)</option>
+              )}
             </select>
+            {availableMatches.length > 1 && (
+              <>
+                <button type="button" className="tool-btn accent" style={{ fontSize: '0.74rem', padding: '5px 10px' }} onClick={handleDownloadAllMatchesMatrixExcel}>
+                  📥 All Matches Matrix (.xlsx)
+                </button>
+                <button type="button" className="tool-btn" style={{ fontSize: '0.74rem', padding: '5px 10px' }} onClick={handlePrintAllMatchesMatrixBooklet}>
+                  🖨️ All Matches Booklet (PDF)
+                </button>
+              </>
+            )}
             {matrixData && (
               <span className={`status-pill ${matrixData.isInProgress ? '' : 'ok'}`} style={{ fontSize: '0.74rem' }}>
                 {matrixData.statusLabel}

@@ -78,7 +78,8 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
           gridColumn: 'span 12',
           display: 'grid',
           gridTemplateColumns: compact ? '1fr' : 'repeat(2, 1fr)',
-          gap: compact ? '1.1vh' : '1.8vh 1.8vw',
+          gap: compact ? '0.8vh' : '1.8vh 1.8vw',
+          alignContent: 'center',
         }}
       >
         {options.map((opt) => {
@@ -124,14 +125,14 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
           const primaryLen = optText.primary.length;
           const adaptivePrimaryVh = compact
             ? primaryLen <= 20
-              ? '2.8vh'
-              : '2.2vh'
+              ? '2.45vh'
+              : '2.0vh'
             : primaryLen <= 16
             ? '4.8vh'
             : primaryLen <= 36
             ? '3.8vh'
             : '2.9vh';
-          const adaptiveKeyVh = compact ? '2.8vh' : primaryLen <= 16 ? '4.8vh' : '3.8vh';
+          const adaptiveKeyVh = compact ? '2.45vh' : primaryLen <= 16 ? '4.8vh' : '3.8vh';
 
           if (isKbcHex) {
             const hexClip = 'polygon(3.2% 0%, 96.8% 0%, 100% 50%, 96.8% 100%, 3.2% 100%, 0% 50%)';
@@ -173,7 +174,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
                     backgroundColor: bg,
                     color,
                     clipPath: hexClip,
-                    padding: compact ? '1vh 2.2vw' : '1.4vh 2.8vw',
+                    padding: compact ? '0.68vh 2vw' : '1.4vh 2.8vw',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
@@ -192,11 +193,11 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
                       {opt.displayKey}:
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: adaptivePrimaryVh, fontWeight: 700, lineHeight: 1.25 }}>
+                      <div style={{ fontSize: adaptivePrimaryVh, fontWeight: 700, lineHeight: compact ? 1.18 : 1.25 }}>
                         {optText.primary}
                       </div>
                       {showSecondary && (
-                        <div style={{ fontSize: compact ? '1.8vh' : '2.5vh', opacity: 0.85, marginTop: '0.2vh' }}>
+                        <div style={{ fontSize: compact ? '1.55vh' : '2.5vh', opacity: 0.85, marginTop: compact ? '0.1vh' : '0.2vh', lineHeight: 1.15 }}>
                           {optText.secondary}
                         </div>
                       )}
@@ -566,7 +567,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
                 backgroundColor: theme.cardSurfaceHex,
                 borderRadius: '1.6vh',
                 border: `2px solid ${theme.cardBorderHex}`,
-                height: '44vh',
+                height: 'clamp(160px, 34vh, 38vh)',
                 width: '100%',
                 display: 'flex',
                 alignItems: 'center',
@@ -642,6 +643,50 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
         const isVideo =
           typeId === 'VIDEO_CLIP' ||
           Boolean(mediaUrl && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(mediaUrl));
+        const hasOptions = Boolean(stage.options && stage.options.length > 0);
+        if (isVideo && mediaUrl) {
+          return (
+            <div
+              data-testid={`stage-${typeId}`}
+              style={{
+                gridColumn: 'span 12',
+                display: 'grid',
+                gridTemplateColumns: hasOptions ? '6fr 6fr' : '1fr',
+                gap: '2vw',
+                alignItems: 'center',
+                minHeight: 0,
+              }}
+            >
+              <div
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: 'clamp(160px, 34vh, 38vh)',
+                  borderRadius: '1.4vh',
+                  overflow: 'hidden',
+                  border: `2px solid ${theme.cardBorderHex}`,
+                  backgroundColor: '#000',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <video
+                  controls
+                  autoPlay
+                  loop
+                  muted
+                  playsInline
+                  src={mediaUrl}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', backgroundColor: '#000' }}
+                />
+              </div>
+              {hasOptions && (
+                <div style={{ minWidth: 0 }}>{renderOptionsGrid(true)}</div>
+              )}
+            </div>
+          );
+        }
         return (
           <div
             data-testid={`stage-${typeId}`}
@@ -665,14 +710,7 @@ export const QuestionStageDispatcher: React.FC<QuestionStageDispatcherProps> = R
                 <audio controls src={mediaUrl} style={{ height: '4.5vh', minWidth: '280px' }} />
               )}
             </div>
-            {mediaUrl && isVideo && (
-              <video
-                controls
-                src={mediaUrl}
-                style={{ maxHeight: '28vh', width: '100%', borderRadius: '1vh', backgroundColor: '#000' }}
-              />
-            )}
-            {stage.options && stage.options.length > 0 && renderOptionsGrid(true)}
+            {hasOptions && renderOptionsGrid(false)}
           </div>
         );
       }

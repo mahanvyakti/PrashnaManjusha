@@ -2,7 +2,11 @@ import * as XLSX from 'xlsx';
 import type { LanguageCode, LocalizedText, PublicAudienceProjection, TeamRecord } from '@quiz/contracts';
 import { formatNumerals, formatScoreHalfPoints } from '@quiz/ui-kit';
 import type { StoredQuizRecord } from '../renderer/views/QuizzesHubView';
-import { isQuestionBuzzerInMatch } from './MatchStructureEngine';
+import {
+  getMatchSubroundBuckets,
+  hasExplicitSubrounds,
+  isQuestionBuzzerInMatch,
+} from './MatchStructureEngine';
 
 export type MatrixScoresheetData = NonNullable<PublicAudienceProjection['matrixScoresheet']>;
 
@@ -15,6 +19,8 @@ export interface MatrixScoresheetComputeOptions {
   scopedTeams?: TeamRecord[];
   /** Optional active round index (0-based) for accurate in-progress labeling. */
   activeRoundIdx?: number;
+  /** Optional active subround ID to highlight in-progress subround on stage. */
+  activeSubroundId?: string;
 }
 
 const LABELS: Record<
@@ -29,6 +35,7 @@ const LABELS: Record<
     inProgress: string;
     completed: string;
     manualAdj: string;
+    tieBreaker: string;
     teamLegendHeading: string;
     inMemoryPrefix: string;
     allTeamsScope: string;
@@ -44,6 +51,7 @@ const LABELS: Record<
     inProgress: 'थेट स्पर्धा सुरू · अद्ययावत गुणतालिका',
     completed: 'अंतिम अधिकृत गुणतालिका',
     manualAdj: 'अतिरिक्त / समायोजन',
+    tieBreaker: '⚖ टाय-ब्रेकर',
     teamLegendHeading: 'सहभागी संघ यादी',
     inMemoryPrefix: 'यांच्या स्मृतिप्रित्यर्थ',
     allTeamsScope: 'सर्व सहभागी संघ',
@@ -58,6 +66,7 @@ const LABELS: Record<
     inProgress: 'लाइव प्रतियोगिता जारी · अद्यतन अंकतालिका',
     completed: 'अंतिम आधिकारिक अंकतालिका',
     manualAdj: 'मैन्युअल समायोजन',
+    tieBreaker: '⚖ टाई-ब्रेकर',
     teamLegendHeading: 'प्रतिभागी टीम सूची',
     inMemoryPrefix: 'की स्मृति में',
     allTeamsScope: 'सभी प्रतिभागी टीमें',
@@ -72,6 +81,7 @@ const LABELS: Record<
     inProgress: 'Live Competition · In-Progress Scoresheet',
     completed: 'Final Official Scoresheet',
     manualAdj: 'Manual Adjustment',
+    tieBreaker: '⚖ Tie-Breaker',
     teamLegendHeading: 'Participating Teams Legend',
     inMemoryPrefix: 'In Memory of',
     allTeamsScope: 'All Enrolled Teams',
@@ -187,6 +197,271 @@ export function computeMatrixScoresheet(
 
   const scopedTeamIds = new Set(scopedTeams.map((t) => t.id));
   const teamCount = Math.max(1, scopedTeams.length);
+
+  // Locate target Round + Match when scopedMatchId is provided (or fallback to first round with explicit subrounds)
+  let targetRoundForSubrounds = scopedMatchId
+    ? allRounds.find((r) => r.matches?.some((m) => m.id === scopedMatchId))
+    : undefined;
+  let targetMatchForSubrounds = targetRoundForSubrounds?.matches?.find((m) => m.id === scopedMatchId);
+  if (!targetRoundForSubrounds && options.activeRoundIdx !== undefined) {
+    const r = allRounds[options.activeRoundIdx];
+    if (r && hasExplicitSubrounds(r) && r.matches && r.matches.length > 0) {
+      targetRoundForSubrounds = r;
+      targetMatchForSubrounds = r.matches[0];
+      scopedMatchId = targetMatchForSubrounds.id;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // MODE A: MATCH_SUBROUNDS — Exact match-scoped teacher गुणतालिका तक्ता!
+  // -------------------------------------------------------------------------
+  if (targetRoundForSubrounds && targetMatchForSubrounds && hasExplicitSubrounds(targetRoundForSubrounds)) {
+    const r = targetRoundForSubrounds;
+    const m = targetMatchForSubrounds;
+    const buckets = getMatchSubroundBuckets(r, m);
+
+    const teamIdBySlot = new Map<string, string>();
+    const slotIdByTeamId = new Map<string, string>();
+    for (const s of fixtureSlots) {
+      if (s.mappedTeamId) {
+        teamIdBySlot.set(s.slotId, s.mappedTeamId);
+        slotIdByTeamId.set(s.mappedTeamId, s.slotId);
+      }
+    }
+
+    // Filter attempts strictly to THIS Match! (Prevents Round 1 leakage into Round 2 Finale!)
+    const matchQSet = new Set(buckets.flatMap((b) => b.questionIds));
+    const matchAttempts = attempts.filter((a) => {
+      if (!scopedTeamIds.has(a.teamId)) return false;
+      if (a.matchId) return a.matchId === m.id;
+      // Legacy attempts without matchId: only include if question belongs to this match
+      return matchQSet.has(a.questionId);
+    });
+
+    const cumulativeRunning: Record<string, number> = {};
+    const cumulativeHasAny: Record<string, boolean> = {};
+    const attemptSumByTeam: Record<string, number> = {};
+    for (const tm of scopedTeams) {
+      cumulativeRunning[tm.id] = 0;
+      cumulativeHasAny[tm.id] = false;
+      attemptSumByTeam[tm.id] = 0;
+    }
+
+    const assignedQIds = new Set<string>();
+    const completedSubroundIds: string[] = [];
+    const computedRounds: MatrixScoresheetData['rounds'] = [];
+
+    for (let bIdx = 0; bIdx < buckets.length; bIdx++) {
+      const { subround: sr, questionIds: srQIds } = buckets[bIdx];
+      srQIds.forEach((qid) => assignedQIds.add(qid));
+      const srQSet = new Set(srQIds);
+      const isWholeSrBuzzer = sr.mode === 'BUZZER' || sr.allocationMode === 'BUZZER';
+      const buzzerQIdsInSr = !isWholeSrBuzzer
+        ? srQIds.filter((qid) => isQuestionBuzzerInMatch(r, m, qid))
+        : [];
+      const regularQIdsInSr = !isWholeSrBuzzer
+        ? srQIds.filter((qid) => !isQuestionBuzzerInMatch(r, m, qid))
+        : srQIds;
+      const buzzerQSet = new Set(buzzerQIdsInSr);
+
+      const srAttempts = matchAttempts.filter((a) => srQSet.has(a.questionId));
+      const srHasAny = srAttempts.length > 0;
+      const uniqueScoredInSr = new Set(srAttempts.map((a) => a.questionId)).size;
+      if (srQIds.length > 0 && uniqueScoredInSr >= srQIds.length) {
+        completedSubroundIds.push(sr.id);
+      }
+
+      const srSubtotal: Record<string, number | null> = {};
+      for (const tm of scopedTeams) {
+        srSubtotal[tm.id] = srHasAny ? 0 : null;
+      }
+
+      const turns: MatrixScoresheetData['rounds'][number]['turns'] = [];
+      // Buzzer row grouping: <= 6 Qs => 1 row/Q; > 6 Qs => ceil(qCount / teamCount) cycles
+      const numRows = isWholeSrBuzzer
+        ? regularQIdsInSr.length <= 6
+          ? Math.max(1, regularQIdsInSr.length)
+          : Math.max(1, Math.min(8, Math.ceil(regularQIdsInSr.length / teamCount)))
+        : Math.max(1, Math.min(8, Math.ceil(Math.max(1, regularQIdsInSr.length) / teamCount)));
+      const qPerRow = Math.max(1, Math.ceil(Math.max(1, regularQIdsInSr.length) / numRows));
+
+      for (let tIdx = 0; tIdx < numRows; tIdx++) {
+        const slice = regularQIdsInSr.slice(tIdx * qPerRow, (tIdx + 1) * qPerRow);
+        const sliceSet = new Set(slice);
+        const rowAttempts = srAttempts.filter(
+          (a) => !buzzerQSet.has(a.questionId) && sliceSet.has(a.questionId)
+        );
+        const cellsHalf: Record<string, number | null> = {};
+        for (const tm of scopedTeams) {
+          const tmAtts = rowAttempts.filter((a) => a.teamId === tm.id);
+          if (tmAtts.length > 0) {
+            const sumHalf = tmAtts.reduce((acc, a) => acc + (a.deltaHalfPoints || 0), 0);
+            cellsHalf[tm.id] = sumHalf;
+            srSubtotal[tm.id] = (srSubtotal[tm.id] ?? 0) + sumHalf;
+            attemptSumByTeam[tm.id] = (attemptSumByTeam[tm.id] ?? 0) + sumHalf;
+          } else {
+            cellsHalf[tm.id] = null;
+          }
+        }
+        turns.push({
+          turnIndex: tIdx + 1,
+          label: `${L.turnPrefix} ${formatNumerals(tIdx + 1, devanagari)}`,
+          hasAnyAttempt: rowAttempts.length > 0,
+          cellsHalf,
+        });
+      }
+
+      // Dedicated Buzzer row when a turn-based subround contains ad-hoc buzzer overrides
+      if (buzzerQIdsInSr.length > 0) {
+        const buzzAtts = srAttempts.filter((a) => buzzerQSet.has(a.questionId));
+        const cellsHalf: Record<string, number | null> = {};
+        for (const tm of scopedTeams) {
+          const tmBuzz = buzzAtts.filter((a) => a.teamId === tm.id);
+          if (tmBuzz.length > 0) {
+            const sumHalf = tmBuzz.reduce((acc, a) => acc + (a.deltaHalfPoints || 0), 0);
+            cellsHalf[tm.id] = sumHalf;
+            srSubtotal[tm.id] = (srSubtotal[tm.id] ?? 0) + sumHalf;
+            attemptSumByTeam[tm.id] = (attemptSumByTeam[tm.id] ?? 0) + sumHalf;
+          } else {
+            cellsHalf[tm.id] = null;
+          }
+        }
+        turns.push({
+          turnIndex: numRows + 1,
+          label: lang === 'mr' ? '⚡ बझर' : lang === 'hi' ? '⚡ बज़र' : '⚡ Buzzer',
+          hasAnyAttempt: buzzAtts.length > 0,
+          cellsHalf,
+        });
+      }
+
+      for (const tm of scopedTeams) {
+        if (srSubtotal[tm.id] !== null) {
+          cumulativeRunning[tm.id] += srSubtotal[tm.id]!;
+          cumulativeHasAny[tm.id] = true;
+        }
+      }
+
+      const directHalf = isWholeSrBuzzer
+        ? sr.buzzerCorrectHalfPoints ?? sr.scoringRule?.directCorrectHalfPoints ?? r.buzzerCorrectHalfPoints ?? r.scoringRule?.directCorrectHalfPoints ?? 20
+        : sr.scoringRule?.directCorrectHalfPoints ?? r.scoringRule?.directCorrectHalfPoints ?? 20;
+      const wrongHalf = isWholeSrBuzzer
+        ? sr.buzzerWrongPenaltyHalfPoints ?? sr.scoringRule?.directWrongHalfPoints ?? r.buzzerWrongPenaltyHalfPoints ?? 0
+        : sr.scoringRule?.directWrongHalfPoints ?? r.scoringRule?.directWrongHalfPoints ?? 0;
+      const ptsLabel =
+        wrongHalf > 0
+          ? `+${formatScoreHalfPoints(directHalf, devanagari)} / -${formatScoreHalfPoints(wrongHalf, devanagari)} ${L.ptsUnit}`
+          : `${formatScoreHalfPoints(directHalf, devanagari)} ${L.ptsUnit}`;
+
+      const srTitle = pickLocalized(sr.title, lang) || `${L.roundCol} ${formatNumerals(sr.index, devanagari)}`;
+      const cumulativeRow =
+        bIdx >= 1
+          ? {
+              label: formatCumulativeLabel(bIdx + 1, lang, devanagari),
+              totalsHalf: Object.fromEntries(
+                scopedTeams.map((tm) => [tm.id, cumulativeHasAny[tm.id] ? cumulativeRunning[tm.id] : null])
+              ),
+            }
+          : undefined;
+
+      computedRounds.push({
+        roundId: sr.id,
+        roundIndex: sr.index ?? bIdx + 1,
+        roundLabel: srTitle,
+        pointsPerQuestionLabel: ptsLabel,
+        hasAnyAttempt: srHasAny,
+        turns,
+        subtotalHalf: srSubtotal,
+        cumulativeRow,
+      });
+    }
+
+    // Any out-of-bucket attempts inside this match (e.g. sudden-death tie-breaker) get a dedicated row
+    const tieAttempts = matchAttempts.filter((a) => !assignedQIds.has(a.questionId));
+    let tieBreakerRow: MatrixScoresheetData['tieBreakerRow'];
+    if (tieAttempts.length > 0) {
+      const cellsHalf: Record<string, number | null> = {};
+      for (const tm of scopedTeams) {
+        const tmTie = tieAttempts.filter((a) => a.teamId === tm.id);
+        if (tmTie.length > 0) {
+          const sumHalf = tmTie.reduce((acc, a) => acc + (a.deltaHalfPoints || 0), 0);
+          cellsHalf[tm.id] = sumHalf;
+          attemptSumByTeam[tm.id] = (attemptSumByTeam[tm.id] ?? 0) + sumHalf;
+        } else {
+          cellsHalf[tm.id] = null;
+        }
+      }
+      tieBreakerRow = { label: L.tieBreaker, cellsHalf };
+    }
+
+    // Reconcile STRICTLY against match.scoresBySlot (never global quiz.teamScores!)
+    const manualDeltas: Record<string, number> = {};
+    let hasManualDelta = false;
+    const matchTotalByTeam: Record<string, number> = {};
+    for (const tm of scopedTeams) {
+      const sid = slotIdByTeamId.get(tm.id) || tm.id;
+      const officialMatchHalf =
+        m.scoresBySlot && typeof m.scoresBySlot[sid] === 'number'
+          ? m.scoresBySlot[sid]
+          : attemptSumByTeam[tm.id] ?? 0;
+      matchTotalByTeam[tm.id] = officialMatchHalf;
+      const diff = officialMatchHalf - (attemptSumByTeam[tm.id] ?? 0);
+      manualDeltas[tm.id] = diff;
+      if (diff !== 0) hasManualDelta = true;
+    }
+
+    const colRaw = scopedTeams.map((tm, idx) => ({
+      teamId: tm.id,
+      code: resolveTeamCode(tm, idx),
+      teamName: tm.teamName,
+      schoolName: tm.schoolName || '',
+      grandTotalHalf: matchTotalByTeam[tm.id] ?? 0,
+    }));
+    const rankMap = assignCompetitionRanks(colRaw);
+    const columns = colRaw.map((c) => ({ ...c, rank: rankMap.get(c.teamId) ?? 1 }));
+
+    const isInProgress = m.status !== 'COMPLETED' && quiz.status !== 'COMPLETED';
+    const rName = pickLocalized(r.title, lang) || `${L.roundCol} ${formatNumerals(r.index, devanagari)}`;
+    const matchScopeLabel = `${rName} · ${m.title}`;
+    const branding = quiz.stageBranding || {};
+    const rawTribute =
+      branding.presidentTributeNameLocalized?.[lang] ||
+      branding.presidentTributeName ||
+      branding.presidentTributeNameLocalized?.mr ||
+      branding.presidentTributeNameLocalized?.en ||
+      '';
+    const tributeLine = rawTribute
+      ? lang === 'mr' || lang === 'hi'
+        ? `${rawTribute} ${L.inMemoryPrefix}`
+        : `${L.inMemoryPrefix} ${rawTribute}`
+      : undefined;
+
+    return {
+      mode: 'MATCH_SUBROUNDS',
+      matchId: m.id,
+      activeSubroundId: options.activeSubroundId,
+      completedSubroundIds,
+      quizTitle: quiz.title,
+      organizationName: quiz.organizationName || 'PrashnaManjusha',
+      tributeLine,
+      scopeLabel: matchScopeLabel,
+      isInProgress,
+      statusLabel: isInProgress ? L.inProgress : L.completed,
+      sheetTitle: L.sheetTitle,
+      roundHeaderLabel: L.roundCol,
+      turnHeaderLabel: L.turnCol,
+      totalRowLabel: L.subtotal,
+      columns,
+      rounds: computedRounds,
+      tieBreakerRow,
+      manualAdjustmentRow: hasManualDelta
+        ? { label: L.manualAdj, deltasHalf: manualDeltas }
+        : undefined,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // MODE B: Legacy QUIZ_ROUNDS fallback (100% unchanged for flat quizzes!)
+  // -------------------------------------------------------------------------
 
   // 2. Build rounds → turn cycles → cells + subtotals + cumulative running totals
   const cumulativeRunning: Record<string, number> = {};
@@ -481,6 +756,13 @@ export function buildMatrixScoresheetHtml(
     }
   }
 
+  if (data.tieBreakerRow) {
+    const tieTds = data.columns
+      .map((c) => `<td class="num-cell">${escapeHtml(fmtCell(data.tieBreakerRow!.cellsHalf[c.teamId]))}</td>`)
+      .join('');
+    bodyRows.push(`<tr class="subtotal-row"><td colspan="2" class="cum-label">${escapeHtml(data.tieBreakerRow.label)}</td>${tieTds}</tr>`);
+  }
+
   if (data.manualAdjustmentRow) {
     const adjTds = data.columns
       .map((c) => {
@@ -716,6 +998,16 @@ export function buildMatrixScoresheetExcelBytes(
     }
   }
 
+  if (data.tieBreakerRow) {
+    const tieRowIdx = aoa.length;
+    aoa.push([
+      data.tieBreakerRow.label,
+      '',
+      ...data.columns.map((c) => fmtNum(data.tieBreakerRow!.cellsHalf[c.teamId])),
+    ]);
+    merges.push({ s: { r: tieRowIdx, c: 0 }, e: { r: tieRowIdx, c: 1 } });
+  }
+
   if (data.manualAdjustmentRow) {
     const adjRowIdx = aoa.length;
     aoa.push([
@@ -751,4 +1043,172 @@ export function buildMatrixScoresheetExcelBytes(
   XLSX.utils.book_append_sheet(wb, ws, 'Matrix Scoresheet');
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
   return new Uint8Array(out);
+}
+
+function appendMatrixSheetToWorkbook(
+  wb: XLSX.WorkBook,
+  data: MatrixScoresheetData,
+  sheetName: string,
+  useDevanagariNumerals: boolean
+) {
+  const numCols = 2 + Math.max(1, data.columns.length);
+  const lastColIdx = Math.max(2, numCols - 1);
+  const aoa: Array<Array<string | number>> = [];
+  const merges: XLSX.Range[] = [];
+  const padRow = (cells: Array<string | number>): Array<string | number> => {
+    const out = [...cells];
+    while (out.length < numCols) out.push('');
+    return out;
+  };
+  const bannerLines = [
+    data.organizationName,
+    data.tributeLine || '',
+    data.quizTitle,
+    `${data.sheetTitle}${data.scopeLabel ? ` (${data.scopeLabel})` : ''}`,
+  ].filter(Boolean);
+  aoa.push(padRow([bannerLines.join('\n')]));
+  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: lastColIdx } });
+  aoa.push([data.roundHeaderLabel, data.turnHeaderLabel, ...data.columns.map((c) => c.code)]);
+  const fmtNum = (val: number | null | undefined): string | number => {
+    if (val === null || val === undefined) return '';
+    return useDevanagariNumerals ? formatScoreHalfPoints(val, true) : val / 2;
+  };
+  for (const r of data.rounds) {
+    const startRow = aoa.length;
+    r.turns.forEach((turn, tIdx) => {
+      const roundText = tIdx === 0 ? `${r.roundLabel}\n${r.pointsPerQuestionLabel}` : '';
+      aoa.push([roundText, turn.label, ...data.columns.map((c) => fmtNum(turn.cellsHalf[c.teamId]))]);
+    });
+    aoa.push(['', data.totalRowLabel, ...data.columns.map((c) => fmtNum(r.subtotalHalf[c.teamId]))]);
+    const endRow = aoa.length - 1;
+    if (endRow > startRow) merges.push({ s: { r: startRow, c: 0 }, e: { r: endRow, c: 0 } });
+    if (r.cumulativeRow) {
+      const cumRowIdx = aoa.length;
+      aoa.push([r.cumulativeRow.label, '', ...data.columns.map((c) => fmtNum(r.cumulativeRow!.totalsHalf[c.teamId]))]);
+      merges.push({ s: { r: cumRowIdx, c: 0 }, e: { r: cumRowIdx, c: 1 } });
+    }
+  }
+  if (data.tieBreakerRow) {
+    const tieRowIdx = aoa.length;
+    aoa.push([data.tieBreakerRow.label, '', ...data.columns.map((c) => fmtNum(data.tieBreakerRow!.cellsHalf[c.teamId]))]);
+    merges.push({ s: { r: tieRowIdx, c: 0 }, e: { r: tieRowIdx, c: 1 } });
+  }
+  if (data.manualAdjustmentRow) {
+    const adjRowIdx = aoa.length;
+    aoa.push([data.manualAdjustmentRow.label, '', ...data.columns.map((c) => fmtNum(data.manualAdjustmentRow!.deltasHalf[c.teamId]))]);
+    merges.push({ s: { r: adjRowIdx, c: 0 }, e: { r: adjRowIdx, c: 1 } });
+  }
+  aoa.push(padRow([]));
+  for (const c of data.columns) {
+    const legIdx = aoa.length;
+    const totalStr = formatScoreHalfPoints(c.grandTotalHalf, useDevanagariNumerals);
+    aoa.push(padRow([`${c.code} - ${c.teamName}${c.schoolName ? ` (${c.schoolName})` : ''}  [Total: ${totalStr}]`]));
+    merges.push({ s: { r: legIdx, c: 0 }, e: { r: legIdx, c: lastColIdx } });
+  }
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges'] = merges;
+  ws['!cols'] = [{ wch: 28 }, { wch: 14 }, ...data.columns.map(() => ({ wch: 12 }))];
+  ws['!rows'] = [{ hpt: 68 }];
+  const safeName = sheetName.replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Match';
+  XLSX.utils.book_append_sheet(wb, ws, safeName);
+}
+
+/**
+ * Exports a single multi-sheet `.xlsx` workbook containing ONE merged-cell Matrix Scoresheet tab
+ * per Match (R1_Match_1, R1_Match_2, ..., R2_Grand_Finale) plus a `Tournament_Overview` index sheet.
+ */
+export function buildAllMatchesMatrixWorkbookBytes(
+  quiz: StoredQuizRecord,
+  options: { language: LanguageCode; useDevanagariNumerals?: boolean }
+): Uint8Array {
+  const wb = XLSX.utils.book_new();
+  const devanagari = options.language === 'en' ? false : Boolean(options.useDevanagariNumerals);
+  const overviewRows: Array<Record<string, string | number>> = [];
+
+  for (const r of quiz.rounds || []) {
+    const matches = r.matches || [];
+    for (const m of matches) {
+      const sheetData = computeMatrixScoresheet(quiz, {
+        language: options.language,
+        useDevanagariNumerals: devanagari,
+        matchId: m.id,
+      });
+      const leader = [...sheetData.columns].sort((a, b) => b.grandTotalHalf - a.grandTotalHalf)[0];
+      overviewRows.push({
+        Round: `R${r.index} · ${r.title?.[options.language] || r.title?.en || r.title?.mr || ''}`,
+        Match: m.title,
+        Status: m.status,
+        Teams: sheetData.columns.map((c) => `${c.code}:${c.teamName}`).join(', '),
+        Subrounds: sheetData.rounds.length,
+        Leader: leader ? `${leader.teamName} (${leader.grandTotalHalf / 2} pts)` : '—',
+      });
+      appendMatrixSheetToWorkbook(wb, sheetData, `R${r.index}_${m.title}`, devanagari);
+    }
+  }
+
+  if (overviewRows.length === 0) {
+    const fallback = computeMatrixScoresheet(quiz, {
+      language: options.language,
+      useDevanagariNumerals: devanagari,
+    });
+    appendMatrixSheetToWorkbook(wb, fallback, 'Matrix Scoresheet', devanagari);
+  } else {
+    const overviewWs = XLSX.utils.json_to_sheet(overviewRows);
+    XLSX.utils.book_append_sheet(wb, overviewWs, 'Tournament_Overview');
+    // Move Tournament_Overview to front
+    wb.SheetNames = [
+      'Tournament_Overview',
+      ...wb.SheetNames.filter((n) => n !== 'Tournament_Overview'),
+    ];
+  }
+
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  return new Uint8Array(out);
+}
+
+/**
+ * Exports a single A4 print-ready HTML booklet containing ONE Matrix Scoresheet page per Match.
+ */
+export function buildAllMatchesMatrixPrintHtml(
+  quiz: StoredQuizRecord,
+  options: {
+    language: LanguageCode;
+    useDevanagariNumerals?: boolean;
+    schoolLogoUrl?: string;
+    customRemarks?: string;
+    signatories?: Array<{ name: string; role: string }>;
+  }
+): string {
+  const pages: string[] = [];
+  for (const r of quiz.rounds || []) {
+    for (const m of r.matches || []) {
+      const sheetData = computeMatrixScoresheet(quiz, {
+        language: options.language,
+        useDevanagariNumerals: options.useDevanagariNumerals,
+        matchId: m.id,
+      });
+      const fullHtml = buildMatrixScoresheetHtml(sheetData, options);
+      const bodyMatch = fullHtml.match(/<body>([\s\S]*)<\/body>/i);
+      if (bodyMatch) {
+        pages.push(`<div class="page-break-wrap">${bodyMatch[1]}</div>`);
+      }
+    }
+  }
+  if (pages.length === 0) {
+    const fallback = computeMatrixScoresheet(quiz, {
+      language: options.language,
+      useDevanagariNumerals: options.useDevanagariNumerals,
+    });
+    return buildMatrixScoresheetHtml(fallback, options);
+  }
+  const templateHtml = buildMatrixScoresheetHtml(
+    computeMatrixScoresheet(quiz, {
+      language: options.language,
+      useDevanagariNumerals: options.useDevanagariNumerals,
+    }),
+    options
+  );
+  return templateHtml
+    .replace('</style>', '.page-break-wrap { page-break-after: always; } .page-break-wrap:last-child { page-break-after: auto; }\n</style>')
+    .replace(/<body>[\s\S]*<\/body>/i, `<body>${pages.join('\n')}</body>`);
 }

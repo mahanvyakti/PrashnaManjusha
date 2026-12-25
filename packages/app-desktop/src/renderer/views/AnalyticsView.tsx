@@ -1,6 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import type { QuestionRecord, RoundConfig, TeamRecord } from '@quiz/contracts';
 import { formatScoreHalfPoints, getQuestionTypeMeta } from '@quiz/ui-kit';
+import {
+  findSubroundForQuestion,
+  hasExplicitSubrounds,
+  isQuestionBuzzerInMatch,
+} from '../../domain/MatchStructureEngine';
 import type { AttemptRecord } from './LiveConductorView';
 import type { StoredQuizRecord } from './QuizzesHubView';
 
@@ -17,7 +22,7 @@ export interface AnalyticsViewProps {
 }
 
 type SectionKey = 'executive' | 'historical' | 'teams' | 'diagnostics' | 'telemetry' | 'explorer' | 'ledger';
-type PivotDimension = 'QUIZ' | 'YEAR' | 'TEAM' | 'ROUND' | 'SUBJECT' | 'DIFFICULTY' | 'FORMAT' | 'ROUTE' | 'SPEED';
+type PivotDimension = 'QUIZ' | 'YEAR' | 'TEAM' | 'ROUND' | 'MATCH' | 'SUBROUND' | 'SUBJECT' | 'DIFFICULTY' | 'FORMAT' | 'ROUTE' | 'SPEED';
 type PivotMetric = 'POINTS' | 'ACCURACY' | 'ATTEMPTS' | 'AVG_TIME' | 'CORRECT' | 'WRONG' | 'PASS_STEALS';
 
 interface EnrichedAttempt {
@@ -30,6 +35,11 @@ interface EnrichedAttempt {
   roundId: string;
   roundIndex: number;
   roundLabel: string;
+  matchId?: string;
+  matchTitle?: string;
+  subroundId?: string;
+  subroundTitle?: string;
+  isBuzzer?: boolean;
   teamName: string;
   teamBadge: string;
   subject: string;
@@ -47,6 +57,10 @@ interface ScopedQuestionItem {
   roundId: string;
   roundIndex: number;
   roundLabel: string;
+  matchId?: string;
+  matchTitle?: string;
+  subroundId?: string;
+  subroundTitle?: string;
   attempt: AttemptRecord | undefined;
 }
 
@@ -171,15 +185,35 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     return Array.from(byIdx.values()).sort((a, b) => a.index - b.index);
   }, [scopedQuizzes]);
 
-  // Flattened Scoped Question Items (preserves quiz context for every question)
+  // Flattened Scoped Question Items (preserves quiz, match, and subround context for every question)
   const scopedQuestionItems = useMemo<ScopedQuestionItem[]>(() => {
     const list: ScopedQuestionItem[] = [];
     scopedQuizzes.forEach((q) => {
-      const rMap = new Map<string, { id: string; index: number; label: string }>();
+      const rMap = new Map<
+        string,
+        { id: string; index: number; label: string; matchId?: string; matchTitle?: string; subroundId?: string; subroundTitle?: string }
+      >();
       (q.rounds || []).forEach((r) => {
         const label = `R${r.index}: ${r.title.en?.split(':')[1]?.trim() || r.title.mr || `Round ${r.index}`}`;
         const normId = scopedQuizzes.length === 1 ? r.id : `ROUND_IDX_${r.index}`;
-        (r.questionIds || []).forEach((qId) => rMap.set(qId, { id: normId, index: r.index, label }));
+        if (r.matches && r.matches.length > 0) {
+          r.matches.forEach((m) => {
+            (m.questionIds || []).forEach((qId) => {
+              const sr = findSubroundForQuestion(r, m, qId);
+              rMap.set(qId, {
+                id: normId,
+                index: r.index,
+                label,
+                matchId: m.id,
+                matchTitle: m.title,
+                subroundId: sr?.id,
+                subroundTitle: sr ? sr.title?.en || sr.title?.mr || `Subround ${sr.index}` : undefined,
+              });
+            });
+          });
+        } else {
+          (r.questionIds || []).forEach((qId) => rMap.set(qId, { id: normId, index: r.index, label }));
+        }
       });
       (q.questions || []).forEach((question, idx) => {
         const r = rMap.get(question.id);
@@ -193,6 +227,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           roundId: r?.id ?? 'UNASSIGNED',
           roundIndex: r?.index ?? 0,
           roundLabel: r?.label ?? 'Unassigned Round',
+          matchId: r?.matchId,
+          matchTitle: r?.matchTitle,
+          subroundId: r?.subroundId,
+          subroundTitle: r?.subroundTitle,
           attempt: att,
         });
       });
@@ -204,10 +242,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   // Global Cross-Filters
   const [roundFilter, setRoundFilter] = useState<string>('ALL');
+  const [matchFilter, setMatchFilter] = useState<string>('ALL');
+  const [subroundFilter, setSubroundFilter] = useState<string>('ALL');
   const [teamFilter, setTeamFilter] = useState<string>('ALL');
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [difficultyFilter, setDifficultyFilter] = useState<'ALL' | 'EASY' | 'MEDIUM' | 'HARD'>('ALL');
-  const [routeFilter, setRouteFilter] = useState<'ALL' | 'DIRECT' | 'PASS'>('ALL');
+  const [routeFilter, setRouteFilter] = useState<'ALL' | 'DIRECT' | 'PASS' | 'BUZZER'>('ALL');
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerStatusFilter, setLedgerStatusFilter] = useState<'ALL' | 'SCORED' | 'PENDING'>('ALL');
   const [showFilters, setShowFilters] = useState(true);
@@ -263,6 +303,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const activeFilterCount =
     (quizStatusFilter !== 'ALL' && selectedQuizScope === 'ALL_QUIZZES' ? 1 : 0) +
     (roundFilter !== 'ALL' ? 1 : 0) +
+    (matchFilter !== 'ALL' ? 1 : 0) +
+    (subroundFilter !== 'ALL' ? 1 : 0) +
     (teamFilter !== 'ALL' ? 1 : 0) +
     (subjectFilter !== 'ALL' ? 1 : 0) +
     (difficultyFilter !== 'ALL' ? 1 : 0) +
@@ -271,12 +313,49 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const resetAllFilters = () => {
     setQuizStatusFilter('ALL');
     setRoundFilter('ALL');
+    setMatchFilter('ALL');
+    setSubroundFilter('ALL');
     setTeamFilter('ALL');
     setSubjectFilter('ALL');
     setDifficultyFilter('ALL');
     setRouteFilter('ALL');
     setHighlightedTeamId(null);
   };
+
+  // Unique Matches & Subrounds across scopedQuizzes (for dynamic cross-filters & diagnostics)
+  const availableMatchOptions = useMemo(() => {
+    const out: Array<{ id: string; label: string }> = [];
+    const seen = new Set<string>();
+    scopedQuizzes.forEach((qz) => {
+      (qz.rounds || []).forEach((r) => {
+        (r.matches || []).forEach((m) => {
+          if (!seen.has(m.id)) {
+            seen.add(m.id);
+            out.push({ id: m.id, label: `R${r.index} · ${m.title}` });
+          }
+        });
+      });
+    });
+    return out;
+  }, [scopedQuizzes]);
+
+  const availableSubroundOptions = useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    scopedQuizzes.forEach((qz) => {
+      (qz.rounds || []).forEach((r) => {
+        if (!hasExplicitSubrounds(r)) return;
+        (r.subrounds || []).forEach((sr) => {
+          const title = sr.title?.en || sr.title?.mr || `Subround ${sr.index}`;
+          if (!seen.has(title)) {
+            seen.add(title);
+            out.push(title);
+          }
+        });
+      });
+    });
+    return out;
+  }, [scopedQuizzes]);
 
   // Lookup Maps
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
@@ -291,11 +370,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const filteredQuestionItems = useMemo(() => {
     return scopedQuestionItems.filter((item) => {
       if (roundFilter !== 'ALL' && item.roundId !== roundFilter) return false;
+      if (matchFilter !== 'ALL' && item.matchId !== matchFilter) return false;
+      if (subroundFilter !== 'ALL' && item.subroundTitle !== subroundFilter) return false;
       if (subjectFilter !== 'ALL' && (item.question.subjectTag ?? 'General') !== subjectFilter) return false;
       if (difficultyFilter !== 'ALL' && (item.question.difficulty ?? 'MEDIUM') !== difficultyFilter) return false;
       return true;
     });
-  }, [scopedQuestionItems, roundFilter, subjectFilter, difficultyFilter]);
+  }, [scopedQuestionItems, roundFilter, matchFilter, subroundFilter, subjectFilter, difficultyFilter]);
 
   // Enriched & Cross-Filtered Attempts across ALL scoped quizzes
   const enrichedAttempts = useMemo<EnrichedAttempt[]>(() => {
@@ -303,16 +384,48 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     scopedQuizzes.forEach((qz) => {
       const qById = new Map((qz.questions || []).map((q) => [q.id, q]));
       const tById = new Map((qz.teams || []).map((t) => [t.id, t]));
-      const rByQ = new Map<string, { id: string; index: number; label: string }>();
+      const rById = new Map((qz.rounds || []).map((r) => [r.id, r]));
+      const rByQ = new Map<
+        string,
+        { id: string; index: number; label: string; matchId?: string; matchTitle?: string; subroundId?: string; subroundTitle?: string; isBuzzer?: boolean }
+      >();
       (qz.rounds || []).forEach((r) => {
         const label = `R${r.index}: ${r.title.en?.split(':')[1]?.trim() || r.title.mr || `Round ${r.index}`}`;
         const normId = scopedQuizzes.length === 1 ? r.id : `ROUND_IDX_${r.index}`;
-        (r.questionIds || []).forEach((qId) => rByQ.set(qId, { id: normId, index: r.index, label }));
+        if (r.matches && r.matches.length > 0) {
+          r.matches.forEach((m) => {
+            (m.questionIds || []).forEach((qId) => {
+              const sr = findSubroundForQuestion(r, m, qId);
+              rByQ.set(qId, {
+                id: normId,
+                index: r.index,
+                label,
+                matchId: m.id,
+                matchTitle: m.title,
+                subroundId: sr?.id,
+                subroundTitle: sr ? sr.title?.en || sr.title?.mr || `Subround ${sr.index}` : undefined,
+                isBuzzer: isQuestionBuzzerInMatch(r, m, qId),
+              });
+            });
+          });
+        } else {
+          (r.questionIds || []).forEach((qId) => rByQ.set(qId, { id: normId, index: r.index, label }));
+        }
       });
       (qz.attemptLog || []).forEach((a) => {
         const q = qById.get(a.questionId);
         const t = tById.get(a.teamId) || teamById.get(a.teamId);
-        const r = rByQ.get(a.questionId);
+        const rInfo = rByQ.get(a.questionId);
+        const rObj = a.roundId ? rById.get(a.roundId) : undefined;
+        const mObj = rObj?.matches?.find((mt) => mt.id === a.matchId);
+        const srObj = a.subroundId && rObj?.subrounds
+          ? rObj.subrounds.find((s) => s.id === a.subroundId)
+          : findSubroundForQuestion(rObj, mObj, a.questionId);
+        const srTitle = srObj
+          ? srObj.title?.en || srObj.title?.mr || `Subround ${srObj.index}`
+          : rInfo?.subroundTitle;
+        const isBuzz = rObj ? isQuestionBuzzerInMatch(rObj, mObj, a.questionId) : Boolean(rInfo?.isBuzzer);
+
         const entry: EnrichedAttempt = {
           quizId: qz.id,
           quizTitle: qz.title,
@@ -320,9 +433,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           quizStatus: qz.status || 'OPEN',
           attempt: a,
           question: q,
-          roundId: r?.id ?? 'UNASSIGNED',
-          roundIndex: r?.index ?? 0,
-          roundLabel: r?.label ?? 'Unassigned Round',
+          roundId: rInfo?.id ?? 'UNASSIGNED',
+          roundIndex: rInfo?.index ?? 0,
+          roundLabel: rInfo?.label ?? 'Unassigned Round',
+          matchId: a.matchId || rInfo?.matchId,
+          matchTitle: mObj?.title || rInfo?.matchTitle,
+          subroundId: srObj?.id || a.subroundId || rInfo?.subroundId,
+          subroundTitle: srTitle,
+          isBuzzer: isBuzz,
           teamName: t?.teamName ?? a.teamId,
           teamBadge: t?.tableBadge ?? a.teamId,
           subject: q?.subjectTag ?? 'General',
@@ -331,16 +449,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           speedBucket: getSpeedBucket(a.responseSec),
         };
         if (roundFilter !== 'ALL' && entry.roundId !== roundFilter) return;
+        if (matchFilter !== 'ALL' && entry.matchId !== matchFilter) return;
+        if (subroundFilter !== 'ALL' && entry.subroundTitle !== subroundFilter) return;
         if (teamFilter !== 'ALL' && entry.attempt.teamId !== teamFilter) return;
         if (subjectFilter !== 'ALL' && entry.subject !== subjectFilter) return;
         if (difficultyFilter !== 'ALL' && entry.difficulty !== difficultyFilter) return;
-        if (routeFilter === 'DIRECT' && entry.attempt.isPassed) return;
+        if (routeFilter === 'DIRECT' && (entry.attempt.isPassed || entry.isBuzzer)) return;
         if (routeFilter === 'PASS' && !entry.attempt.isPassed) return;
+        if (routeFilter === 'BUZZER' && !entry.isBuzzer) return;
         out.push(entry);
       });
     });
     return out;
-  }, [scopedQuizzes, teamById, roundFilter, teamFilter, subjectFilter, difficultyFilter, routeFilter]);
+  }, [scopedQuizzes, teamById, roundFilter, matchFilter, subroundFilter, teamFilter, subjectFilter, difficultyFilter, routeFilter]);
 
   // Cross-Quiz Historical Comparison Summary (one row per stored quiz)
   const crossQuizSummary = useMemo(() => {
@@ -568,6 +689,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           return `${e.teamBadge} · ${e.teamName}`;
         case 'ROUND':
           return e.roundLabel;
+        case 'MATCH':
+          return e.matchTitle ? `R${e.roundIndex} · ${e.matchTitle}` : e.roundLabel;
+        case 'SUBROUND':
+          return e.subroundTitle || 'Standard (Flat)';
         case 'SUBJECT':
           return e.subject;
         case 'DIFFICULTY':
@@ -575,7 +700,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         case 'FORMAT':
           return e.formatLabel;
         case 'ROUTE':
-          return e.attempt.isPassed ? 'Passed / Bounced' : 'Direct Turn';
+          return e.isBuzzer ? '⚡ Buzzer' : e.attempt.isPassed ? 'Passed / Bounced' : 'Direct Turn';
         case 'SPEED':
           return e.speedBucket;
       }
@@ -921,6 +1046,30 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </select>
           </label>
 
+          {availableMatchOptions.length > 1 && (
+            <label className="form-field">
+              <span className="form-label">Match</span>
+              <select className="form-select" style={{ height: '32px' }} value={matchFilter} onChange={(e) => setMatchFilter(e.target.value)}>
+                <option value="ALL">All Matches ({availableMatchOptions.length})</option>
+                {availableMatchOptions.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {availableSubroundOptions.length > 0 && (
+            <label className="form-field">
+              <span className="form-label">Subround</span>
+              <select className="form-select" style={{ height: '32px' }} value={subroundFilter} onChange={(e) => setSubroundFilter(e.target.value)}>
+                <option value="ALL">All Subrounds ({availableSubroundOptions.length})</option>
+                {availableSubroundOptions.map((sr) => (
+                  <option key={sr} value={sr}>{sr}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <label className="form-field">
             <span className="form-label">Team</span>
             <select className="form-select" style={{ height: '32px' }} value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
@@ -966,9 +1115,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               value={routeFilter}
               onChange={(e) => setRouteFilter(e.target.value as any)}
             >
-              <option value="ALL">Direct + Passed</option>
+              <option value="ALL">All Routes</option>
               <option value="DIRECT">Direct Turn Only</option>
               <option value="PASS">Passed / Bounce Only</option>
+              <option value="BUZZER">⚡ Buzzer Only</option>
             </select>
           </label>
         </div>
@@ -1384,6 +1534,58 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         />
         {openSections.diagnostics && (
           <>
+            {availableSubroundOptions.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--color-accent)' }}>
+                  Subround Performance Diagnostics (Click to Cross-Filter)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                  {availableSubroundOptions.map((srName) => {
+                    const srQs = scopedQuestionItems.filter((i) => i.subroundTitle === srName);
+                    const srAtts = enrichedAttempts.filter((e) => e.subroundTitle === srName);
+                    const corr = srAtts.filter((e) => e.attempt.outcome === 'CORRECT').length;
+                    const acc = srAtts.length > 0 ? Math.round((corr / srAtts.length) * 100) : null;
+                    const avgS = srAtts.length > 0 ? (srAtts.reduce((s, e) => s + e.attempt.responseSec, 0) / srAtts.length).toFixed(1) : '—';
+                    const netHalf = srAtts.reduce((s, e) => s + e.attempt.deltaHalfPoints, 0);
+                    const penHalf = srAtts.reduce((s, e) => s + (e.attempt.deltaHalfPoints < 0 ? e.attempt.deltaHalfPoints : 0), 0);
+                    const isSel = subroundFilter === srName;
+                    return (
+                      <button
+                        key={srName}
+                        type="button"
+                        className="quiet-well"
+                        onClick={() => setSubroundFilter((prev) => (prev === srName ? 'ALL' : srName))}
+                        style={{
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          border: `1.5px solid ${isSel ? 'var(--color-accent)' : 'var(--color-rule)'}`,
+                          backgroundColor: isSel ? 'var(--color-accent-soft)' : 'var(--color-paper)',
+                          gap: '6px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+                          <strong style={{ fontSize: 'var(--text-sm)' }}>{srName}</strong>
+                          <span className="num" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-accent)' }}>
+                            {formatScoreHalfPoints(netHalf, useDevanagariNumerals)} pts
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: 'var(--text-xs)' }}>
+                          <span>Scored: <strong>{srAtts.length}/{srQs.length}</strong></span>
+                          <span>Acc: <strong>{acc !== null ? `${acc}%` : '—'}</strong></span>
+                          <span>Avg: <strong>{avgS}s</strong></span>
+                        </div>
+                        {penHalf < 0 && (
+                          <div style={{ fontSize: '0.7rem', color: 'var(--color-bad)', fontWeight: 600 }}>
+                            Penalties deducted: {formatScoreHalfPoints(penHalf, useDevanagariNumerals)} pts
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {roundDiagnostics.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
                 {roundDiagnostics.map((r) => (
@@ -1596,6 +1798,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   <option value="YEAR">Season / Year</option>
                   <option value="TEAM">Team (Career)</option>
                   <option value="ROUND">Round</option>
+                  <option value="MATCH">Match</option>
+                  <option value="SUBROUND">Subround</option>
                   <option value="SUBJECT">Subject</option>
                   <option value="DIFFICULTY">Difficulty</option>
                   <option value="FORMAT">Question Format</option>

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { QuestionRecord, RoundConfig } from '@quiz/contracts';
 import { getQuestionTypeMeta } from '@quiz/ui-kit';
-import { computeMatchQuestionTurnAssignments } from '../../domain/MatchStructureEngine';
+import { computeMatchQuestionTurnAssignments, getMatchSubroundBuckets, hasExplicitSubrounds } from '../../domain/MatchStructureEngine';
 
 export interface QuizMindmapCanvasProps {
   quizTitle: string;
@@ -240,7 +240,60 @@ export const QuizMindmapCanvas: React.FC<QuizMindmapCanvasProps> = ({
                           </div>
                         </div>
 
-                        {!isMatchCollapsed && (
+                        {!isMatchCollapsed && hasExplicitSubrounds(round) && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            {getMatchSubroundBuckets(round, match).map((bucket) => {
+                              const sr = bucket.subround;
+                              const srTitle = sr.title?.en || sr.title?.mr || `Subround ${sr.index}`;
+                              const srIsBuzzer = sr.mode === 'BUZZER' || sr.allocationMode === 'BUZZER';
+                              return (
+                                <div
+                                  key={sr.id}
+                                  style={{
+                                    borderRadius: '7px',
+                                    border: `1px solid ${srIsBuzzer ? 'rgba(245,197,66,0.45)' : '#334155'}`,
+                                    backgroundColor: '#131620',
+                                    padding: '8px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '6px',
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', borderBottom: '1px solid #222738', paddingBottom: '4px' }}>
+                                    <span style={{ fontSize: '0.74rem', fontWeight: 800, color: srIsBuzzer ? '#f5c542' : '#93c5fd' }}>
+                                      {sr.index}. {srIsBuzzer ? '⚡ ' : ''}{srTitle}
+                                    </span>
+                                    <span style={{ fontSize: '0.65rem', color: '#9ca3af', fontWeight: 700 }}>
+                                      {sr.mode} · {sr.timerDurationSeconds ?? 30}s · {bucket.questionIds.length} Qs
+                                    </span>
+                                  </div>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                    {bucket.questionIds.filter(matchesFilter).map((qId, qIdx) => {
+                                      const q = questionById.get(qId);
+                                      return (
+                                        <span
+                                          key={`${qId}-${qIdx}`}
+                                          style={{
+                                            fontSize: '0.64rem',
+                                            padding: '2px 6px',
+                                            borderRadius: '4px',
+                                            backgroundColor: '#1e2433',
+                                            color: '#e2e8f0',
+                                            border: '1px solid #2e3447',
+                                          }}
+                                          title={q?.prompt?.mr || q?.prompt?.en || qId}
+                                        >
+                                          Q{qIdx + 1}: {q?.subjectTag || 'General'}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {!isMatchCollapsed && !hasExplicitSubrounds(round) && (
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
                             {displayBuckets.map(({ team, assigned }) => {
                               const subjectMix = Array.from(

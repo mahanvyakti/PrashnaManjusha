@@ -30,6 +30,8 @@ export interface QuizAuditEvent {
   roundLabel?: string;
   matchId?: string;
   matchLabel?: string;
+  subroundId?: string;
+  subroundLabel?: string;
   questionId?: string;
   questionLabel?: string;
   teamId?: string;
@@ -60,6 +62,8 @@ export interface NewAuditEventInput {
   roundLabel?: string;
   matchId?: string;
   matchLabel?: string;
+  subroundId?: string;
+  subroundLabel?: string;
   questionId?: string;
   questionLabel?: string;
   teamId?: string;
@@ -172,6 +176,7 @@ function canonicalEventPayload(ev: Omit<QuizAuditEvent, 'eventHash'>): string {
     deviceId: ev.deviceId,
     roundId: ev.roundId ?? null,
     matchId: ev.matchId ?? null,
+    ...(ev.subroundId ? { subroundId: ev.subroundId } : {}),
     questionId: ev.questionId ?? null,
     teamId: ev.teamId ?? null,
     scoreBeforeHalf: ev.scoreBeforeHalf ?? null,
@@ -219,6 +224,8 @@ export function appendAuditEvent(
     roundLabel: input.roundLabel,
     matchId: input.matchId,
     matchLabel: input.matchLabel,
+    ...(input.subroundId ? { subroundId: input.subroundId } : {}),
+    ...(input.subroundLabel ? { subroundLabel: input.subroundLabel } : {}),
     questionId: input.questionId,
     questionLabel: input.questionLabel,
     teamId: input.teamId,
@@ -321,6 +328,18 @@ export function resolveOrSynthesizeAuditLog(quiz: StoredQuizRecord): QuizAuditEv
   attempts.forEach((att, idx) => {
     const team = teamById.get(att.teamId);
     const round = att.roundId ? roundById.get(att.roundId) : undefined;
+    const match = round?.matches?.find((m) => m.id === att.matchId);
+    let subroundId: string | undefined;
+    let subroundLabel: string | undefined;
+    if (round?.subrounds && round.subrounds.length > 0) {
+      const targetSr = match?.subroundQuestionIds
+        ? round.subrounds.find((sr) => (match.subroundQuestionIds?.[sr.id] || []).includes(att.questionId))
+        : undefined;
+      if (targetSr) {
+        subroundId = targetSr.id;
+        subroundLabel = targetSr.title?.en || targetSr.title?.mr || `Subround ${targetSr.index}`;
+      }
+    }
     const before = runningScore[att.teamId] || 0;
     const after = before + att.deltaHalfPoints;
     runningScore[att.teamId] = after;
@@ -342,6 +361,9 @@ export function resolveOrSynthesizeAuditLog(quiz: StoredQuizRecord): QuizAuditEv
       roundId: att.roundId,
       roundLabel: rLabel,
       matchId: att.matchId,
+      matchLabel: match?.title,
+      subroundId,
+      subroundLabel,
       questionId: att.questionId,
       questionLabel: `Q#${idx + 1}`,
       teamId: att.teamId,

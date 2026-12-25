@@ -352,6 +352,28 @@ export interface MatchSeedSource {
   label: string; // e.g. "R1 Match 1 · #1"
 }
 
+export interface SubroundConfig {
+  id: string;
+  index: number; // 1-based within parent Round
+  title: LocalizedText;
+  mode: 'PASS_BOUNCE' | 'DIRECT_ONLY' | 'RAPID_FIRE' | 'BUZZER';
+  allocationMode: 'TURN_BASED' | 'BUZZER';
+  timerDurationSeconds?: number;
+  scoringRule?: {
+    directCorrectHalfPoints: number;
+    directWrongHalfPoints: number;
+    passBounceCorrectHalfPoints: number;
+    passBounceWrongHalfPoints: number;
+    maxPasses: number;
+  };
+  buzzerCorrectHalfPoints?: number;
+  buzzerWrongPenaltyHalfPoints?: number;
+  allowRebuzzOnWrong?: boolean;
+  targetQuestionsPerTeam?: number;
+  rules?: LocalizedText;
+  promptMatrixAfter?: boolean;
+}
+
 export interface MatchConfig {
   id: string;
   index: number; // 1-based within its Round
@@ -360,7 +382,9 @@ export interface MatchConfig {
   participantSlotIds: string[]; // Strictly SLOT_A..SLOT_Z (empty until seeded in R2+)
   seatMapBySlot?: Record<string, number>; // 1-based physical Stage Table (Table 1..K) scoped to THIS Match!
   seedSources?: MatchSeedSource[]; // Explicit upstream winner references for R2+
-  questionIds: string[]; // Explicitly owned questions for THIS match
+  questionIds: string[]; // Explicitly owned questions for THIS match (flat ordered union of subround buckets when subrounds exist)
+  /** Ordered question buckets keyed by parent RoundConfig.subrounds[].id */
+  subroundQuestionIds?: Record<string, string[]>;
   /** Per-question delivery override scoped strictly to THIS match (leaves Question Bank pure). */
   questionDeliveryModes?: Record<string, 'REGULAR' | 'BUZZER'>;
   scoresBySlot: Record<string, number>; // Half-points isolated to THIS match
@@ -390,6 +414,8 @@ export interface RoundConfig {
   buzzerWrongPenaltyHalfPoints?: number;
   allowRebuzzOnWrong?: boolean;
   questionIds: string[];
+  /** Shared subround blueprint inherited by all Matches in this Round (e.g., Objective, Subjective, Buzzer). */
+  subrounds?: SubroundConfig[];
   matches?: MatchConfig[];
   advancementRule?: RoundAdvancementRule;
   rules?: LocalizedText; // Round-specific rules & regulations (mr / hi / en)
@@ -501,6 +527,7 @@ export type ScreenMode =
   | 'STAGE_SEATING'
   | 'RULES_DISPLAY'
   | 'ROUND_INTRO'
+  | 'SUBROUND_INTRO'
   | 'WAGER_COLLECTION'
   | 'QUESTION_STAGE'
   | 'LEADERBOARD_INTERSTITIAL'

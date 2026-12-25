@@ -22,6 +22,7 @@ export type AudienceScreenMode =
   | 'STAGE_SEATING'
   | 'RULES_DISPLAY'
   | 'ROUND_INTRO'
+  | 'SUBROUND_INTRO'
   | 'WAGER_COLLECTION'
   | 'QUESTION_STAGE'
   | 'LEADERBOARD_INTERSTITIAL'
@@ -66,6 +67,11 @@ export interface PublicAudienceProjection {
   };
   currentRoundTitle?: LocalizedText;
   currentRoundIndex?: number;
+  currentSubroundIndex?: number;
+  totalSubroundsInMatch?: number;
+  currentSubroundTitle?: LocalizedText;
+  currentQuestionInSubround?: number;
+  totalQuestionsInSubround?: number;
   currentQuestionIndex?: number;
   totalQuestionsInRound?: number;
   timerStatus?: TimerStatus;
@@ -73,9 +79,30 @@ export interface PublicAudienceProjection {
   timerTotalDurationMs?: number;
   seatingOrderTeams?: PublicTeamBadge[];
   rulesView?: {
-    scope: 'QUIZ' | 'ROUND' | 'MATCH';
+    scope: 'QUIZ' | 'ROUND' | 'MATCH' | 'SUBROUND';
     title: LocalizedText;
     body: LocalizedText;
+  };
+  subroundIntroView?: {
+    roundTitle: LocalizedText;
+    matchTitle: string;
+    subroundIndex: number;
+    totalSubrounds: number;
+    subroundTitle: LocalizedText;
+    mode: 'PASS_BOUNCE' | 'DIRECT_ONLY' | 'RAPID_FIRE' | 'BUZZER';
+    directPts: number;
+    passPts: number;
+    wrongPenaltyPts: number;
+    timerSec: number;
+    questionCount: number;
+    rules?: LocalizedText;
+    upcomingRoadmap?: Array<{
+      index: number;
+      title: LocalizedText;
+      mode: string;
+      questionCount: number;
+      status: 'DONE' | 'CURRENT' | 'UPCOMING';
+    }>;
   };
   questionStage?: any;
   activeQuestionStage?: {
@@ -159,6 +186,10 @@ export interface PublicAudienceProjection {
     };
   };
   matrixScoresheet?: {
+    mode?: 'MATCH_SUBROUNDS' | 'QUIZ_ROUNDS';
+    matchId?: string;
+    activeSubroundId?: string;
+    completedSubroundIds?: string[];
     quizTitle: string;
     organizationName: string;
     tributeLine?: string;
@@ -195,6 +226,10 @@ export interface PublicAudienceProjection {
         totalsHalf: Record<string, number | null>;
       };
     }>;
+    tieBreakerRow?: {
+      label: string;
+      cellsHalf: Record<string, number | null>;
+    };
     manualAdjustmentRow?: {
       label: string;
       deltasHalf: Record<string, number>;

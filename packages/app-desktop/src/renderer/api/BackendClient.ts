@@ -13,7 +13,7 @@ export interface PersistedLiveSnapshot {
   seq?: number;
   activeRoundIdx?: number;
   activeMatchId?: string;
-  rulesViewScope?: 'QUIZ' | 'ROUND' | 'MATCH';
+  rulesViewScope?: 'QUIZ' | 'ROUND' | 'MATCH' | 'SUBROUND';
   currentQuestionIdx: number;
   activeTeamIdx: number;
   passedToTeamIdx: number | null;

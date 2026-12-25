@@ -173,6 +173,7 @@ function questionToExcelRow(q: QuestionRecord, includeAnswerKeys = true): Record
     Difficulty: q.difficulty ?? 'MEDIUM',
     TimerSec: q.timerDurationSeconds ?? 30,
     AutoStart: Boolean(q.autoStartTimer),
+    MediaAsset: q.mediaAssetId ?? '',
     Prompt_MR: q.prompt.mr ?? '',
     Prompt_HI: q.prompt.hi ?? '',
     Prompt_EN: q.prompt.en ?? '',
@@ -324,6 +325,7 @@ export function parseExcelQuestionsBuffer(
     const ansEn = String(raw.AnswerKey_EN ?? raw.Official_Answer_EN ?? raw.Official_Answer ?? raw['Official Answer'] ?? raw.AnswerDisplay ?? '').trim();
     const hostNotes = String(raw.HostNotes ?? raw.Host_Notes ?? raw.Host_Clue ?? '').trim();
     const didYouKnowText = String(raw.Did_You_Know ?? raw['Did You Know'] ?? raw.DidYouKnow ?? '').trim();
+    const mediaAssetRaw = String(raw.MediaAsset ?? raw.mediaAssetId ?? raw.Media ?? '').trim();
 
     const record: QuestionRecord = {
       id: String(raw.ID ?? raw.Question_ID ?? '').trim() || `XLSX_${Date.now()}_${idx}`,
@@ -332,6 +334,7 @@ export function parseExcelQuestionsBuffer(
       difficulty,
       timerDurationSeconds: timerSec,
       autoStartTimer,
+      ...(mediaAssetRaw ? { mediaAssetId: mediaAssetRaw } : {}),
       prompt: { mr: mr || en || hi, hi: hi || mr || en, en: en || mr || hi },
       options,
       secretPayload: {

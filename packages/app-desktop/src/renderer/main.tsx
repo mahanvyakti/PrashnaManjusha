@@ -69,9 +69,12 @@ import {
   canRunPreQuizBracketDraw,
   computeMatchQuestionTurnAssignments,
   evaluateMatchCompletion,
+  getMatchSubroundBuckets,
   isQuestionBuzzerInMatch,
   migrateQuizToMatchArchitecture,
+  resolveEffectiveSubroundRules,
   resolveSlotDisplayLabel,
+  resolveSubroundContextForQuestion,
   shuffleMatchSeats,
   type TransparentBracketDrawPlan,
 } from '../domain/MatchStructureEngine';
@@ -300,7 +303,7 @@ export const PrashnaManjushaApp: React.FC = () => {
   const [tournament, setTournament] = useState<TournamentConfig>({ enabled: false, stages: [] });
   const [fixtureSlots, setFixtureSlots] = useState<QuizFixtureSlot[]>([]);
   const [quizRules, setQuizRules] = useState<LocalizedText | undefined>(undefined);
-  const [rulesViewScope, setRulesViewScope] = useState<'QUIZ' | 'ROUND' | 'MATCH'>('ROUND');
+  const [rulesViewScope, setRulesViewScope] = useState<'QUIZ' | 'ROUND' | 'MATCH' | 'SUBROUND'>('ROUND');
   const [activeMatchId, setActiveMatchId] = useState<string>('');
   const [matchTieNotice, setMatchTieNotice] = useState<string | null>(null);
   const [tieBreakerModal, setTieBreakerModal] = useState<{
@@ -1939,8 +1942,10 @@ export const PrashnaManjushaApp: React.FC = () => {
   };
 
   const isAutoEval = isObjectiveOptionQuestion(activeQuestion);
-  const directHalfPts = activeRound?.scoringRule?.directCorrectHalfPoints ?? 20;
-  const passHalfPts = activeRound?.scoringRule?.passBounceCorrectHalfPoints ?? 10;
+  const activeSubroundCtx = resolveSubroundContextForQuestion(activeRound, activeMatch, activeQuestion?.id);
+  const activeSubroundRules = resolveEffectiveSubroundRules(activeRound, activeMatch, activeQuestion?.id);
+  const directHalfPts = activeSubroundRules.directCorrectHalfPoints;
+  const passHalfPts = activeSubroundRules.passBounceCorrectHalfPoints;
   const resolveEffectiveScoring = (isPassed: boolean) => {
     const isWager = activeQuestion?.typeId === 'WAGER' || activeQuestion?.typeId === 'WAGER_RISK';
     const isBuzzer = isQuestionBuzzerInMatch(activeRound, activeMatch, activeQuestion?.id);
@@ -1948,17 +1953,17 @@ export const PrashnaManjushaApp: React.FC = () => {
       isWager && wageredHalfPoints
         ? wageredHalfPoints
         : isBuzzer
-        ? activeRound?.buzzerCorrectHalfPoints ?? directHalfPts
+        ? activeSubroundRules.buzzerCorrectHalfPoints
         : directHalfPts;
     const effectivePenalty =
       isWager && wageredHalfPoints
         ? wageredHalfPoints
         : isBuzzer
-        ? Math.abs(activeRound?.buzzerWrongPenaltyHalfPoints ?? 0)
+        ? Math.abs(activeSubroundRules.buzzerWrongPenaltyHalfPoints)
         : Math.abs(
             isPassed
-              ? activeRound?.scoringRule?.passBounceWrongHalfPoints ?? 0
-              : activeRound?.scoringRule?.directWrongHalfPoints ?? 0
+              ? activeSubroundRules.passBounceWrongHalfPoints
+              : activeSubroundRules.directWrongHalfPoints
           );
     return { isWager, isBuzzer, effectiveDirect, effectivePenalty };
   };
@@ -2102,6 +2107,7 @@ export const PrashnaManjushaApp: React.FC = () => {
           teamId: targetTeamId,
           roundId: activeRound?.id,
           matchId: activeMatch?.id,
+          subroundId: activeSubroundCtx?.isExplicit ? activeSubroundCtx.subround.id : undefined,
           slotId: targetSlotId,
           outcome: params.outcome === 'CORRECT' || params.outcome === 'PARTIAL' ? 'CORRECT' : 'WRONG',
           deltaHalfPoints: params.deltaHalfPoints,
@@ -2126,6 +2132,10 @@ export const PrashnaManjushaApp: React.FC = () => {
         roundLabel: activeRound?.title?.en || activeRound?.title?.mr || `Round ${safeRoundIdx + 1}`,
         matchId: activeMatch?.id,
         matchLabel: activeMatch?.title,
+        subroundId: activeSubroundCtx?.isExplicit ? activeSubroundCtx.subround.id : undefined,
+        subroundLabel: activeSubroundCtx?.isExplicit
+          ? activeSubroundCtx.subround.title?.en || activeSubroundCtx.subround.title?.mr || `Subround ${activeSubroundCtx.subroundIndex}`
+          : undefined,
         questionId: activeQuestion.id,
         questionLabel: `Q${posInRound + 1}`,
         teamId: targetTeamId,
@@ -2218,10 +2228,7 @@ export const PrashnaManjushaApp: React.FC = () => {
   const handlePassOrBounce = () => {
     if (!isLiveMutable || revealedPhase === 'REVEALED') return;
     const stageLen = Math.max(1, liveStageTeams.length);
-    const maxPasses =
-      activeRound?.mode === 'DIRECT_ONLY'
-        ? 0
-        : activeRound?.scoringRule?.maxPasses ?? Math.max(1, stageLen - 1);
+    const maxPasses = activeSubroundRules.maxPasses;
     const nextIdx = (passedToTeamIdx !== null ? passedToTeamIdx + 1 : safeTeamIdx + 1) % stageLen;
     // P1-2: Enforce maxPasses (including 0 for DIRECT_ONLY) and never wrap back to the original answering team!
     if (maxPasses <= 0 || passCountRef.current >= maxPasses || nextIdx === safeTeamIdx) return;
@@ -2405,7 +2412,8 @@ export const PrashnaManjushaApp: React.FC = () => {
     setShowDidYouKnowOnAudience(false);
     setOpenEndedAnswerText('');
     setOpenEndedOutcome(null);
-    const totalMs = (targetQ?.timerDurationSeconds ?? targetRound?.timerDurationSeconds ?? 30) * 1000;
+    const nextSrRules = resolveEffectiveSubroundRules(targetRound, activeMatch, targetQ?.id);
+    const totalMs = (targetQ?.timerDurationSeconds ?? nextSrRules.timerDurationSeconds ?? targetRound?.timerDurationSeconds ?? 30) * 1000;
     setTimerTotalDurationMs(totalMs);
     setTimerRemainingMs(totalMs);
     if (activeQuizStatus === 'LIVE' && targetQ?.autoStartTimer) {
@@ -2415,7 +2423,23 @@ export const PrashnaManjushaApp: React.FC = () => {
       setTimerEndsAtEpochMs(null);
       setTimerStatus('IDLE');
     }
-    setScreenMode(activeQuizStatus === 'COMPLETED' ? 'FINAL_PODIUM' : activeQuizStatus === 'PAUSED' ? 'PAUSED' : 'QUESTION_STAGE');
+    const prevSrCtx = activeSubroundCtx;
+    const nextSrCtx = resolveSubroundContextForQuestion(targetRound, activeMatch, targetQ?.id);
+    const crossedSubroundForward =
+      roundOverrideIdx === undefined &&
+      Boolean(prevSrCtx?.isExplicit && nextSrCtx?.isExplicit && prevSrCtx.subround.id !== nextSrCtx.subround.id && nextSrCtx.subroundIndex > prevSrCtx.subroundIndex);
+    setScreenMode(
+      activeQuizStatus === 'COMPLETED'
+        ? 'FINAL_PODIUM'
+        : activeQuizStatus === 'PAUSED'
+        ? 'PAUSED'
+        : crossedSubroundForward
+        ? 'SUBROUND_INTRO'
+        : 'QUESTION_STAGE'
+    );
+    if (crossedSubroundForward && nextSrCtx) {
+      emitStageAudio(nextSrCtx.subround.mode === 'BUZZER' || nextSrCtx.subround.mode === 'RAPID_FIRE' ? 'rapid_fire_start' : 'round_intro');
+    }
 
     // Reset buzzer state cleanly for the new question
     const openBuzzer: BuzzerState = { status: 'OPEN', lockedOutTeamIds: [] };
@@ -2599,17 +2623,32 @@ export const PrashnaManjushaApp: React.FC = () => {
 
   const handleRunTieBreakerQuestionNow = () => {
     if (!activeRound || !activeMatch || !tieBreakerModal) return;
-    const usedInMatch = new Set(activeMatch.questionIds || []);
-    const usedInQuiz = new Set(rounds.flatMap((r) => r.matches?.flatMap((m) => m.questionIds || []) || r.questionIds || []));
-    // Prefer a fresh question from the global library not used anywhere in this quiz; fallback to any unused in this match
+    const usedInQuiz = new Set(
+      rounds.flatMap((r) => [
+        ...(r.questionIds || []),
+        ...(r.matches?.flatMap((m) => m.questionIds || []) || []),
+      ])
+    );
+    // Strictly pick a fresh question from the global Question Studio library NOT used in any match/round of this quiz!
+    // Never steal questions scheduled for later matches or future rounds (e.g., Round 2 Grand Finale).
+    const unusedInLibrary = questionLibrary.filter((q) => !usedInQuiz.has(q.id));
     const candidate =
-      questionLibrary.find((q) => !usedInQuiz.has(q.id)) ||
-      questions.find((q) => !usedInMatch.has(q.id)) ||
-      questionLibrary.find((q) => !usedInMatch.has(q.id));
+      unusedInLibrary.find((q) => q.typeId === 'MCQ_SINGLE' && (q.options?.length ?? 0) >= 2) ||
+      unusedInLibrary[0];
     if (!candidate) {
-      setMatchTieNotice('No spare tie-breaker question available in the library. Select advancing team(s) manually or add a question first.');
+      setMatchTieNotice(
+        'No unused spare tie-breaker question left in the Question Studio library. Add a fresh question or select advancing team(s) manually.'
+      );
       return;
     }
+    const tiedSlotSet = new Set(tieBreakerModal.tiedSlots.map((t) => t.slotId));
+    const nonTiedTeamIds = liveStageTeams
+      .filter((t) => {
+        const sid = slotIdByTeamId.get(t.id) || t.id;
+        return !tiedSlotSet.has(sid);
+      })
+      .map((t) => t.id);
+
     const existingIdx = questions.findIndex((q) => q.id === candidate.id);
     const targetIdx = existingIdx >= 0 ? existingIdx : questions.length;
     if (existingIdx < 0) {
@@ -2622,22 +2661,30 @@ export const PrashnaManjushaApp: React.FC = () => {
           ...r,
           matches: r.matches.map((m) =>
             m.id === activeMatch.id
-              ? { ...m, questionIds: [...(m.questionIds || []), candidate.id] }
+              ? {
+                  ...m,
+                  questionIds: [...(m.questionIds || []), candidate.id],
+                  questionDeliveryModes: {
+                    ...(m.questionDeliveryModes || {}),
+                    [candidate.id]: 'BUZZER',
+                  },
+                }
               : m
           ),
         };
       })
     );
     setTieBreakerModal(null);
-    setMatchTieNotice(`Sudden-Death Tie-Breaker Question loaded for ${tieBreakerModal.tiedSlots.map((t) => t.label).join(' vs ')}.`);
+    setMatchTieNotice(
+      `⚡ Sudden-Death Buzzer Tie-Breaker loaded for ${tieBreakerModal.tiedSlots.map((t) => t.label).join(' vs ')} (non-tied teams locked out).`
+    );
     setParkedTieMatchIds((prev) => prev.filter((id) => id !== activeMatch.id));
-    // Focus first tied team
-    const firstTiedSlot = tieBreakerModal.tiedSlots[0]?.slotId;
-    const firstTiedIdx = firstTiedSlot
-      ? liveStageTeams.findIndex((t) => slotIdByTeamId.get(t.id) === firstTiedSlot)
-      : 0;
     resetForQuestion(targetIdx, safeRoundIdx);
-    if (firstTiedIdx >= 0) setActiveTeamIdx(firstTiedIdx);
+    // Lock out all NON-tied teams AFTER resetForQuestion so ONLY the tied teams can buzz in!
+    syncBuzzerToServer({
+      status: 'OPEN',
+      lockedOutTeamIds: nonTiedTeamIds,
+    });
     setScreenMode('QUESTION_STAGE');
     recordAuditEvent({
       category: 'ROUND_MATCH',
@@ -2648,7 +2695,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       matchId: activeMatch.id,
       matchLabel: activeMatch.title,
       questionId: candidate.id,
-      summary: `Launched sudden-death tie-breaker question for ${tieBreakerModal.tiedSlots.map((t) => t.label).join(', ')}`,
+      summary: `Launched sudden-death BUZZER tie-breaker (spare Q: ${candidate.id}) exclusively for ${tieBreakerModal.tiedSlots.map((t) => t.label).join(' vs ')}`,
     });
   };
 
@@ -3002,6 +3049,25 @@ export const PrashnaManjushaApp: React.FC = () => {
         body: hasText(quizRules) ? quizRules! : defaultAutoRules,
       };
     }
+    if (rulesViewScope === 'SUBROUND' && activeSubroundCtx?.isExplicit) {
+      const sr = activeSubroundCtx.subround;
+      const srDirect = (sr.scoringRule?.directCorrectHalfPoints ?? 20) / 2;
+      const srWrong = (sr.buzzerWrongPenaltyHalfPoints ?? sr.scoringRule?.directWrongHalfPoints ?? 0) / 2;
+      const autoSrRules: LocalizedText = {
+        mr: `बरोबर उत्तर: +${srDirect} गुण${srWrong > 0 ? `\nचुकीचे उत्तर: -${srWrong} गुण` : ''}\nवेळेची मर्यादा: ${sr.timerDurationSeconds ?? 30} सेकंद${sr.mode === 'DIRECT_ONLY' ? '\nपास करण्याची परवानगी नाही.' : ''}`,
+        hi: `सही उत्तर: +${srDirect} अंक${srWrong > 0 ? `\nगलत उत्तर: -${srWrong} अंक` : ''}\nसमय सीमा: ${sr.timerDurationSeconds ?? 30} सेकंड${sr.mode === 'DIRECT_ONLY' ? '\nपास की अनुमति नहीं है।' : ''}`,
+        en: `Correct answer: +${srDirect} pts${srWrong > 0 ? `\nWrong penalty: -${srWrong} pts` : ''}\nTime limit: ${sr.timerDurationSeconds ?? 30} seconds${sr.mode === 'DIRECT_ONLY' ? '\nNo passing allowed.' : ''}`,
+      };
+      return {
+        scope: 'SUBROUND' as const,
+        title: {
+          mr: `${sr.title?.mr || sr.title?.en || `उपफेरी ${sr.index}`} — नियम`,
+          hi: `${sr.title?.hi || sr.title?.en || `उप-राउंड ${sr.index}`} — नियम`,
+          en: `${sr.title?.en || sr.title?.mr || `Subround ${sr.index}`} — Rules`,
+        },
+        body: hasText(sr.rules) ? sr.rules! : hasText(activeRound?.rules) ? activeRound!.rules! : autoSrRules,
+      };
+    }
     if (rulesViewScope === 'MATCH') {
       return {
         scope: 'MATCH' as const,
@@ -3028,7 +3094,7 @@ export const PrashnaManjushaApp: React.FC = () => {
       },
       body: hasText(activeRound?.rules) ? activeRound!.rules! : hasText(quizRules) ? quizRules! : defaultAutoRules,
     };
-  }, [rulesViewScope, quizRules, activeRound, activeMatch]);
+  }, [rulesViewScope, quizRules, activeRound, activeMatch, activeSubroundCtx]);
 
   const wrappedShowcaseCards = useMemo(() => {
     const activeQuizRec = quizzes.find((q) => q.id === activeQuizId);
@@ -3095,8 +3161,44 @@ export const PrashnaManjushaApp: React.FC = () => {
     buzzerState: isBuzzerActiveRound ? buzzerState : undefined,
     currentRoundIndex: activeRound?.index ?? 1,
     currentRoundTitle: audienceRoundTitle,
+    currentSubroundIndex: activeSubroundCtx?.isExplicit ? activeSubroundCtx.subroundIndex : undefined,
+    totalSubroundsInMatch: activeSubroundCtx?.isExplicit ? activeSubroundCtx.totalSubrounds : undefined,
+    currentSubroundTitle: activeSubroundCtx?.isExplicit ? activeSubroundCtx.subround.title : undefined,
+    currentQuestionInSubround: activeSubroundCtx?.isExplicit ? activeSubroundCtx.positionInSubround + 1 : undefined,
+    totalQuestionsInSubround: activeSubroundCtx?.isExplicit ? activeSubroundCtx.totalQuestionsInSubround : undefined,
     currentQuestionIndex: posInRound + 1,
     totalQuestionsInRound: roundQuestionIndices.length,
+    subroundIntroView: activeSubroundCtx?.isExplicit
+      ? {
+          roundTitle: activeRound?.title ?? { mr: 'फेरी', en: 'Round' },
+          matchTitle: activeMatch?.title || '',
+          subroundIndex: activeSubroundCtx.subroundIndex,
+          totalSubrounds: activeSubroundCtx.totalSubrounds,
+          subroundTitle: activeSubroundCtx.subround.title,
+          mode: activeSubroundCtx.subround.mode,
+          directPts:
+            (activeSubroundCtx.subround.mode === 'BUZZER'
+              ? activeSubroundCtx.subround.buzzerCorrectHalfPoints ?? activeSubroundCtx.subround.scoringRule?.directCorrectHalfPoints ?? 20
+              : activeSubroundCtx.subround.scoringRule?.directCorrectHalfPoints ?? 20) / 2,
+          passPts: (activeSubroundCtx.subround.scoringRule?.passBounceCorrectHalfPoints ?? 0) / 2,
+          wrongPenaltyPts:
+            Math.abs(
+              activeSubroundCtx.subround.mode === 'BUZZER'
+                ? activeSubroundCtx.subround.buzzerWrongPenaltyHalfPoints ?? activeSubroundCtx.subround.scoringRule?.directWrongHalfPoints ?? 0
+                : activeSubroundCtx.subround.scoringRule?.directWrongHalfPoints ?? 0
+            ) / 2,
+          timerSec: activeSubroundCtx.subround.timerDurationSeconds ?? activeRound?.timerDurationSeconds ?? 30,
+          questionCount: activeSubroundCtx.totalQuestionsInSubround,
+          rules: activeSubroundCtx.subround.rules,
+          upcomingRoadmap: activeSubroundCtx.roadmap.map((step) => ({
+            index: step.subround.index,
+            title: step.subround.title,
+            mode: step.subround.mode,
+            questionCount: step.questionCount,
+            status: step.status,
+          })),
+        }
+      : undefined,
     timerStatus,
     timerRemainingMs: displayTimerMs,
     timerTotalDurationMs,
@@ -3138,6 +3240,7 @@ export const PrashnaManjushaApp: React.FC = () => {
               matchId: activeMatch?.id,
               scopedTeams: liveStageTeams,
               activeRoundIdx: safeRoundIdx,
+              activeSubroundId: activeSubroundCtx?.isExplicit ? activeSubroundCtx.subround.id : undefined,
             }
           )
         : undefined,
@@ -3833,6 +3936,65 @@ export const PrashnaManjushaApp: React.FC = () => {
             onAssignMatchSeat={handleAssignActiveMatchSeat}
             rulesViewScope={rulesViewScope}
             onChangeRulesViewScope={setRulesViewScope}
+            activeSubroundCtx={activeSubroundCtx}
+            onJumpToSubround={(subroundId, showIntro = true) => {
+              if (!activeRound || !activeMatch) return;
+              const buckets = getMatchSubroundBuckets(activeRound, activeMatch);
+              const target = buckets.find((b) => b.subround.id === subroundId);
+              if (!target || target.questionIds.length === 0) return;
+              const globalIdx = questions.findIndex((q) => q.id === target.questionIds[0]);
+              if (globalIdx >= 0) {
+                resetForQuestion(globalIdx, safeRoundIdx);
+              }
+              if (showIntro) {
+                setScreenMode('SUBROUND_INTRO');
+                emitStageAudio(target.subround.mode === 'BUZZER' || target.subround.mode === 'RAPID_FIRE' ? 'rapid_fire_start' : 'round_intro');
+                recordAuditEvent({
+                  category: 'STAGE_DISPLAY',
+                  actionType: 'SUBROUND_INTRO_SHOWN',
+                  severity: 'INFO',
+                  actorRole: 'CONDUCTOR',
+                  roundId: activeRound.id,
+                  matchId: activeMatch.id,
+                  matchLabel: activeMatch.title,
+                  subroundId: target.subround.id,
+                  subroundLabel: target.subround.title?.en || target.subround.title?.mr || `Subround ${target.subround.index}`,
+                  summary: `Displayed Subround Intro: ${target.subround.title?.en || target.subround.title?.mr}`,
+                });
+              } else {
+                setScreenMode('QUESTION_STAGE');
+              }
+            }}
+            onShowSubroundIntro={() => {
+              setScreenMode('SUBROUND_INTRO');
+              emitStageAudio('round_intro');
+            }}
+            onShowMatchMatrixScorecard={() => {
+              if (timerStatus === 'RUNNING') {
+                const frozen = timerEndsAtEpochMs !== null ? Math.max(0, timerEndsAtEpochMs - Date.now()) : timerRemainingMs;
+                timerRunningRef.current = false;
+                timerDeadlineRef.current = null;
+                setTimerRemainingMs(frozen);
+                setTimerEndsAtEpochMs(null);
+                setTimerStatus('PAUSED');
+                emitStageAudio('__PAUSE_TIMER__');
+              }
+              setScreenMode('SCORESHEET_MATRIX');
+              recordAuditEvent({
+                category: 'STAGE_DISPLAY',
+                actionType: 'MATRIX_SCORESHEET_PROJECTED',
+                severity: 'INFO',
+                actorRole: 'CONDUCTOR',
+                roundId: activeRound?.id,
+                matchId: activeMatch?.id,
+                matchLabel: activeMatch?.title,
+                subroundId: activeSubroundCtx?.isExplicit ? activeSubroundCtx.subround.id : undefined,
+                subroundLabel: activeSubroundCtx?.isExplicit
+                  ? activeSubroundCtx.subround.title?.en || activeSubroundCtx.subround.title?.mr
+                  : undefined,
+                summary: `Projected Match Matrix Scoresheet for ${activeMatch?.title || 'current match'}`,
+              });
+            }}
           />
         )}
 
@@ -4451,6 +4613,7 @@ export const PrashnaManjushaApp: React.FC = () => {
             organizationName={organizationName}
             eventTitle={eventTitle}
             teams={teams}
+            rounds={rounds}
             questions={questions}
             teamScores={teamScores}
             language={language}

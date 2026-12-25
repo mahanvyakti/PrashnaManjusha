@@ -7,6 +7,7 @@ import type {
   QuizStageBranding,
   RoundConfig,
   StageTemplateConfig,
+  SubroundConfig,
   TeamPocContact,
   TeamRecord,
 } from '@quiz/contracts';
@@ -24,16 +25,21 @@ import {
 } from '../../domain/FixtureSlotService';
 import {
   advanceRoundWinnersToNextRound,
+  autoPartitionMatchQuestionsIntoSubrounds,
   buildDefaultSeatMap,
   buildMatchesForRounds,
   canRunPreQuizBracketDraw,
   computeMatchQuestionTurnAssignments,
+  createStandardSubroundPresets,
   distributeQuestionsEvenlyAcrossMatches,
+  getMatchSubroundBuckets,
+  hasExplicitSubrounds,
   isQuestionBuzzerInMatch,
   moveSlotBetweenRoundMatches,
   refreshDownstreamSeedSources,
   resolveSlotDisplayLabel,
   roundHasAnyBuzzerQuestion,
+  syncMatchQuestionOrderFromSubrounds,
   validateQuizMatchIntegrity,
 } from '../../domain/MatchStructureEngine';
 import { auditSubjectRoundRobin, autoOrderBySubjectCycles } from '../../domain/SubjectFairnessPlanner';
@@ -189,6 +195,7 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
   const [showQuickAddDrawer, setShowQuickAddDrawer] = useState(false);
   const [activeRoundIdForQs, setActiveRoundIdForQs] = useState<string>('');
   const [activeMatchIdForQs, setActiveMatchIdForQs] = useState<string>('');
+  const [activeSubroundIdForQs, setActiveSubroundIdForQs] = useState<string>('ALL');
   const [qPickerSearch, setQPickerSearch] = useState('');
   const [qPickerSubject, setQPickerSubject] = useState('ALL');
   const [qPickerOnlyUnused, setQPickerOnlyUnused] = useState(false);
@@ -537,11 +544,19 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
       const nextRounds = qz.rounds.map((r) => {
         if (r.id !== roundId) return r;
         const targetMId = matchId || r.matches?.[0]?.id;
-        const nextMatches = (r.matches || []).map((m) =>
-          m.id === targetMId && !m.questionIds.includes(q.id)
-            ? { ...m, questionIds: [...m.questionIds, q.id] }
-            : m
-        );
+        const nextMatches = (r.matches || []).map((m) => {
+          if (m.id !== targetMId || m.questionIds.includes(q.id)) return m;
+          if (hasExplicitSubrounds(r)) {
+            const targetSrId =
+              activeSubroundIdForQs !== 'ALL' && r.subrounds?.some((sr) => sr.id === activeSubroundIdForQs)
+                ? activeSubroundIdForQs
+                : r.subrounds![0].id;
+            const nextMap = { ...(m.subroundQuestionIds || {}) };
+            nextMap[targetSrId] = [...(nextMap[targetSrId] || []), q.id];
+            return syncMatchQuestionOrderFromSubrounds(r, { ...m, subroundQuestionIds: nextMap });
+          }
+          return { ...m, questionIds: [...m.questionIds, q.id] };
+        });
         return syncRoundQuestionUnion({ ...r, matches: nextMatches });
       });
       return { ...qz, questions: nextQs, rounds: nextRounds };
@@ -555,9 +570,17 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
       rounds: qz.rounds.map((r) => {
         if (r.id !== roundId) return r;
         const targetMId = matchId || r.matches?.[0]?.id;
-        const nextMatches = (r.matches || []).map((m) =>
-          m.id === targetMId ? { ...m, questionIds: m.questionIds.filter((id) => id !== qId) } : m
-        );
+        const nextMatches = (r.matches || []).map((m) => {
+          if (m.id !== targetMId) return m;
+          if (hasExplicitSubrounds(r) && m.subroundQuestionIds) {
+            const nextMap: Record<string, string[]> = {};
+            for (const [k, list] of Object.entries(m.subroundQuestionIds)) {
+              nextMap[k] = list.filter((id) => id !== qId);
+            }
+            return syncMatchQuestionOrderFromSubrounds(r, { ...m, subroundQuestionIds: nextMap });
+          }
+          return { ...m, questionIds: m.questionIds.filter((id) => id !== qId) };
+        });
         return syncRoundQuestionUnion({ ...r, matches: nextMatches });
       }),
     }));
@@ -1694,6 +1717,274 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                           ))}
                         </div>
                       </div>
+
+                      {/* Match Subrounds Blueprint Editor (Shared across all Matches in this Round) */}
+                      <div style={{ borderTop: '1px solid var(--color-rule)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                          <div>
+                            <span className="form-label" style={{ color: 'var(--color-accent)' }}>
+                              Match Subrounds Blueprint (Objective · Subjective · Buzzer)
+                            </span>
+                            <div className="panel-subtext" style={{ fontSize: '0.7rem' }}>
+                              Every Match in Round {r.index} inherits these Subrounds, timers, passing rules, and Match-Scoped Matrix Scoresheet blocks.
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="tool-btn accent"
+                              disabled={isCompleted}
+                              style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                              onClick={() => {
+                                const preset = createStandardSubroundPresets('OBJ_SUBJ_BUZZ', r.id);
+                                mutateQuiz((qz) => ({
+                                  ...qz,
+                                  rounds: qz.rounds.map((rd) => {
+                                    if (rd.id !== r.id) return rd;
+                                    const updatedR: RoundConfig = { ...rd, subrounds: preset };
+                                    return {
+                                      ...updatedR,
+                                      matches: (rd.matches || []).map((m) =>
+                                        autoPartitionMatchQuestionsIntoSubrounds(updatedR, m, questionById)
+                                      ),
+                                    };
+                                  }),
+                                }));
+                                setFeedback({ kind: 'ok', text: `Applied 3-Subround blueprint (Objective, Subjective, Buzzer) to Round ${r.index} and auto-sorted questions.` });
+                              }}
+                            >
+                              Preset: Obj + Subj + Buzzer
+                            </button>
+                            <button
+                              type="button"
+                              className="tool-btn"
+                              disabled={isCompleted}
+                              style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                              onClick={() => {
+                                const nextSrIdx = (r.subrounds?.length || 0) + 1;
+                                const newSr: SubroundConfig = {
+                                  id: `${r.id}_SR_${Date.now().toString(36).toUpperCase()}`,
+                                  index: nextSrIdx,
+                                  title: { mr: `उपफेरी ${nextSrIdx}`, hi: `उप-राउंड ${nextSrIdx}`, en: `Subround ${nextSrIdx}` },
+                                  mode: 'DIRECT_ONLY',
+                                  allocationMode: 'TURN_BASED',
+                                  timerDurationSeconds: 30,
+                                  targetQuestionsPerTeam: 3,
+                                  promptMatrixAfter: true,
+                                  scoringRule: {
+                                    directCorrectHalfPoints: 20,
+                                    directWrongHalfPoints: 0,
+                                    passBounceCorrectHalfPoints: 0,
+                                    passBounceWrongHalfPoints: 0,
+                                    maxPasses: 0,
+                                  },
+                                };
+                                handleUpdateRound(r.id, { subrounds: [...(r.subrounds || []), newSr] });
+                              }}
+                            >
+                              + Add Subround
+                            </button>
+                            {hasExplicitSubrounds(r) && (
+                              <button
+                                type="button"
+                                className="tool-btn"
+                                disabled={isCompleted}
+                                style={{ padding: '2px 8px', fontSize: '0.7rem' }}
+                                onClick={() => {
+                                  mutateQuiz((qz) => ({
+                                    ...qz,
+                                    rounds: qz.rounds.map((rd) =>
+                                      rd.id !== r.id
+                                        ? rd
+                                        : {
+                                            ...rd,
+                                            matches: (rd.matches || []).map((m) =>
+                                              autoPartitionMatchQuestionsIntoSubrounds(rd, m, questionById)
+                                            ),
+                                          }
+                                    ),
+                                  }));
+                                  setFeedback({ kind: 'ok', text: `Auto-partitioned Round ${r.index} match questions into subrounds by type.` });
+                                }}
+                              >
+                                Auto-Sort Qs
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {(r.subrounds || []).length === 0 ? (
+                          <div className="panel-subtext" style={{ fontSize: '0.72rem', fontStyle: 'italic' }}>
+                            No subrounds configured (legacy flat match mode). Click &ldquo;Preset: Obj + Subj + Buzzer&rdquo; to enable structured subrounds.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {(r.subrounds || []).map((sr, srIdx) => (
+                              <div
+                                key={sr.id}
+                                style={{
+                                  display: 'grid',
+                                  gridTemplateColumns: '32px minmax(120px, 1.3fr) minmax(120px, 1.3fr) 125px 72px 72px 72px auto',
+                                  gap: '6px',
+                                  alignItems: 'center',
+                                  padding: '6px 8px',
+                                  borderRadius: '6px',
+                                  backgroundColor: 'var(--color-paper-2)',
+                                  border: '1px solid var(--color-rule)',
+                                }}
+                              >
+                                <span style={{ fontWeight: 800, fontSize: '0.72rem', color: 'var(--color-accent)', textAlign: 'center' }}>
+                                  #{srIdx + 1}
+                                </span>
+                                <input
+                                  className="form-input"
+                                  style={{ height: '28px', fontSize: '0.74rem' }}
+                                  disabled={isCompleted}
+                                  placeholder="English title"
+                                  value={sr.title?.en || ''}
+                                  onChange={(e) => {
+                                    const next = (r.subrounds || []).map((x) =>
+                                      x.id === sr.id ? { ...x, title: { ...x.title, en: e.target.value } } : x
+                                    );
+                                    handleUpdateRound(r.id, { subrounds: next });
+                                  }}
+                                />
+                                <input
+                                  className="form-input"
+                                  style={{ height: '28px', fontSize: '0.74rem' }}
+                                  disabled={isCompleted}
+                                  placeholder="मराठी शीर्षक"
+                                  value={sr.title?.mr || ''}
+                                  onChange={(e) => {
+                                    const next = (r.subrounds || []).map((x) =>
+                                      x.id === sr.id ? { ...x, title: { ...x.title, mr: e.target.value } } : x
+                                    );
+                                    handleUpdateRound(r.id, { subrounds: next });
+                                  }}
+                                />
+                                <select
+                                  className="form-select"
+                                  style={{ height: '28px', fontSize: '0.72rem' }}
+                                  disabled={isCompleted}
+                                  value={sr.mode}
+                                  onChange={(e) => {
+                                    const mode = e.target.value as SubroundConfig['mode'];
+                                    const next = (r.subrounds || []).map((x) =>
+                                      x.id === sr.id
+                                        ? { ...x, mode, allocationMode: mode === 'BUZZER' ? ('BUZZER' as const) : ('TURN_BASED' as const) }
+                                        : x
+                                    );
+                                    handleUpdateRound(r.id, { subrounds: next });
+                                  }}
+                                >
+                                  <option value="DIRECT_ONLY">No Pass</option>
+                                  <option value="PASS_BOUNCE">Pass/Bounce</option>
+                                  <option value="BUZZER">⚡ Buzzer</option>
+                                  <option value="RAPID_FIRE">Rapid Fire</option>
+                                </select>
+                                <input
+                                  type="number"
+                                  className="form-input"
+                                  style={{ height: '28px', fontSize: '0.72rem' }}
+                                  disabled={isCompleted}
+                                  title="Timer (sec)"
+                                  value={sr.timerDurationSeconds ?? 30}
+                                  onChange={(e) => {
+                                    const next = (r.subrounds || []).map((x) =>
+                                      x.id === sr.id ? { ...x, timerDurationSeconds: Number(e.target.value) } : x
+                                    );
+                                    handleUpdateRound(r.id, { subrounds: next });
+                                  }}
+                                />
+                                <input
+                                  type="number"
+                                  className="form-input"
+                                  style={{ height: '28px', fontSize: '0.72rem' }}
+                                  disabled={isCompleted}
+                                  title="Correct +Pts"
+                                  value={(sr.mode === 'BUZZER' ? sr.buzzerCorrectHalfPoints ?? sr.scoringRule?.directCorrectHalfPoints ?? 20 : sr.scoringRule?.directCorrectHalfPoints ?? 20) / 2}
+                                  onChange={(e) => {
+                                    const hp = Math.round(Number(e.target.value) * 2);
+                                    const next = (r.subrounds || []).map((x) =>
+                                      x.id === sr.id
+                                        ? {
+                                            ...x,
+                                            buzzerCorrectHalfPoints: x.mode === 'BUZZER' ? hp : x.buzzerCorrectHalfPoints,
+                                            scoringRule: {
+                                              directCorrectHalfPoints: hp,
+                                              directWrongHalfPoints: x.scoringRule?.directWrongHalfPoints ?? 0,
+                                              passBounceCorrectHalfPoints: x.scoringRule?.passBounceCorrectHalfPoints ?? 0,
+                                              passBounceWrongHalfPoints: x.scoringRule?.passBounceWrongHalfPoints ?? 0,
+                                              maxPasses: x.scoringRule?.maxPasses ?? 0,
+                                            },
+                                          }
+                                        : x
+                                    );
+                                    handleUpdateRound(r.id, { subrounds: next });
+                                  }}
+                                />
+                                <input
+                                  type="number"
+                                  className="form-input"
+                                  style={{ height: '28px', fontSize: '0.72rem' }}
+                                  disabled={isCompleted}
+                                  title="Wrong Penalty (-Pts)"
+                                  min={0}
+                                  value={Math.abs(sr.mode === 'BUZZER' ? sr.buzzerWrongPenaltyHalfPoints ?? 0 : sr.scoringRule?.directWrongHalfPoints ?? 0) / 2}
+                                  onChange={(e) => {
+                                    const hp = Math.round(Math.abs(Number(e.target.value)) * 2);
+                                    const next = (r.subrounds || []).map((x) =>
+                                      x.id === sr.id
+                                        ? {
+                                            ...x,
+                                            buzzerWrongPenaltyHalfPoints: x.mode === 'BUZZER' ? hp : x.buzzerWrongPenaltyHalfPoints,
+                                            scoringRule: {
+                                              directCorrectHalfPoints: x.scoringRule?.directCorrectHalfPoints ?? 20,
+                                              directWrongHalfPoints: hp,
+                                              passBounceCorrectHalfPoints: x.scoringRule?.passBounceCorrectHalfPoints ?? 0,
+                                              passBounceWrongHalfPoints: x.scoringRule?.passBounceWrongHalfPoints ?? 0,
+                                              maxPasses: x.scoringRule?.maxPasses ?? 0,
+                                            },
+                                          }
+                                        : x
+                                    );
+                                    handleUpdateRound(r.id, { subrounds: next });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="tool-btn danger"
+                                  disabled={isCompleted}
+                                  style={{ padding: '2px 7px', fontSize: '0.7rem' }}
+                                  title="Delete subround (keeps questions safely in match)"
+                                  onClick={() => {
+                                    setConfirmSpec({
+                                      severity: 'warn',
+                                      title: `Remove Subround "${sr.title?.en || sr.title?.mr}"?`,
+                                      message: 'Questions inside this subround will be safely moved into the remaining subround (or kept flat if this is the last subround).',
+                                      confirmLabel: 'Remove Subround',
+                                      onConfirm: () => {
+                                        mutateQuiz((qz) => ({
+                                          ...qz,
+                                          rounds: qz.rounds.map((rd) => {
+                                            if (rd.id !== r.id) return rd;
+                                            const remaining = (rd.subrounds || [])
+                                              .filter((x) => x.id !== sr.id)
+                                              .map((x, idx) => ({ ...x, index: idx + 1 }));
+                                            return { ...rd, subrounds: remaining.length > 0 ? remaining : undefined };
+                                          }),
+                                        }));
+                                      },
+                                    });
+                                  }}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })()}
@@ -1816,7 +2107,12 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
               ) : (() => {
                 const roundMatches = activeRoundForQs.matches && activeRoundForQs.matches.length > 0 ? activeRoundForQs.matches : [];
                 const activeMatchId = activeMatchForQs?.id || roundMatches[0]?.id || '';
-                const activeMatchQIds = activeMatchForQs ? activeMatchForQs.questionIds : activeRoundForQs.questionIds;
+                const activeMatchQIds =
+                  activeMatchForQs && hasExplicitSubrounds(activeRoundForQs) && activeSubroundIdForQs !== 'ALL'
+                    ? getMatchSubroundBuckets(activeRoundForQs, activeMatchForQs).find((b) => b.subround.id === activeSubroundIdForQs)?.questionIds || []
+                    : activeMatchForQs
+                    ? activeMatchForQs.questionIds
+                    : activeRoundForQs.questionIds;
                 const allRoundMatchTargets = selectedQuiz.rounds.flatMap((r) =>
                   (r.matches && r.matches.length > 0
                     ? r.matches
@@ -1860,6 +2156,36 @@ export const QuizBuilderView: React.FC<QuizBuilderViewProps> = ({
                       >
                         ⇄ Distribute Round Qs Evenly
                       </button>
+                    </div>
+                  )}
+                  {hasExplicitSubrounds(activeRoundForQs) && activeMatchForQs && (
+                    <div
+                      className="quiet-well"
+                      style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', padding: '7px 10px' }}
+                    >
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--color-accent)' }}>
+                        Subrounds in {activeMatchForQs.title}:
+                      </span>
+                      <button
+                        type="button"
+                        className={`tool-btn ${activeSubroundIdForQs === 'ALL' ? 'accent' : ''}`}
+                        style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+                        onClick={() => setActiveSubroundIdForQs('ALL')}
+                      >
+                        All ({activeMatchForQs.questionIds.length})
+                      </button>
+                      {getMatchSubroundBuckets(activeRoundForQs, activeMatchForQs).map((b) => (
+                        <button
+                          key={b.subround.id}
+                          type="button"
+                          className={`tool-btn ${activeSubroundIdForQs === b.subround.id ? 'accent' : ''}`}
+                          style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+                          onClick={() => setActiveSubroundIdForQs(b.subround.id)}
+                        >
+                          {b.subround.index}. {b.subround.mode === 'BUZZER' ? '⚡ ' : ''}
+                          {b.subround.title?.en || b.subround.title?.mr} ({b.questionIds.length} Qs)
+                        </button>
+                      ))}
                     </div>
                   )}
                 <div

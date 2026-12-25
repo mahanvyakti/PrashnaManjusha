@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { LanguageCode, QuestionRecord, TeamRecord } from '@quiz/contracts';
+import type { LanguageCode, QuestionRecord, RoundConfig, TeamRecord } from '@quiz/contracts';
 import { ModalDialog, formatNumerals, formatScoreHalfPoints, resolveLocalizedText } from '@quiz/ui-kit';
 
 export interface PrintCenterViewProps {
   organizationName: string;
   eventTitle: string;
   teams: TeamRecord[];
+  rounds?: RoundConfig[];
   questions: QuestionRecord[];
   teamScores: Record<string, number>;
   language: LanguageCode;
@@ -61,6 +62,7 @@ export const PrintCenterView: React.FC<PrintCenterViewProps> = ({
   organizationName,
   eventTitle,
   teams,
+  rounds: _rounds,
   questions,
   teamScores,
   language,

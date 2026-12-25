@@ -3,9 +3,11 @@ import type {
   MatchConfig,
   MatchSeedSource,
   PublicAudienceProjection,
+  QuestionRecord,
   QuizFixtureSlot,
   RoundAdvancementRule,
   RoundConfig,
+  SubroundConfig,
   TeamRecord,
 } from '@quiz/contracts';
 import type { StoredQuizRecord } from '../renderer/views/QuizzesHubView';
@@ -725,15 +727,583 @@ export function validateQuizMatchIntegrity(params: {
           message: `Round ${r.index} · ${m.title}: Pick Top ${r.advancementRule.advanceCount} must be less than match size (${m.participantSlotIds.length}).`,
         });
       }
+
+      // Subround structural integrity checks (when round defines explicit subrounds)
+      if (hasExplicitSubrounds(r)) {
+        const subrounds = getEffectiveSubrounds(r);
+        const seenQInMatch = new Map<string, string>();
+        for (const sr of subrounds) {
+          const srQIds = m.subroundQuestionIds?.[sr.id] || [];
+          const srName = sr.title?.en || sr.title?.mr || `Subround ${sr.index}`;
+          if (srQIds.length === 0) {
+            warnings.push({
+              severity: 'WARN',
+              message: `Round ${r.index} · ${m.title} · ${srName}: has 0 questions assigned.`,
+            });
+          } else if (
+            sr.targetQuestionsPerTeam &&
+            m.participantSlotIds.length > 0 &&
+            sr.mode !== 'BUZZER' &&
+            srQIds.length < sr.targetQuestionsPerTeam * m.participantSlotIds.length
+          ) {
+            warnings.push({
+              severity: 'WARN',
+              message: `Round ${r.index} · ${m.title} · ${srName}: has ${srQIds.length} Qs (target ${sr.targetQuestionsPerTeam * m.participantSlotIds.length} for ${m.participantSlotIds.length} teams × ${sr.targetQuestionsPerTeam}).`,
+            });
+          }
+          for (const qid of srQIds) {
+            const prevSr = seenQInMatch.get(qid);
+            if (prevSr) {
+              warnings.push({
+                severity: 'ERROR',
+                message: `Round ${r.index} · ${m.title}: Question ${qid} is duplicated across subrounds "${prevSr}" and "${srName}".`,
+              });
+            } else {
+              seenQInMatch.set(qid, srName);
+            }
+          }
+        }
+      }
     }
   });
 
   return warnings;
 }
 
+// ---------------------------------------------------------------------------
+// First-Class Match Subround Engine (Quiz -> Round -> Match -> Subround -> Q)
+// ---------------------------------------------------------------------------
+
+export function hasExplicitSubrounds(round: RoundConfig | undefined): boolean {
+  return Boolean(round && Array.isArray(round.subrounds) && round.subrounds.length > 0);
+}
+
+/**
+ * Returns the sorted explicit SubroundConfig[] for a Round, or a single virtual subround
+ * mirroring the Round's own rules when the quiz uses the legacy flat-match format.
+ */
+export function getEffectiveSubrounds(round: RoundConfig | undefined): SubroundConfig[] {
+  if (!round) return [];
+  if (Array.isArray(round.subrounds) && round.subrounds.length > 0) {
+    return [...round.subrounds].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  }
+  return [
+    {
+      id: `${round.id}_SR_DEFAULT`,
+      index: 1,
+      title: round.title || { mr: `फेरी ${round.index}`, hi: `राउंड ${round.index}`, en: `Round ${round.index}` },
+      mode: round.mode,
+      allocationMode: round.allocationMode,
+      timerDurationSeconds: round.timerDurationSeconds,
+      scoringRule: round.scoringRule,
+      buzzerCorrectHalfPoints: round.buzzerCorrectHalfPoints,
+      buzzerWrongPenaltyHalfPoints: round.buzzerWrongPenaltyHalfPoints,
+      allowRebuzzOnWrong: round.allowRebuzzOnWrong,
+      rules: round.rules,
+      promptMatrixAfter: false,
+    },
+  ];
+}
+
+export interface MatchSubroundBucket {
+  subround: SubroundConfig;
+  questionIds: string[];
+  startOffset: number; // 0-based inclusive start in match.questionIds
+  endOffset: number; // 0-based exclusive end in match.questionIds
+}
+
+/**
+ * Returns ordered Subround question buckets for a Match.
+ * Guarantees zero orphaned questions: if a Match has flat `questionIds` not yet mapped into
+ * `subroundQuestionIds`, they are placed cleanly into the first subround bucket.
+ */
+export function getMatchSubroundBuckets(
+  round: RoundConfig | undefined,
+  match: MatchConfig | undefined
+): MatchSubroundBucket[] {
+  if (!round || !match) return [];
+  const subrounds = getEffectiveSubrounds(round);
+  if (!hasExplicitSubrounds(round)) {
+    const qIds = [...(match.questionIds || [])];
+    return [
+      {
+        subround: subrounds[0],
+        questionIds: qIds,
+        startOffset: 0,
+        endOffset: qIds.length,
+      },
+    ];
+  }
+
+  const assigned = new Set<string>();
+  const rawBuckets: string[][] = subrounds.map((sr) => {
+    const list = (match.subroundQuestionIds?.[sr.id] || []).filter((qid) => {
+      if (!qid || assigned.has(qid)) return false;
+      assigned.add(qid);
+      return true;
+    });
+    return list;
+  });
+
+  // Safety net: keep any flat match.questionIds that aren't in a bucket in bucket 0
+  const orphans = (match.questionIds || []).filter((qid) => qid && !assigned.has(qid));
+  if (orphans.length > 0 && rawBuckets.length > 0) {
+    rawBuckets[0] = [...rawBuckets[0], ...orphans];
+  }
+
+  let offset = 0;
+  return subrounds.map((sr, idx) => {
+    const questionIds = rawBuckets[idx];
+    const bucket: MatchSubroundBucket = {
+      subround: sr,
+      questionIds,
+      startOffset: offset,
+      endOffset: offset + questionIds.length,
+    };
+    offset += questionIds.length;
+    return bucket;
+  });
+}
+
+/**
+ * Keeps `match.questionIds` strictly synchronized as the flat ordered concatenation
+ * of all `subroundQuestionIds` buckets (deduplicated, preserving exact order).
+ */
+export function syncMatchQuestionOrderFromSubrounds(
+  round: RoundConfig,
+  match: MatchConfig
+): MatchConfig {
+  if (!hasExplicitSubrounds(round)) return match;
+  const buckets = getMatchSubroundBuckets(round, match);
+  const nextSubroundMap: Record<string, string[]> = {};
+  const flat: string[] = [];
+  for (const b of buckets) {
+    nextSubroundMap[b.subround.id] = b.questionIds;
+    for (const qid of b.questionIds) flat.push(qid);
+  }
+  return {
+    ...match,
+    subroundQuestionIds: nextSubroundMap,
+    questionIds: flat,
+  };
+}
+
+export interface ActiveSubroundContext {
+  subround: SubroundConfig;
+  subroundIndex: number; // 1-based
+  totalSubrounds: number;
+  isExplicit: boolean;
+  questionIdsInSubround: string[];
+  positionInSubround: number; // 0-based
+  totalQuestionsInSubround: number;
+  isFirstInSubround: boolean;
+  isLastInSubround: boolean;
+  nextSubround?: SubroundConfig;
+  prevSubround?: SubroundConfig;
+  startOffsetInMatch: number;
+  roadmap: Array<{
+    subround: SubroundConfig;
+    questionCount: number;
+    status: 'DONE' | 'CURRENT' | 'UPCOMING';
+  }>;
+}
+
+export function resolveSubroundContextForQuestion(
+  round: RoundConfig | undefined,
+  match: MatchConfig | undefined,
+  questionId: string | undefined
+): ActiveSubroundContext | null {
+  if (!round || !match) return null;
+  const buckets = getMatchSubroundBuckets(round, match);
+  if (buckets.length === 0) return null;
+  const isExplicit = hasExplicitSubrounds(round);
+
+  let foundBucketIdx = questionId
+    ? buckets.findIndex((b) => b.questionIds.includes(questionId))
+    : 0;
+  if (foundBucketIdx < 0) foundBucketIdx = 0;
+
+  const bucket = buckets[foundBucketIdx];
+  const posInSr = questionId ? Math.max(0, bucket.questionIds.indexOf(questionId)) : 0;
+  const totalInSr = bucket.questionIds.length;
+
+  return {
+    subround: bucket.subround,
+    subroundIndex: foundBucketIdx + 1,
+    totalSubrounds: buckets.length,
+    isExplicit,
+    questionIdsInSubround: bucket.questionIds,
+    positionInSubround: posInSr,
+    totalQuestionsInSubround: totalInSr,
+    isFirstInSubround: posInSr === 0,
+    isLastInSubround: totalInSr > 0 ? posInSr >= totalInSr - 1 : true,
+    nextSubround: foundBucketIdx + 1 < buckets.length ? buckets[foundBucketIdx + 1].subround : undefined,
+    prevSubround: foundBucketIdx > 0 ? buckets[foundBucketIdx - 1].subround : undefined,
+    startOffsetInMatch: bucket.startOffset,
+    roadmap: buckets.map((b, i) => ({
+      subround: b.subround,
+      questionCount: b.questionIds.length,
+      status: i < foundBucketIdx ? 'DONE' : i === foundBucketIdx ? 'CURRENT' : 'UPCOMING',
+    })),
+  };
+}
+
+/**
+ * Returns the SubroundConfig owning a specific questionId inside a match (if explicit subrounds exist).
+ */
+export function findSubroundForQuestion(
+  round: RoundConfig | undefined,
+  match: MatchConfig | undefined,
+  questionId: string | undefined
+): SubroundConfig | undefined {
+  if (!round || !hasExplicitSubrounds(round) || !match || !questionId) return undefined;
+  const buckets = getMatchSubroundBuckets(round, match);
+  return buckets.find((b) => b.questionIds.includes(questionId))?.subround;
+}
+
+export interface EffectiveSubroundRules {
+  mode: RoundConfig['mode'];
+  allocationMode: RoundConfig['allocationMode'];
+  timerDurationSeconds: number;
+  directCorrectHalfPoints: number;
+  directWrongHalfPoints: number;
+  passBounceCorrectHalfPoints: number;
+  passBounceWrongHalfPoints: number;
+  maxPasses: number;
+  buzzerCorrectHalfPoints: number;
+  buzzerWrongPenaltyHalfPoints: number;
+  allowRebuzzOnWrong: boolean;
+}
+
+/**
+ * Strict precedence resolver: Subround -> Parent Round -> System Default.
+ */
+export function resolveEffectiveSubroundRules(
+  round: RoundConfig | undefined,
+  match: MatchConfig | undefined,
+  questionId?: string
+): EffectiveSubroundRules {
+  const sr = findSubroundForQuestion(round, match, questionId);
+  const mode = sr?.mode ?? round?.mode ?? 'PASS_BOUNCE';
+  const allocationMode = sr?.allocationMode ?? (mode === 'BUZZER' ? 'BUZZER' : round?.allocationMode ?? 'TURN_BASED');
+  const directCorrect =
+    sr?.scoringRule?.directCorrectHalfPoints ?? round?.scoringRule?.directCorrectHalfPoints ?? 20;
+  const directWrong =
+    sr?.scoringRule?.directWrongHalfPoints ?? round?.scoringRule?.directWrongHalfPoints ?? 0;
+  const passCorrect =
+    sr?.scoringRule?.passBounceCorrectHalfPoints ?? round?.scoringRule?.passBounceCorrectHalfPoints ?? 10;
+  const passWrong =
+    sr?.scoringRule?.passBounceWrongHalfPoints ?? round?.scoringRule?.passBounceWrongHalfPoints ?? 0;
+  const maxPasses =
+    mode === 'DIRECT_ONLY' || mode === 'BUZZER'
+      ? 0
+      : sr?.scoringRule?.maxPasses ?? round?.scoringRule?.maxPasses ?? 2;
+  return {
+    mode,
+    allocationMode,
+    timerDurationSeconds: sr?.timerDurationSeconds ?? round?.timerDurationSeconds ?? 30,
+    directCorrectHalfPoints: directCorrect,
+    directWrongHalfPoints: directWrong,
+    passBounceCorrectHalfPoints: passCorrect,
+    passBounceWrongHalfPoints: passWrong,
+    maxPasses,
+    buzzerCorrectHalfPoints: sr?.buzzerCorrectHalfPoints ?? round?.buzzerCorrectHalfPoints ?? directCorrect,
+    buzzerWrongPenaltyHalfPoints: sr?.buzzerWrongPenaltyHalfPoints ?? round?.buzzerWrongPenaltyHalfPoints ?? 0,
+    allowRebuzzOnWrong: sr?.allowRebuzzOnWrong ?? round?.allowRebuzzOnWrong ?? true,
+  };
+}
+
+/**
+ * Ready-to-use trilingual Subround Blueprint presets for Quiz Studio.
+ */
+export function createStandardSubroundPresets(
+  preset: 'OBJ_SUBJ_BUZZ' | 'CLASSIC_2' | 'SINGLE',
+  roundIdPrefix = 'SR'
+): SubroundConfig[] {
+  const ts = Date.now().toString(36).toUpperCase();
+  if (preset === 'OBJ_SUBJ_BUZZ') {
+    return [
+      {
+        id: `${roundIdPrefix}_OBJ_${ts}`,
+        index: 1,
+        title: { mr: 'बहुपर्यायी प्रश्न फेरी', hi: 'वस्तुनिष्ठ (MCQ) चरण', en: 'Objective (MCQ)' },
+        mode: 'DIRECT_ONLY',
+        allocationMode: 'TURN_BASED',
+        timerDurationSeconds: 30,
+        targetQuestionsPerTeam: 3,
+        promptMatrixAfter: true,
+        scoringRule: {
+          directCorrectHalfPoints: 20,
+          directWrongHalfPoints: 0,
+          passBounceCorrectHalfPoints: 0,
+          passBounceWrongHalfPoints: 0,
+          maxPasses: 0,
+        },
+        rules: {
+          mr: 'प्रत्येक संघाला ३ बहुपर्यायी प्रश्न विचारले जातील.\nपास करता येणार नाही.\nबरोबर उत्तरास +१० गुण, वेळेची मर्यादा ३० सेकंद.',
+          hi: 'प्रत्येक टीम से 3 बहुविकल्पीय प्रश्न पूछे जाएंगे।\nपास की अनुमति नहीं है।\nसही उत्तर पर +10 अंक, समय सीमा 30 सेकंड।',
+          en: 'Each team receives 3 multiple-choice questions.\nNo passing allowed.\n+10 pts for correct answer, 30s timer per question.',
+        },
+      },
+      {
+        id: `${roundIdPrefix}_SUBJ_${ts}`,
+        index: 2,
+        title: { mr: 'वस्तुनिष्ठ (मुक्त उत्तर) फेरी', hi: 'वर्णनात्मक (मुक्त उत्तर) चरण', en: 'Subjective (Open-Ended)' },
+        mode: 'DIRECT_ONLY',
+        allocationMode: 'TURN_BASED',
+        timerDurationSeconds: 30,
+        targetQuestionsPerTeam: 3,
+        promptMatrixAfter: true,
+        scoringRule: {
+          directCorrectHalfPoints: 20,
+          directWrongHalfPoints: 0,
+          passBounceCorrectHalfPoints: 0,
+          passBounceWrongHalfPoints: 0,
+          maxPasses: 0,
+        },
+        rules: {
+          mr: 'प्रत्येक संघाला ३ मुक्त उत्तर (पर्यायविरहित) प्रश्न विचारले जातील.\nपास करता येणार नाही.\nबरोबर उत्तरास +१० गुण, संचालकांचा निर्णय अंतिम राहील.',
+          hi: 'प्रत्येक टीम से 3 मुक्त उत्तर (बिना विकल्प) प्रश्न पूछे जाएंगे।\nपास की अनुमति नहीं है।\nसही उत्तर पर +10 अंक, संचालक का निर्णय अंतिम होगा।',
+          en: 'Each team receives 3 open-ended questions with no options.\nNo passing allowed.\n+10 pts for correct answer; Quizmaster decision is final.',
+        },
+      },
+      {
+        id: `${roundIdPrefix}_BUZZ_${ts}`,
+        index: 3,
+        title: { mr: 'बझर राउंड (नाद फेरी)', hi: 'बज़र राउंड (नाद चरण)', en: 'Buzzer Round' },
+        mode: 'BUZZER',
+        allocationMode: 'BUZZER',
+        timerDurationSeconds: 20,
+        targetQuestionsPerTeam: 3,
+        promptMatrixAfter: true,
+        buzzerCorrectHalfPoints: 20,
+        buzzerWrongPenaltyHalfPoints: 10,
+        allowRebuzzOnWrong: true,
+        scoringRule: {
+          directCorrectHalfPoints: 20,
+          directWrongHalfPoints: 10,
+          passBounceCorrectHalfPoints: 0,
+          passBounceWrongHalfPoints: 0,
+          maxPasses: 0,
+        },
+        rules: {
+          mr: 'प्रथम बझर दाबणाऱ्या संघाला उत्तर देण्याची संधी मिळेल.\nबरोबर उत्तरास +१० गुण, चुकीच्या उत्तरास -५ गुण.\nवेळेची मर्यादा २० सेकंद.',
+          hi: 'पहले बज़र दबाने वाली टीम को उत्तर देने का अवसर मिलेगा।\nसही उत्तर पर +10 अंक, गलत उत्तर पर -5 अंक।\nसमय सीमा 20 सेकंड।',
+          en: 'First team to buzz gets the chance to answer.\n+10 pts for correct answer, -5 pts penalty for wrong answer.\n20-second timer per question.',
+        },
+      },
+    ];
+  }
+  if (preset === 'CLASSIC_2') {
+    return [
+      {
+        id: `${roundIdPrefix}_DIR_${ts}`,
+        index: 1,
+        title: { mr: 'थेट प्रश्न फेरी', hi: 'सीधे प्रश्न चरण', en: 'Direct / Pass Round' },
+        mode: 'PASS_BOUNCE',
+        allocationMode: 'TURN_BASED',
+        timerDurationSeconds: 30,
+        targetQuestionsPerTeam: 3,
+        promptMatrixAfter: true,
+        scoringRule: {
+          directCorrectHalfPoints: 20,
+          directWrongHalfPoints: 0,
+          passBounceCorrectHalfPoints: 10,
+          passBounceWrongHalfPoints: 0,
+          maxPasses: 2,
+        },
+      },
+      {
+        id: `${roundIdPrefix}_BUZZ_${ts}`,
+        index: 2,
+        title: { mr: 'बझर राउंड', hi: 'बज़र राउंड', en: 'Buzzer Round' },
+        mode: 'BUZZER',
+        allocationMode: 'BUZZER',
+        timerDurationSeconds: 20,
+        targetQuestionsPerTeam: 3,
+        promptMatrixAfter: true,
+        buzzerCorrectHalfPoints: 20,
+        buzzerWrongPenaltyHalfPoints: 10,
+        allowRebuzzOnWrong: true,
+        scoringRule: {
+          directCorrectHalfPoints: 20,
+          directWrongHalfPoints: 10,
+          passBounceCorrectHalfPoints: 0,
+          passBounceWrongHalfPoints: 0,
+          maxPasses: 0,
+        },
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Smart helper to partition existing flat match questions into newly configured subrounds
+ * by matching Buzzer overrides -> Buzzer subround, Open-Ended/Fill-Blank -> Subjective, MCQs -> Objective.
+ */
+export function autoPartitionMatchQuestionsIntoSubrounds(
+  round: RoundConfig,
+  match: MatchConfig,
+  questionById: Map<string, QuestionRecord>
+): MatchConfig {
+  const subrounds = getEffectiveSubrounds(round);
+  if (!hasExplicitSubrounds(round) || subrounds.length === 0) return match;
+  const buckets: Record<string, string[]> = {};
+  subrounds.forEach((sr) => {
+    buckets[sr.id] = [];
+  });
+
+  const buzzerSr = subrounds.find((sr) => sr.mode === 'BUZZER');
+  const openSr = subrounds.find(
+    (sr) =>
+      sr.mode !== 'BUZZER' &&
+      /subj|open|वस्तुनिष्ठ|मुक्त|वर्णनात्मक/i.test(`${sr.title?.en || ''} ${sr.title?.mr || ''} ${sr.title?.hi || ''}`)
+  );
+  const defaultRegularSr = subrounds.find((sr) => sr.mode !== 'BUZZER' && sr.id !== openSr?.id) || subrounds[0];
+
+  for (const qid of match.questionIds || []) {
+    const isBuzzer = match.questionDeliveryModes?.[qid] === 'BUZZER';
+    if (isBuzzer && buzzerSr) {
+      buckets[buzzerSr.id].push(qid);
+      continue;
+    }
+    const q = questionById.get(qid);
+    const isOpen = q && (q.typeId === 'OPEN_ENDED' || q.typeId === 'FILL_BLANK' || (q.options || []).length === 0);
+    if (isOpen && openSr) {
+      buckets[openSr.id].push(qid);
+      continue;
+    }
+    buckets[defaultRegularSr.id].push(qid);
+  }
+
+  return syncMatchQuestionOrderFromSubrounds(round, {
+    ...match,
+    subroundQuestionIds: buckets,
+  });
+}
+
+/**
+ * Computes authoritative Tournament Standings Order across all teams in a Quiz:
+ * - For multi-round `RESET_PER_ROUND` tournaments where a later round has scored/completed matches,
+ *   ranks FINAL ROUND participants FIRST (by final round match score), then earlier-round teams
+ *   by highest stage reached and their match score (preventing an eliminated R1 high-scorer from
+ *   falsely outranking the Grand Finale champion!).
+ * - For single-round or `CARRY_OVER` quizzes, ranks by total score descending.
+ */
+export function computeTournamentStandingsOrder(
+  quiz: StoredQuizRecord
+): Array<{
+  teamId: string;
+  team: TeamRecord;
+  rank: number;
+  stageScoreHalf: number;
+  cumulativeScoreHalf: number;
+  highestRoundIndex: number;
+  isFinalist: boolean;
+}> {
+  const teams = quiz.teams || [];
+  const rounds = [...(quiz.rounds || [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  const fixtureSlots = quiz.fixtureSlots || [];
+  const teamIdBySlot = new Map<string, string>();
+  for (const s of fixtureSlots) {
+    if (s.mappedTeamId) teamIdBySlot.set(s.slotId, s.mappedTeamId);
+  }
+
+  const isResetMultiRound =
+    rounds.length > 1 &&
+    rounds.slice(0, -1).some((r) => r.advancementRule?.scoreCarryOver === 'RESET_PER_ROUND');
+
+  const finalRound = rounds[rounds.length - 1];
+  const hasFinalRoundActivity = Boolean(
+    finalRound &&
+      (finalRound.matches || []).some(
+        (m) =>
+          m.status === 'LIVE' ||
+          m.status === 'COMPLETED' ||
+          Object.values(m.scoresBySlot || {}).some((v) => v !== 0)
+      )
+  );
+
+  // Track highest round reached & score in that round per teamId
+  const highestRoundByTeam = new Map<string, number>();
+  const stageScoreByTeam = new Map<string, number>();
+  const cumulativeByTeam = new Map<string, number>();
+
+  for (const t of teams) {
+    const cum = quiz.teamScores?.[t.id] ?? 0;
+    cumulativeByTeam.set(t.id, cum);
+    highestRoundByTeam.set(t.id, 1);
+    stageScoreByTeam.set(t.id, cum);
+  }
+
+  if (isResetMultiRound) {
+    for (const r of rounds) {
+      for (const m of r.matches || []) {
+        for (const sid of m.participantSlotIds || []) {
+          const tid = teamIdBySlot.get(sid) || teams.find((t) => t.id === sid)?.id;
+          if (!tid) continue;
+          const prevHigh = highestRoundByTeam.get(tid) ?? 0;
+          if ((r.index ?? 1) >= prevHigh) {
+            highestRoundByTeam.set(tid, r.index ?? 1);
+            stageScoreByTeam.set(tid, m.scoresBySlot?.[sid] ?? 0);
+          }
+        }
+      }
+    }
+  }
+
+  const rows = teams.map((t) => {
+    const highestRoundIndex = highestRoundByTeam.get(t.id) ?? 1;
+    const stageScoreHalf = stageScoreByTeam.get(t.id) ?? 0;
+    const cumulativeScoreHalf = cumulativeByTeam.get(t.id) ?? 0;
+    return {
+      teamId: t.id,
+      team: t,
+      highestRoundIndex,
+      stageScoreHalf,
+      cumulativeScoreHalf,
+      isFinalist: Boolean(isResetMultiRound && hasFinalRoundActivity && highestRoundIndex === (finalRound?.index ?? rounds.length)),
+    };
+  });
+
+  rows.sort((a, b) => {
+    if (isResetMultiRound && hasFinalRoundActivity) {
+      if (b.highestRoundIndex !== a.highestRoundIndex) return b.highestRoundIndex - a.highestRoundIndex;
+      if (b.stageScoreHalf !== a.stageScoreHalf) return b.stageScoreHalf - a.stageScoreHalf;
+      return b.cumulativeScoreHalf - a.cumulativeScoreHalf;
+    }
+    return b.cumulativeScoreHalf - a.cumulativeScoreHalf;
+  });
+
+  const ranked: Array<{
+    teamId: string;
+    team: TeamRecord;
+    rank: number;
+    stageScoreHalf: number;
+    cumulativeScoreHalf: number;
+    highestRoundIndex: number;
+    isFinalist: boolean;
+  }> = [];
+  rows.forEach((row, idx) => {
+    const prev = idx > 0 ? ranked[idx - 1] : undefined;
+    const isTie =
+      prev &&
+      (isResetMultiRound && hasFinalRoundActivity
+        ? prev.highestRoundIndex === row.highestRoundIndex && prev.stageScoreHalf === row.stageScoreHalf
+        : prev.cumulativeScoreHalf === row.cumulativeScoreHalf);
+    ranked.push({
+      ...row,
+      rank: isTie && prev ? prev.rank : idx + 1,
+    });
+  });
+
+  return ranked;
+}
+
 /**
  * Single source of truth for whether a specific question inside a specific match is a Buzzer question.
- * Priority: MatchConfig.questionDeliveryModes[questionId] > RoundConfig default mode.
+ * Priority: MatchConfig.questionDeliveryModes[questionId] > Owning Subround mode > RoundConfig default mode.
  * Never mutates the underlying global QuestionRecord.
  */
 export function isQuestionBuzzerInMatch(
@@ -744,12 +1314,17 @@ export function isQuestionBuzzerInMatch(
   if (questionId && match?.questionDeliveryModes && match.questionDeliveryModes[questionId]) {
     return match.questionDeliveryModes[questionId] === 'BUZZER';
   }
+  const owningSr = findSubroundForQuestion(round, match, questionId);
+  if (owningSr) {
+    return owningSr.mode === 'BUZZER' || owningSr.allocationMode === 'BUZZER';
+  }
   return round?.mode === 'BUZZER' || round?.allocationMode === 'BUZZER';
 }
 
 export function roundHasAnyBuzzerQuestion(round: RoundConfig | undefined): boolean {
   if (!round) return false;
   if (round.mode === 'BUZZER' || round.allocationMode === 'BUZZER') return true;
+  if ((round.subrounds || []).some((sr) => sr.mode === 'BUZZER' || sr.allocationMode === 'BUZZER')) return true;
   return (round.matches || []).some((m) =>
     Object.values(m.questionDeliveryModes || {}).some((mode) => mode === 'BUZZER')
   );
@@ -758,24 +1333,74 @@ export function roundHasAnyBuzzerQuestion(round: RoundConfig | undefined): boole
 export interface MatchQuestionTurnAssignment {
   questionId: string;
   positionInMatch: number; // 0-based
+  subroundId?: string;
+  subroundIndex?: number;
+  positionInSubround?: number; // 0-based within subround
   isBuzzer: boolean;
   assignedSlotId: string | null;
   assignedTeamIndex: number | null; // 0-based index into orderedSlotIds
-  regularTurnNumber: number | null; // 1-based turn cycle for regular questions
+  regularTurnNumber: number | null; // 1-based turn cycle for regular questions (resets per subround!)
 }
 
 /**
  * Computes fair round-robin question-to-team assignments for a Match.
- * CRITICAL FAIRNESS RULE: Buzzer questions NEVER consume a team's round-robin turn!
+ * CRITICAL FAIRNESS RULES:
+ * 1. Buzzer questions NEVER consume a team's round-robin turn!
+ * 2. When a Round defines explicit Subrounds, the round-robin turn counter RESETS to Team A (Table 1)
+ *    at the start of every Subround!
  */
 export function computeMatchQuestionTurnAssignments(
   round: RoundConfig | undefined,
   match: MatchConfig | undefined,
   orderedSlotIds?: string[]
 ): MatchQuestionTurnAssignment[] {
-  const qIds = match?.questionIds || round?.questionIds || [];
   const slots = orderedSlotIds && orderedSlotIds.length > 0 ? orderedSlotIds : match?.participantSlotIds || [];
   const n = slots.length;
+
+  if (round && match && hasExplicitSubrounds(round)) {
+    const buckets = getMatchSubroundBuckets(round, match);
+    const out: MatchQuestionTurnAssignment[] = [];
+    let globalPos = 0;
+    for (const bucket of buckets) {
+      let regularCounter = 0; // Reset per subround for strict fairness!
+      for (let localIdx = 0; localIdx < bucket.questionIds.length; localIdx++) {
+        const qid = bucket.questionIds[localIdx];
+        const isBuzzer = isQuestionBuzzerInMatch(round, match, qid);
+        if (isBuzzer || n === 0) {
+          out.push({
+            questionId: qid,
+            positionInMatch: globalPos,
+            subroundId: bucket.subround.id,
+            subroundIndex: bucket.subround.index,
+            positionInSubround: localIdx,
+            isBuzzer,
+            assignedSlotId: null,
+            assignedTeamIndex: null,
+            regularTurnNumber: null,
+          });
+        } else {
+          const teamIdx = regularCounter % n;
+          const turnNum = Math.floor(regularCounter / n) + 1;
+          regularCounter += 1;
+          out.push({
+            questionId: qid,
+            positionInMatch: globalPos,
+            subroundId: bucket.subround.id,
+            subroundIndex: bucket.subround.index,
+            positionInSubround: localIdx,
+            isBuzzer: false,
+            assignedSlotId: slots[teamIdx],
+            assignedTeamIndex: teamIdx,
+            regularTurnNumber: turnNum,
+          });
+        }
+        globalPos += 1;
+      }
+    }
+    return out;
+  }
+
+  const qIds = match?.questionIds || round?.questionIds || [];
   let regularCounter = 0;
 
   return qIds.map((qid, pos) => {

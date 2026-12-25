@@ -102,7 +102,12 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
     secondaryLanguage
   ).primary;
   const questionCounterText =
-    projection.currentQuestionIndex && projection.totalQuestionsInRound
+    projection.currentQuestionInSubround && projection.totalQuestionsInSubround && projection.currentSubroundTitle
+      ? `${resolveLocalizedText(projection.currentSubroundTitle, language, secondaryLanguage).primary} • ${strings.questionLabel} ${formatNumerals(
+          projection.currentQuestionInSubround,
+          effectiveDevanagari
+        )}/${formatNumerals(projection.totalQuestionsInSubround, effectiveDevanagari)}`
+      : projection.currentQuestionIndex && projection.totalQuestionsInRound
       ? `${strings.questionLabel} ${formatNumerals(
           projection.currentQuestionIndex,
           effectiveDevanagari
@@ -491,7 +496,8 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
         );
       }
 
-      case 'ROUND_INTRO':
+      case 'ROUND_INTRO': {
+        const roadmap = projection.subroundIntroView?.upcomingRoadmap;
         return (
           <div
             data-testid="screen-ROUND_INTRO"
@@ -500,12 +506,13 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
               backgroundColor: theme.cardSurfaceHex,
               border: `3px solid ${theme.accentBrandHex}`,
               borderRadius: '2vh',
-              padding: '5vh 4vw',
+              padding: '4.5vh 4vw',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
               alignItems: 'center',
               textAlign: 'center',
+              gap: '2vh',
             }}
           >
             <div style={{ fontSize: '3.2vh', color: theme.accentBrandHex, fontWeight: 800 }}>
@@ -514,11 +521,239 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
                 ? formatNumerals(projection.currentRoundIndex, effectiveDevanagari)
                 : ''}
             </div>
-            <h1 style={{ fontSize: '6vh', fontWeight: 900, marginTop: '1vh' }}>
+            <h1 style={{ fontSize: '5.8vh', fontWeight: 900, margin: 0, color: theme.primaryTextHex }}>
               {roundTitleResolved || strings.roundLabel}
             </h1>
+            {roadmap && roadmap.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.2vh', marginTop: '1vh', width: '100%' }}>
+                <div style={{ fontSize: '1.85vh', fontWeight: 700, color: theme.secondaryTextHex, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  {strings.matchRoadmapLabel}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '1.2vw', flexWrap: 'wrap' }}>
+                  {roadmap.map((item, idx) => (
+                    <React.Fragment key={item.index}>
+                      <div
+                        style={{
+                          padding: '1.1vh 1.6vw',
+                          borderRadius: '1.2vh',
+                          backgroundColor: theme.backgroundHex,
+                          border: `2px solid ${item.mode === 'BUZZER' ? theme.accentBrandHex : theme.cardBorderHex}`,
+                          color: theme.primaryTextHex,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.6vw',
+                        }}
+                      >
+                        <span style={{ fontSize: '2vh', fontWeight: 900, color: theme.accentBrandHex }}>
+                          {formatNumerals(item.index, effectiveDevanagari)}.
+                        </span>
+                        <span style={{ fontSize: '2.1vh', fontWeight: 800 }}>
+                          {resolveLocalizedText(item.title, language).primary}
+                        </span>
+                        <span style={{ fontSize: '1.65vh', color: theme.secondaryTextHex, fontWeight: 700 }}>
+                          ({formatNumerals(item.questionCount, effectiveDevanagari)} Q)
+                        </span>
+                      </div>
+                      {idx < roadmap.length - 1 && (
+                        <span style={{ fontSize: '2.4vh', color: theme.accentBrandHex, fontWeight: 900 }}>→</span>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         );
+      }
+
+      case 'SUBROUND_INTRO': {
+        const sv = projection.subroundIntroView;
+        const srTitle = sv
+          ? resolveLocalizedText(sv.subroundTitle, language, secondaryLanguage).primary
+          : roundTitleResolved || strings.subroundLabel;
+        const rBreadcrumb = sv
+          ? `${resolveLocalizedText(sv.roundTitle, language).primary}${sv.matchTitle ? ` · ${sv.matchTitle}` : ''}`
+          : roundTitleResolved;
+        const rulesRaw = sv?.rules ? resolveLocalizedText(sv.rules, language).primary : '';
+        const rulesLines = rulesRaw
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^\s*[\d०-९]+[.)]\s*/, '').replace(/^\s*[-•*]\s*/, '').trim())
+          .filter(Boolean);
+        const modeLabel =
+          sv?.mode === 'BUZZER'
+            ? strings.buzzerSubroundLabel
+            : sv?.mode === 'DIRECT_ONLY'
+            ? strings.noPassLabel
+            : sv?.mode === 'RAPID_FIRE'
+            ? strings.rapidFireBanner
+            : strings.passBounceLabel;
+        const ptsUnit = language === 'mr' ? 'गुण' : language === 'hi' ? 'अंक' : 'pts';
+        return (
+          <div
+            data-testid="screen-SUBROUND_INTRO"
+            style={{
+              gridColumn: 'span 12',
+              backgroundColor: theme.cardSurfaceHex,
+              border: `3px solid ${theme.accentBrandHex}`,
+              borderRadius: '2vh',
+              padding: '3.2vh 3.6vw',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: '2vh',
+              minHeight: 0,
+            }}
+          >
+            {/* Match Roadmap Strip */}
+            {sv?.upcomingRoadmap && sv.upcomingRoadmap.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.9vw', flexWrap: 'wrap' }}>
+                {sv.upcomingRoadmap.map((step, idx) => {
+                  const isCurr = step.status === 'CURRENT';
+                  const isDone = step.status === 'DONE';
+                  return (
+                    <React.Fragment key={step.index}>
+                      <div
+                        style={{
+                          padding: '0.55vh 1.1vw',
+                          borderRadius: '999px',
+                          fontSize: '1.75vh',
+                          fontWeight: 800,
+                          backgroundColor: isCurr
+                            ? theme.accentBrandHex
+                            : isDone
+                            ? theme.correctTileBgHex
+                            : theme.backgroundHex,
+                          color: isCurr
+                            ? pickContrastInk(theme.accentBrandHex)
+                            : isDone
+                            ? theme.correctTileTextHex
+                            : theme.secondaryTextHex,
+                          border: `1.5px solid ${isCurr ? theme.accentBrandHex : isDone ? theme.correctTileBorderHex : theme.cardBorderHex}`,
+                        }}
+                      >
+                        {isDone ? '✓ ' : isCurr ? '● ' : ''}
+                        {formatNumerals(step.index, effectiveDevanagari)}. {resolveLocalizedText(step.title, language).primary}
+                      </div>
+                      {idx < sv.upcomingRoadmap!.length - 1 && (
+                        <span style={{ color: theme.accentBrandHex, fontSize: '2vh', fontWeight: 900 }}>→</span>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            )}
+
+            <div style={{ fontSize: '2.4vh', color: theme.secondaryTextHex, fontWeight: 700 }}>
+              {rBreadcrumb}
+              {sv ? ` • ${strings.subroundLabel} ${formatNumerals(sv.subroundIndex, effectiveDevanagari)} / ${formatNumerals(sv.totalSubrounds, effectiveDevanagari)}` : ''}
+            </div>
+
+            <h1 style={{ fontSize: '5.8vh', fontWeight: 900, margin: 0, color: theme.primaryTextHex, lineHeight: 1.15 }}>
+              {srTitle}
+            </h1>
+
+            {/* Rule Pills */}
+            {sv && (
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '1vw', flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    padding: '0.7vh 1.4vw',
+                    borderRadius: '999px',
+                    backgroundColor: theme.accentBrandHex,
+                    color: pickContrastInk(theme.accentBrandHex),
+                    fontSize: '2.1vh',
+                    fontWeight: 900,
+                  }}
+                >
+                  {modeLabel}
+                </span>
+                <span
+                  style={{
+                    padding: '0.7vh 1.4vw',
+                    borderRadius: '999px',
+                    backgroundColor: theme.backgroundHex,
+                    color: theme.primaryTextHex,
+                    border: `2px solid ${theme.cardBorderHex}`,
+                    fontSize: '2.1vh',
+                    fontWeight: 800,
+                  }}
+                >
+                  ⏱ {formatNumerals(sv.timerSec, effectiveDevanagari)}s
+                </span>
+                <span
+                  style={{
+                    padding: '0.7vh 1.4vw',
+                    borderRadius: '999px',
+                    backgroundColor: theme.correctTileBgHex,
+                    color: theme.correctTileTextHex,
+                    border: `2px solid ${theme.correctTileBorderHex}`,
+                    fontSize: '2.1vh',
+                    fontWeight: 800,
+                  }}
+                >
+                  +{formatNumerals(sv.directPts, effectiveDevanagari)} {ptsUnit}
+                </span>
+                {sv.wrongPenaltyPts > 0 && (
+                  <span
+                    style={{
+                      padding: '0.7vh 1.4vw',
+                      borderRadius: '999px',
+                      backgroundColor: theme.wrongTileBgHex,
+                      color: theme.wrongTileTextHex,
+                      border: `2px solid ${theme.wrongTileBorderHex}`,
+                      fontSize: '2.1vh',
+                      fontWeight: 800,
+                    }}
+                  >
+                    −{formatNumerals(sv.wrongPenaltyPts, effectiveDevanagari)} {ptsUnit}
+                  </span>
+                )}
+                <span
+                  style={{
+                    padding: '0.7vh 1.4vw',
+                    borderRadius: '999px',
+                    backgroundColor: theme.backgroundHex,
+                    color: theme.primaryTextHex,
+                    border: `2px solid ${theme.cardBorderHex}`,
+                    fontSize: '2.1vh',
+                    fontWeight: 800,
+                  }}
+                >
+                  {formatNumerals(sv.questionCount, effectiveDevanagari)} {strings.questionLabel}
+                </span>
+              </div>
+            )}
+
+            {/* Optional Subround Rules Lines */}
+            {rulesLines.length > 0 && (
+              <div
+                style={{
+                  marginTop: '0.6vh',
+                  width: '100%',
+                  maxWidth: '82%',
+                  padding: '1.6vh 2.2vw',
+                  borderRadius: '1.4vh',
+                  backgroundColor: theme.backgroundHex,
+                  border: `1.5px solid ${theme.cardBorderHex}`,
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.7vh',
+                }}
+              >
+                {rulesLines.slice(0, 4).map((line, i) => (
+                  <div key={i} style={{ fontSize: '2.2vh', fontWeight: 600, color: theme.primaryTextHex, display: 'flex', gap: '0.8vw' }}>
+                    <span style={{ color: theme.accentBrandHex, fontWeight: 900 }}>•</span>
+                    <span>{line}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      }
 
       case 'WAGER_COLLECTION':
         return (
@@ -564,10 +799,11 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
         }
         const totalBodyRows =
           ms.rounds.reduce((acc, r) => acc + r.turns.length + 1 + (r.cumulativeRow ? 1 : 0), 0) +
+          (ms.tieBreakerRow ? 1 : 0) +
           (ms.manualAdjustmentRow ? 1 : 0);
         const isDense = totalBodyRows > 11;
-        const cellFont = isDense ? '1.65vh' : totalBodyRows > 7 ? '1.95vh' : '2.25vh';
-        const cellPad = isDense ? '0.45vh 0.6vw' : totalBodyRows > 7 ? '0.7vh 0.8vw' : '0.95vh 0.9vw';
+        const cellFont = isDense ? '1.6vh' : totalBodyRows > 7 ? '1.95vh' : '2.25vh';
+        const cellPad = isDense ? '0.42vh 0.55vw' : totalBodyRows > 7 ? '0.7vh 0.8vw' : '0.95vh 0.9vw';
         const fmtCell = (val: number | null | undefined) => {
           if (val === null || val === undefined) return '—';
           return formatScoreHalfPoints(val, effectiveDevanagari);
@@ -827,6 +1063,45 @@ export const AudienceScreenRouter: React.FC<AudienceScreenRouterProps> = React.m
                       </React.Fragment>
                     );
                   })}
+                  {ms.tieBreakerRow && (
+                    <tr style={{ backgroundColor: 'rgba(245,158,11,0.12)' }}>
+                      <td
+                        colSpan={2}
+                        style={{
+                          padding: cellPad,
+                          fontSize: cellFont,
+                          fontWeight: 800,
+                          textAlign: 'center',
+                          color: theme.accentBrandHex,
+                          borderBottom: `1.5px solid ${theme.cardBorderHex}`,
+                          borderRight: `1px solid ${theme.cardBorderHex}`,
+                        }}
+                      >
+                        {ms.tieBreakerRow.label}
+                      </td>
+                      {ms.columns.map((col) => {
+                        const tv = ms.tieBreakerRow!.cellsHalf[col.teamId];
+                        return (
+                          <td
+                            key={col.teamId}
+                            style={{
+                              padding: cellPad,
+                              fontSize: cellFont,
+                              fontWeight: 800,
+                              textAlign: 'center',
+                              fontFamily: "'JetBrains Mono', 'Anek Devanagari', monospace",
+                              color: tv === null ? theme.secondaryTextHex : theme.accentBrandHex,
+                              opacity: tv === null ? 0.45 : 1,
+                              borderBottom: `1.5px solid ${theme.cardBorderHex}`,
+                              borderRight: `1px solid ${theme.cardBorderHex}`,
+                            }}
+                          >
+                            {fmtCell(tv)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
